@@ -11,6 +11,7 @@ import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.InstalledSong
 import dev.saberlights.android.SongFolderAccess
+import dev.saberlights.android.SongFolderRef
 import dev.saberlights.core.LightPipeline
 import dev.saberlights.core.LightResult
 import dev.saberlights.core.MapSummary
@@ -112,9 +113,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var features: AudioFeatures? = null
     private var output: ByteArray? = null
 
-    /** Origen carpeta: archivos originales y URI de la canción instalada. */
+    /** Origen carpeta: archivos originales y referencia a la canción instalada. */
     private var originalFiles: Map<String, ByteArray>? = null
-    private var songFolderUri: Uri? = null
+    private var songFolderRef: SongFolderRef? = null
     /** Archivos modificados pendientes de guardar en la carpeta. */
     private var pendingModified: Map<String, ByteArray>? = null
 
@@ -129,7 +130,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 originalZip = bytes
                 originalFiles = null
-                songFolderUri = null
+                songFolderRef = null
                 pendingModified = null
                 features = null
                 output = null
@@ -171,23 +172,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Abre una carpeta de canción elegida suelta con el selector SAF. */
+    fun openPickedSongFolder(treeUri: Uri) =
+        openSongFolder(SongFolderAccess.refForPickedTree(treeUri), takePermission = true)
+
     /** Abre la carpeta de una canción instalada (de la lista o elegida suelta). */
-    fun openSongFolder(uri: Uri, takePermission: Boolean = false) {
+    fun openSongFolder(ref: SongFolderRef, takePermission: Boolean = false) {
         viewModelScope.launch {
             _state.update { it.copy(busy = "Leyendo la carpeta de la canción…", error = null) }
             try {
                 val loaded = withContext(Dispatchers.IO) {
-                    SongFolderAccess.readSongFolder(getApplication(), uri, takePermission)
+                    SongFolderAccess.readSongFolder(getApplication(), ref, takePermission)
                 }
                 val summary = withContext(Dispatchers.Default) {
                     LightPipeline.inspect(MapPackage.fromFiles(loaded.files))
                 }
                 val backup = withContext(Dispatchers.IO) {
-                    SongFolderAccess.latestBackup(getApplication(), uri)
+                    SongFolderAccess.latestBackup(getApplication(), ref)
                 }
                 originalZip = null
                 originalFiles = loaded.files
-                songFolderUri = uri
+                songFolderRef = ref
                 pendingModified = null
                 features = null
                 output = null
@@ -209,13 +214,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Guarda las luces generadas en la misma carpeta, con respaldo previo. */
     fun saveToSongFolder() {
         val modified = pendingModified ?: return
-        val uri = songFolderUri ?: return
+        val ref = songFolderRef ?: return
         val originals = originalFiles ?: return
         viewModelScope.launch {
             _state.update { it.copy(busy = "Guardando en la carpeta…", error = null, folderSavedTo = null) }
             try {
                 val result = withContext(Dispatchers.IO) {
-                    SongFolderAccess.saveModified(getApplication(), uri, originals, modified)
+                    SongFolderAccess.saveModified(getApplication(), ref, originals, modified)
                 }
                 // Lo guardado pasa a ser el nuevo original para la próxima vez.
                 originalFiles = originals + modified
@@ -237,16 +242,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Restaura los archivos originales desde el respaldo más reciente. */
     fun restoreSongFolderBackup() {
-        val uri = songFolderUri ?: return
+        val ref = songFolderRef ?: return
         viewModelScope.launch {
             _state.update { it.copy(busy = "Restaurando el respaldo…", error = null) }
             try {
                 val restoredFrom = withContext(Dispatchers.IO) {
-                    SongFolderAccess.restoreLatestBackup(getApplication(), uri)
+                    SongFolderAccess.restoreLatestBackup(getApplication(), ref)
                 }
                 // Recargar la carpeta restaurada como nuevo punto de partida.
                 val loaded = withContext(Dispatchers.IO) {
-                    SongFolderAccess.readSongFolder(getApplication(), uri)
+                    SongFolderAccess.readSongFolder(getApplication(), ref)
                 }
                 val summary = withContext(Dispatchers.Default) {
                     LightPipeline.inspect(MapPackage.fromFiles(loaded.files))

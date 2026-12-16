@@ -251,6 +251,13 @@ object CustomLevelsInstaller {
         }
     }
 
+    /**
+     * URI del árbol CustomLevels autorizado, para operar dentro de él con
+     * URIs «using tree» (p. ej. abrir una canción instalada por su
+     * documentId sin pedir un permiso nuevo para la subcarpeta).
+     */
+    fun rememberedTreeUri(context: Context): Uri? = rememberedUri(context)
+
     private fun rememberedUri(context: Context): Uri? =
         prefs(context).getString(KEY_URI, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
 
