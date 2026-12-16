@@ -77,3 +77,27 @@ object CustomLevelsNaming {
         return segments.joinToString("/")
     }
 }
+
+/**
+ * Respaldo al modificar en el sitio la carpeta de una canción instalada.
+ * Los originales de los archivos que se van a tocar se copian a
+ * `SaberLights-backup/<marca-de-tiempo>/` dentro de la carpeta de la
+ * canción. SongCore solo lee Info.dat y los archivos que este declara en la
+ * raíz, así que una subcarpeta de respaldo no se interpreta como mapa ni
+ * interfiere con la canción.
+ */
+object SongFolderBackup {
+
+    const val DIR_NAME = "SaberLights-backup"
+
+    /** Nombre de la subcarpeta de un respaldo a partir de una marca de tiempo. */
+    fun folderName(timestamp: String): String {
+        val cleaned = timestamp
+            .replace(Regex("[^A-Za-z0-9._-]"), "-")
+            .trim('-', '.', ' ')
+        return cleaned.ifEmpty { "respaldo" }
+    }
+
+    /** True si [name] es la carpeta de respaldo (no es un archivo del mapa). */
+    fun isBackupDir(name: String): Boolean = name.equals(DIR_NAME, ignoreCase = true)
+}

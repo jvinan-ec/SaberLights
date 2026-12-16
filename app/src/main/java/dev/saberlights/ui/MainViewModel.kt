@@ -9,6 +9,8 @@ import dev.saberlights.android.AudioDecoder
 import dev.saberlights.android.CustomLevelsInstaller
 import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.android.DownloadsSaver
+import dev.saberlights.android.InstalledSong
+import dev.saberlights.android.SongFolderAccess
 import dev.saberlights.core.LightPipeline
 import dev.saberlights.core.LightResult
 import dev.saberlights.core.MapSummary
@@ -53,6 +55,16 @@ data class UiState(
     /** false = dejar los colores que traiga el mapa */
     val useCustomColors: Boolean = false,
     val colors: MapColors = MapColors.DEFAULT,
+    /** true si el mapa viene de la carpeta de una canción instalada (sin .zip). */
+    val sourceIsFolder: Boolean = false,
+    /** Nombre de la carpeta de la canción cuando el origen es una carpeta. */
+    val songFolderName: String? = null,
+    /** Canciones instaladas en CustomLevels, cuando se pide la lista. */
+    val installedSongs: List<InstalledSong>? = null,
+    /** Respaldo creado al guardar en la carpeta, para poder restaurar. */
+    val backupPath: String? = null,
+    /** Mensaje de guardado en la carpeta de la canción. */
+    val folderSavedTo: String? = null,
 ) {
     val canGenerate get() = summary != null && busy == null && selected.isNotEmpty()
 }
@@ -94,6 +106,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var features: AudioFeatures? = null
     private var output: ByteArray? = null
 
+    /** Origen carpeta: archivos originales y URI de la canción instalada. */
+    private var originalFiles: Map<String, ByteArray>? = null
+    private var songFolderUri: Uri? = null
+    /** Archivos modificados pendientes de guardar en la carpeta. */
+    private var pendingModified: Map<String, ByteArray>? = null
+
     fun openZip(uri: Uri) {
         viewModelScope.launch {
             _state.value = remembered().copy(busy = "Leyendo el mapa…")
@@ -103,6 +121,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     LightPipeline.inspect(MapPackage.fromZip(bytes))
                 }
                 originalZip = bytes
+                originalFiles = null
+                songFolderUri = null
+                pendingModified = null
                 features = null
                 output = null
                 _state.value = remembered().copy(
@@ -118,9 +139,132 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Lista las canciones instaladas en CustomLevels para elegir una. */
+    fun toggleInstalledSongs() {
+        if (_state.value.installedSongs != null) {
+            _state.update { it.copy(installedSongs = null) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Buscando canciones instaladas…", error = null) }
+            try {
+                val songs = withContext(Dispatchers.IO) {
+                    SongFolderAccess.listInstalledSongs(getApplication())
+                }
+                _state.update { it.copy(busy = null, installedSongs = songs) }
+                if (songs.isEmpty()) {
+                    _state.update {
+                        it.copy(notice = "No hay canciones con Info.dat en la carpeta CustomLevels elegida.")
+                    }
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = null, error = e.message ?: "No se pudo leer CustomLevels.") }
+            }
+        }
+    }
+
+    /** Abre la carpeta de una canción instalada (de la lista o elegida suelta). */
+    fun openSongFolder(uri: Uri, takePermission: Boolean = false) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Leyendo la carpeta de la canción…", error = null) }
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    SongFolderAccess.readSongFolder(getApplication(), uri, takePermission)
+                }
+                val summary = withContext(Dispatchers.Default) {
+                    LightPipeline.inspect(MapPackage.fromFiles(loaded.files))
+                }
+                val backup = withContext(Dispatchers.IO) {
+                    SongFolderAccess.latestBackup(getApplication(), uri)
+                }
+                originalZip = null
+                originalFiles = loaded.files
+                songFolderUri = uri
+                pendingModified = null
+                features = null
+                output = null
+                _state.value = remembered().copy(
+                    summary = summary,
+                    sourceName = loaded.folderName,
+                    sourceIsFolder = true,
+                    songFolderName = loaded.folderName,
+                    backupPath = backup,
+                    selected = summary.difficulties.map { it.ref.fileName }.toSet(),
+                    environment = if (summary.classicEnvironment) null else "BigMirrorEnvironment",
+                )
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = null, error = e.message ?: "No se pudo abrir la carpeta.") }
+            }
+        }
+    }
+
+    /** Guarda las luces generadas en la misma carpeta, con respaldo previo. */
+    fun saveToSongFolder() {
+        val modified = pendingModified ?: return
+        val uri = songFolderUri ?: return
+        val originals = originalFiles ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Guardando en la carpeta…", error = null, folderSavedTo = null) }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SongFolderAccess.saveModified(getApplication(), uri, originals, modified)
+                }
+                // Lo guardado pasa a ser el nuevo original para la próxima vez.
+                originalFiles = originals + modified
+                pendingModified = null
+                _state.update {
+                    it.copy(
+                        busy = null,
+                        backupPath = result.backupPath,
+                        folderSavedTo = "Luces guardadas en CustomLevels/${result.folderName} " +
+                            "(${result.writtenFiles.joinToString(", ")}). " +
+                            "Respaldo de los originales en ${result.backupPath}.",
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = null, error = e.message ?: "No se pudo guardar en la carpeta.") }
+            }
+        }
+    }
+
+    /** Restaura los archivos originales desde el respaldo más reciente. */
+    fun restoreSongFolderBackup() {
+        val uri = songFolderUri ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Restaurando el respaldo…", error = null) }
+            try {
+                val restoredFrom = withContext(Dispatchers.IO) {
+                    SongFolderAccess.restoreLatestBackup(getApplication(), uri)
+                }
+                // Recargar la carpeta restaurada como nuevo punto de partida.
+                val loaded = withContext(Dispatchers.IO) {
+                    SongFolderAccess.readSongFolder(getApplication(), uri)
+                }
+                val summary = withContext(Dispatchers.Default) {
+                    LightPipeline.inspect(MapPackage.fromFiles(loaded.files))
+                }
+                originalFiles = loaded.files
+                pendingModified = null
+                output = null
+                features = null
+                _state.update {
+                    it.copy(
+                        busy = null,
+                        summary = summary,
+                        results = null,
+                        folderSavedTo = null,
+                        notice = "Original restaurado desde $restoredFrom en la carpeta ${loaded.folderName}.",
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = null, error = e.message ?: "No se pudo restaurar el respaldo.") }
+            }
+        }
+    }
+
     fun toggleDifficulty(fileName: String) = _state.update {
         val s = if (fileName in it.selected) it.selected - fileName else it.selected + fileName
-        it.copy(selected = s, results = null, savedTo = null, installedTo = null, installError = null)
+        it.copy(selected = s, results = null, savedTo = null, installedTo = null, installError = null, folderSavedTo = null)
     }
 
     fun setIntensity(i: Intensity) = changeSettings { it.copy(intensity = i) }
@@ -132,40 +276,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setColor(slot: ColorSlot, c: Rgb) = changeSettings { it.copy(colors = it.colors.with(slot, c), useCustomColors = true) }
 
     private fun changeSettings(block: (UiState) -> UiState) {
-        _state.update { block(it).copy(results = null, savedTo = null, installedTo = null, installError = null) }
+        _state.update { block(it).copy(results = null, savedTo = null, installedTo = null, installError = null, folderSavedTo = null) }
         persist(_state.value)
     }
 
-    fun setEnvironment(env: String?) = _state.update { it.copy(environment = env, results = null, savedTo = null, installedTo = null, installError = null) }
+    fun setEnvironment(env: String?) = _state.update { it.copy(environment = env, results = null, savedTo = null, installedTo = null, installError = null, folderSavedTo = null) }
 
     fun generate() {
-        val zip = originalZip ?: return
         val st = _state.value
         val summary = st.summary ?: return
+        val zip = originalZip
+        val files = originalFiles
+        if (zip == null && files == null) return
+        // Siempre desde el original, venga de un .zip o de la carpeta.
+        fun freshPackage(): MapPackage =
+            if (files != null) MapPackage.fromFiles(files) else MapPackage.fromZip(zip!!)
         viewModelScope.launch {
-            _state.update { it.copy(busy = "Analizando la música…", progress = 0f, error = null, notice = null, results = null, savedTo = null, installedTo = null, installError = null) }
+            _state.update { it.copy(busy = "Analizando la música…", progress = 0f, error = null, notice = null, results = null, savedTo = null, installedTo = null, installError = null, folderSavedTo = null) }
             try {
-                val feats = features ?: withContext(Dispatchers.Default) { analyzeAudio(zip, summary) }
+                val feats = features ?: withContext(Dispatchers.Default) { analyzeAudio(freshPackage(), summary) }
                 features = feats
                 if (feats == null) {
                     _state.update { it.copy(notice = "No pude leer el audio: las luces se basan solo en las notas.") }
                 }
                 _state.update { it.copy(busy = "Generando luces…", progress = null) }
-                val (bytes, results) = withContext(Dispatchers.Default) {
-                    val pkg = MapPackage.fromZip(zip) // siempre desde el original
+                val (bytes, results, modified) = withContext(Dispatchers.Default) {
+                    val pkg = freshPackage()
                     val r = LightPipeline.applyLights(
                         pkg, feats, LightOptions(st.intensity), st.selected, st.environment,
                         colors = if (st.useCustomColors) st.colors else null,
                     )
-                    pkg.toZip() to r
+                    Triple(pkg.toZip(), r, if (files != null) pkg.modifiedFiles(files) else null)
                 }
                 output = bytes
+                pendingModified = modified
                 _state.update {
                     it.copy(busy = null, results = results, outputName = "${safeName(summary.songName)} (luces).zip")
                 }
-                // Con CustomLevels accesible, el mapa se instala solo y el
-                // .zip temporal se borra; si falla, queda guardar a mano.
-                if (st.autoInstallCustomLevels && st.customLevels is CustomLevelsStatus.Accessible) {
+                // Origen .zip: con CustomLevels accesible, el mapa se instala
+                // solo y el .zip temporal se borra; si falla, queda guardar a
+                // mano. Origen carpeta: no se crea ni se instala ningún .zip;
+                // se guarda en la misma carpeta con su botón.
+                if (files == null && st.autoInstallCustomLevels && st.customLevels is CustomLevelsStatus.Accessible) {
                     try {
                         val msg = installToCustomLevels(bytes, "${summary.songName} (luces)")
                         _state.update { it.copy(installedTo = msg) }
@@ -278,8 +430,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------
 
-    private fun analyzeAudio(zip: ByteArray, summary: MapSummary): AudioFeatures? {
-        val pkg = MapPackage.fromZip(zip)
+    private fun analyzeAudio(pkg: MapPackage, summary: MapSummary): AudioFeatures? {
         if (!pkg.has(summary.songFileName)) return null
         val tmp = File(getApplication<Application>().cacheDir, "song_analysis.ogg")
         return try {

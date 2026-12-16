@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -150,7 +152,104 @@ private fun LightsTab(vm: MainViewModel) {
     val openAltLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.openZip(uri)
     }
+    // Carpeta de una canción suelta (fuera de CustomLevels o sin elegirla aún).
+    val songFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) vm.openSongFolder(uri, takePermission = true) }
     val quest = LocalQuestUi.current
+    var songSearch by remember { mutableStateOf("") }
+
+            Button(
+                onClick = {
+                    if (st.customLevels is CustomLevelsStatus.Accessible) vm.toggleInstalledSongs()
+                    else songFolderLauncher.launch(null)
+                },
+                enabled = st.busy == null,
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) {
+                Text(
+                    when {
+                        st.installedSongs != null -> "Ocultar canciones instaladas"
+                        st.sourceIsFolder -> "Abrir otra carpeta de canción"
+                        else -> "Abrir carpeta de canción instalada"
+                    }
+                )
+            }
+            Hint(
+                if (st.customLevels is CustomLevelsStatus.Accessible) {
+                    "Elige una canción ya instalada en CustomLevels y las luces se guardan " +
+                        "en su misma carpeta, sin crear ningún .zip."
+                } else {
+                    "Elige la carpeta de una canción instalada y las luces se guardan en " +
+                        "su misma carpeta, sin crear ningún .zip."
+                }
+            )
+
+            val installed = st.installedSongs
+            if (installed != null) {
+                Section("Canciones instaladas") {
+                    if (installed.size > 8) {
+                        OutlinedTextField(
+                            value = songSearch,
+                            onValueChange = { songSearch = it },
+                            label = { Text("Buscar canción") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    val filtered = installed.filter { song ->
+                        val q = songSearch.trim().lowercase()
+                        q.isEmpty() ||
+                            song.folderName.lowercase().contains(q) ||
+                            (song.title?.lowercase()?.contains(q) == true) ||
+                            (song.author?.lowercase()?.contains(q) == true)
+                    }
+                    if (filtered.isEmpty()) {
+                        Text(
+                            "Ninguna canción coincide con la búsqueda.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Column(
+                        Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        filtered.take(80).forEach { song ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .questMinHeight(64.dp)
+                                    .clickable(enabled = st.busy == null) { vm.openSongFolder(song.uri) }
+                                    .padding(vertical = 6.dp),
+                            ) {
+                                Text(song.title ?: song.folderName, fontWeight = FontWeight.SemiBold)
+                                val detail = listOfNotNull(
+                                    song.author?.takeIf { it.isNotBlank() },
+                                    song.folderName.takeIf { song.title != null },
+                                ).joinToString(" · ")
+                                if (detail.isNotBlank()) {
+                                    Text(
+                                        detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (filtered.size > 80) {
+                        Spacer(Modifier.height(6.dp))
+                        Hint("Se muestran 80 de ${filtered.size}. Usa el buscador para afinar.")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { songFolderLauncher.launch(null) },
+                        enabled = st.busy == null,
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Elegir otra carpeta…") }
+                }
+            }
 
             OutlinedButton(
                 onClick = { openLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
@@ -178,7 +277,7 @@ private fun LightsTab(vm: MainViewModel) {
 
             val summary = st.summary
             if (summary == null && st.busy == null) {
-                Hint("Descarga un mapa en BeatSage (o cualquier mapa .zip), ábrelo aquí y la app le añade un show de luces sincronizado con la música.")
+                Hint("Abre la carpeta de una canción instalada para modificarla en el sitio, o descarga un mapa en BeatSage (o cualquier mapa .zip) y la app le añade un show de luces sincronizado con la música.")
             }
 
             if (summary != null) {
@@ -187,10 +286,35 @@ private fun LightsTab(vm: MainViewModel) {
                     if (summary.songAuthor.isNotBlank()) Text(summary.songAuthor, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
                     Text(
+                        if (st.sourceIsFolder) {
+                            "Origen: carpeta ${st.songFolderName ?: ""} (se guarda en el sitio, sin .zip)"
+                        } else {
+                            "Origen: archivo .zip${st.sourceName?.let { " $it" } ?: ""}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
                         "${fmtBpm(summary.bpm)} BPM · entorno ${prettyEnv(summary.environment)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                if (st.sourceIsFolder && st.backupPath != null && st.results == null) {
+                    Section("Respaldo") {
+                        Text(
+                            "Hay un respaldo de los originales en ${st.backupPath}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = vm::restoreSongFolderBackup,
+                            enabled = st.busy == null,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        ) { Text("Restaurar original (respaldo)") }
+                    }
                 }
 
                 Section("Dificultades") {
@@ -272,12 +396,26 @@ private fun LightsTab(vm: MainViewModel) {
                         Text("${r.difficulty.label}: ${r.eventCount} eventos de luz")
                     }
                     Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = { saveLauncher.launch(st.outputName ?: "mapa (luces).zip") },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                    ) { Text("Guardar .zip") }
-                    if (st.customLevels is CustomLevelsStatus.Accessible && st.installedTo == null) {
+                    if (st.sourceIsFolder) {
+                        Button(
+                            onClick = vm::saveToSongFolder,
+                            enabled = st.busy == null && st.folderSavedTo == null,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        ) { Text("Guardar en la carpeta") }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { saveLauncher.launch(st.outputName ?: "mapa (luces).zip") },
+                            enabled = st.busy == null,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        ) { Text("Guardar también como .zip") }
+                    } else {
+                        Button(
+                            onClick = { saveLauncher.launch(st.outputName ?: "mapa (luces).zip") },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        ) { Text("Guardar .zip") }
+                    }
+                    if (!st.sourceIsFolder && st.customLevels is CustomLevelsStatus.Accessible && st.installedTo == null) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = vm::installNow,
@@ -291,6 +429,18 @@ private fun LightsTab(vm: MainViewModel) {
                             onClick = vm::saveToDownloads,
                             modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
                         ) { Text("Guardar en Descargas de las Quest") }
+                    }
+                    st.folderSavedTo?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (st.sourceIsFolder && st.backupPath != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = vm::restoreSongFolderBackup,
+                            enabled = st.busy == null,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        ) { Text("Restaurar original (respaldo)") }
                     }
                     st.savedTo?.let {
                         Spacer(Modifier.height(6.dp))
@@ -306,7 +456,15 @@ private fun LightsTab(vm: MainViewModel) {
                     }
                 }
                 Hint(
-                    if (st.installedTo != null) {
+                    if (st.sourceIsFolder) {
+                        if (st.folderSavedTo != null) {
+                            "Ya está guardado en la carpeta de la canción: abre Beat Saber y " +
+                                "búscala en los niveles personalizados. Si no te gusta, restaura el respaldo."
+                        } else {
+                            "Al guardar, solo se reescriben los archivos de luces en la carpeta " +
+                                "de la canción, con respaldo previo de los originales."
+                        }
+                    } else if (st.installedTo != null) {
                         "Ya está instalado: abre Beat Saber y busca la canción en los niveles personalizados."
                     } else {
                         "Para jugarlo: copia el .zip a la Quest 3 y descomprímelo en la carpeta de canciones personalizadas de SongCore (Beat Saber modeado con ModsBeforeFriday o QuestPatcher), o elige arriba la carpeta CustomLevels para que se instale solo."

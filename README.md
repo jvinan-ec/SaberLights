@@ -88,6 +88,23 @@ BeatSage. Solo se sustituyen las luces clásicas (tipos 0-13): notas, obstáculo
 mods se conservan. Los mapas v2 anteriores a la 2.5.0 se marcan como 2.6.0 para que el
 juego entienda las transiciones de brillo.
 
+### Desde la carpeta de una canción instalada (sin .zip)
+
+Con **«Abrir carpeta de canción instalada»** no hace falta cargar ningún .zip: si ya
+elegiste tu carpeta CustomLevels, la app lista las canciones instaladas (las que tienen
+`Info.dat`, con buscador si hay muchas) y eliges una; también puedes elegir cualquier
+carpeta de canción suelta con el selector del sistema. Al generar las luces, el botón
+**«Guardar en la carpeta»** reescribe solo los archivos modificados (los `.dat` de
+dificultades y `Info.dat` si cambian colores o entorno) dentro de la misma carpeta: ni
+se crea un .zip ni aparece una carpeta duplicada. El audio y la carátula no se tocan.
+
+Antes de escribir, los originales de los archivos que se van a tocar se copian a
+`SaberLights-backup/<fecha-hora>/` dentro de la carpeta de la canción (una subcarpeta
+que SongCore no interpreta como mapa). Si el respaldo falla, no se escribe nada. Con
+**«Restaurar original (respaldo)»** vuelves a los archivos de antes de guardar. El
+flujo .zip de siempre sigue disponible para mapas que aún no tengas instalados, y
+guardar como .zip queda como opción secundaria también desde una carpeta.
+
 ### Cómo se generan las luces
 
 - **Secciones**: cada compás se puntúa por volumen, graves y densidad de notas. Los niveles
