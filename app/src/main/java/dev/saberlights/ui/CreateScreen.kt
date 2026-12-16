@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.saberlights.android.CustomLevelsStatus
+import dev.saberlights.core.CustomLevelsPaths
 import dev.saberlights.core.mapping.MapDifficulty
 
 /** Pestaña "Crear mapa": mapa completo (notas + luces + colores) a partir de una canción. */
@@ -65,6 +67,14 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
     }
 
     st.error?.let { ErrorCard(it, vm::dismissError) }
+
+    CustomLevelsSection(
+        status = style.customLevels,
+        autoInstall = style.autoInstallCustomLevels,
+        enabled = !busy,
+        onPicked = styleVm::onCustomLevelsPicked,
+        onToggleAuto = styleVm::setAutoInstallCustomLevels,
+    )
 
     if (!st.loaded && !busy) {
         Hint(
@@ -158,7 +168,14 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
 
         Button(
             onClick = {
-                vm.create(StyleSettings(style.intensity, if (style.useCustomColors) style.colors else null))
+                val autoInstaller: (suspend (ByteArray) -> String)? =
+                    if (style.autoInstallCustomLevels && style.customLevels is CustomLevelsStatus.Accessible) {
+                        { bytes -> styleVm.installToCustomLevels(bytes, st.title) }
+                    } else null
+                vm.create(
+                    StyleSettings(style.intensity, if (style.useCustomColors) style.colors else null),
+                    autoInstaller,
+                )
             },
             enabled = st.canCreate,
             modifier = Modifier.fillMaxWidth().height(if (quest) 64.dp else 52.dp),
@@ -193,6 +210,14 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                 modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
             ) { Text("Guardar .zip") }
+            if (style.customLevels is CustomLevelsStatus.Accessible && st.installedTo == null) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { vm.installNow { bytes -> styleVm.installToCustomLevels(bytes, st.title) } },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                ) { Text("Instalar en CustomLevels") }
+            }
             if (quest) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
@@ -204,12 +229,22 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                 Spacer(Modifier.height(6.dp))
                 Text("Guardado como $it", color = MaterialTheme.colorScheme.primary)
             }
+            st.installedTo?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, color = MaterialTheme.colorScheme.primary)
+            }
+            st.installError?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
         }
         Hint(
-            if (quest) {
-                "Para jugarlo: guarda el .zip en Descargas, descomprímelo en una carpeta nueva dentro de ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/ y abre Beat Saber."
+            if (st.installedTo != null) {
+                "Ya está instalado: abre Beat Saber y busca la canción en los niveles personalizados."
+            } else if (quest) {
+                "Para jugarlo: guarda el .zip en Descargas y descomprímelo en una carpeta nueva dentro de CustomLevels (SongCore: " + CustomLevelsPaths.SONGCORE + "/; heredada SongLoader: " + CustomLevelsPaths.SONGLOADER + "/), o elige arriba la carpeta para que se instale solo."
             } else {
-                "Para jugarlo: descomprime el .zip en una carpeta nueva dentro de ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/ en la Quest 3."
+                "Para jugarlo: descomprime el .zip en una carpeta nueva dentro de CustomLevels en la Quest 3 (SongCore: " + CustomLevelsPaths.SONGCORE + "/; heredada SongLoader: " + CustomLevelsPaths.SONGLOADER + "/)."
             }
         )
     }

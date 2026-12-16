@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.saberlights.android.AudioDecoder
+import dev.saberlights.android.CustomLevelsInstaller
+import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.core.LightPipeline
 import dev.saberlights.core.LightResult
@@ -40,6 +42,14 @@ data class UiState(
     val results: List<LightResult>? = null,
     val outputName: String? = null,
     val savedTo: String? = null,
+    /** Carpeta CustomLevels recordada (compartida por las dos pestañas). */
+    val customLevels: CustomLevelsStatus = CustomLevelsStatus.NotChosen,
+    /** Instalar el mapa en CustomLevels automáticamente al crearlo. */
+    val autoInstallCustomLevels: Boolean = true,
+    /** Carpeta instalada dentro de CustomLevels, si la instalación automática fue bien. */
+    val installedTo: String? = null,
+    /** Fallo de la instalación automática (el .zip sigue disponible a mano). */
+    val installError: String? = null,
     /** false = dejar los colores que traiga el mapa */
     val useCustomColors: Boolean = false,
     val colors: MapColors = MapColors.DEFAULT,
@@ -51,12 +61,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("saberlights", android.content.Context.MODE_PRIVATE)
 
+    /** Último estado conocido de CustomLevels, para no perderlo al reiniciar la pestaña. */
+    private var customLevelsState: CustomLevelsStatus = CustomLevelsStatus.NotChosen
+
     /** Preferencias que se conservan entre mapas y entre sesiones. */
     private fun remembered(): UiState = UiState(
         intensity = prefs.getString("intensity", null)
             ?.let { n -> Intensity.entries.firstOrNull { it.name == n } } ?: Intensity.NORMAL,
         useCustomColors = prefs.getBoolean("useCustomColors", false),
         colors = MapColors.deserialize(prefs.getString("colors", null)) ?: MapColors.DEFAULT,
+        customLevels = customLevelsState,
+        autoInstallCustomLevels = CustomLevelsInstaller.autoInstallEnabled(getApplication()),
     )
 
     private fun persist(st: UiState) {
@@ -69,6 +84,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _state = MutableStateFlow(remembered())
     val state: StateFlow<UiState> = _state
+
+    init {
+        // Al abrir, detectar si la carpeta CustomLevels recordada sigue accesible.
+        refreshCustomLevels()
+    }
 
     private var originalZip: ByteArray? = null
     private var features: AudioFeatures? = null
@@ -100,7 +120,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleDifficulty(fileName: String) = _state.update {
         val s = if (fileName in it.selected) it.selected - fileName else it.selected + fileName
-        it.copy(selected = s, results = null, savedTo = null)
+        it.copy(selected = s, results = null, savedTo = null, installedTo = null, installError = null)
     }
 
     fun setIntensity(i: Intensity) = changeSettings { it.copy(intensity = i) }
@@ -112,18 +132,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setColor(slot: ColorSlot, c: Rgb) = changeSettings { it.copy(colors = it.colors.with(slot, c), useCustomColors = true) }
 
     private fun changeSettings(block: (UiState) -> UiState) {
-        _state.update { block(it).copy(results = null, savedTo = null) }
+        _state.update { block(it).copy(results = null, savedTo = null, installedTo = null, installError = null) }
         persist(_state.value)
     }
 
-    fun setEnvironment(env: String?) = _state.update { it.copy(environment = env, results = null, savedTo = null) }
+    fun setEnvironment(env: String?) = _state.update { it.copy(environment = env, results = null, savedTo = null, installedTo = null, installError = null) }
 
     fun generate() {
         val zip = originalZip ?: return
         val st = _state.value
         val summary = st.summary ?: return
         viewModelScope.launch {
-            _state.update { it.copy(busy = "Analizando la música…", progress = 0f, error = null, notice = null, results = null, savedTo = null) }
+            _state.update { it.copy(busy = "Analizando la música…", progress = 0f, error = null, notice = null, results = null, savedTo = null, installedTo = null, installError = null) }
             try {
                 val feats = features ?: withContext(Dispatchers.Default) { analyzeAudio(zip, summary) }
                 features = feats
@@ -143,8 +163,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update {
                     it.copy(busy = null, results = results, outputName = "${safeName(summary.songName)} (luces).zip")
                 }
+                // Con CustomLevels accesible, el mapa se instala solo y el
+                // .zip temporal se borra; si falla, queda guardar a mano.
+                if (st.autoInstallCustomLevels && st.customLevels is CustomLevelsStatus.Accessible) {
+                    try {
+                        val msg = installToCustomLevels(bytes, "${summary.songName} (luces)")
+                        _state.update { it.copy(installedTo = msg) }
+                    } catch (e: Exception) {
+                        _state.update {
+                            it.copy(installError = "No se pudo instalar en CustomLevels: ${e.message ?: "error desconocido"}. El mapa no se ha perdido: guarda el .zip manualmente.")
+                        }
+                    }
+                }
             } catch (e: Exception) {
                 _state.update { it.copy(busy = null, progress = null, error = e.message ?: "Algo falló al generar.") }
+            }
+        }
+    }
+
+    /** Instala el mapa ya generado en CustomLevels (reintento o carpeta elegida después). */
+    fun installNow() {
+        val bytes = output ?: return
+        val summary = _state.value.summary ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Instalando en CustomLevels…", installError = null) }
+            try {
+                val msg = installToCustomLevels(bytes, "${summary.songName} (luces)")
+                _state.update { it.copy(busy = null, installedTo = msg) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = null,
+                        installError = "No se pudo instalar en CustomLevels: ${e.message ?: "error desconocido"}. El mapa no se ha perdido: guarda el .zip manualmente.",
+                    )
+                }
             }
         }
     }
@@ -177,6 +229,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message ?: "No se pudo guardar en Descargas.") }
             }
+        }
+    }
+
+    /** El usuario eligió la carpeta CustomLevels con el selector del sistema. */
+    fun onCustomLevelsPicked(uri: Uri) {
+        viewModelScope.launch {
+            val status = withContext(Dispatchers.IO) {
+                CustomLevelsInstaller.rememberFolder(getApplication(), uri)
+            }
+            customLevelsState = status
+            _state.update { it.copy(customLevels = status, installError = null) }
+        }
+    }
+
+    /** Vuelve a comprobar si la carpeta recordada sigue accesible. */
+    fun refreshCustomLevels() {
+        viewModelScope.launch {
+            val status = withContext(Dispatchers.IO) {
+                CustomLevelsInstaller.status(getApplication())
+            }
+            customLevelsState = status
+            _state.update { it.copy(customLevels = status) }
+        }
+    }
+
+    fun setAutoInstallCustomLevels(enabled: Boolean) {
+        CustomLevelsInstaller.setAutoInstallEnabled(getApplication(), enabled)
+        _state.update { it.copy(autoInstallCustomLevels = enabled) }
+    }
+
+    /**
+     * Instala un .zip ya creado en CustomLevels y devuelve el mensaje de
+     * éxito. Lo usan la pestaña Luces y, a través de la pantalla, Crear mapa.
+     */
+    suspend fun installToCustomLevels(zipBytes: ByteArray, folderName: String): String {
+        val result = withContext(Dispatchers.IO) {
+            CustomLevelsInstaller.install(getApplication(), zipBytes, folderName)
+        }
+        return if (result.tempZipDeleted) {
+            "Mapa instalado en CustomLevels/${result.folderName} (zip temporal borrado)"
+        } else {
+            "Mapa instalado en CustomLevels/${result.folderName}"
         }
     }
 

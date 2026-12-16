@@ -49,6 +49,10 @@ data class CreateState(
     val finalBpm: Double? = null,
     val outputName: String? = null,
     val savedTo: String? = null,
+    /** Mensaje de instalación automática en CustomLevels, si fue bien. */
+    val installedTo: String? = null,
+    /** Fallo de la instalación automática (el .zip sigue disponible a mano). */
+    val installError: String? = null,
 ) {
     val loaded get() = detectedBpm != null
     val parsedBpm: Double? get() = bpmText.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it in 40.0..400.0 }
@@ -113,28 +117,34 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setTitle(v: String) = _state.update { it.copy(title = v, stats = null, savedTo = null) }
-    fun setArtist(v: String) = _state.update { it.copy(artist = v, stats = null, savedTo = null) }
-    fun setBpmText(v: String) = _state.update { it.copy(bpmText = v, stats = null, savedTo = null) }
-    fun setEnvironment(v: String) = _state.update { it.copy(environment = v, stats = null, savedTo = null) }
+    fun setTitle(v: String) = _state.update { it.copy(title = v, stats = null, savedTo = null, installedTo = null, installError = null) }
+    fun setArtist(v: String) = _state.update { it.copy(artist = v, stats = null, savedTo = null, installedTo = null, installError = null) }
+    fun setBpmText(v: String) = _state.update { it.copy(bpmText = v, stats = null, savedTo = null, installedTo = null, installError = null) }
+    fun setEnvironment(v: String) = _state.update { it.copy(environment = v, stats = null, savedTo = null, installedTo = null, installError = null) }
 
     /** Duplica o divide el BPM: atajo para cuando el detector se equivoca de octava. */
     fun scaleBpm(factor: Double) = _state.update { st ->
         val b = st.parsedBpm ?: return@update st
-        st.copy(bpmText = fmtBpm(Math.round(b * factor * 100) / 100.0), stats = null, savedTo = null)
+        st.copy(bpmText = fmtBpm(Math.round(b * factor * 100) / 100.0), stats = null, savedTo = null, installedTo = null, installError = null)
     }
 
     fun toggleDifficulty(d: MapDifficulty) = _state.update {
-        it.copy(difficulties = if (d in it.difficulties) it.difficulties - d else it.difficulties + d, stats = null, savedTo = null)
+        it.copy(difficulties = if (d in it.difficulties) it.difficulties - d else it.difficulties + d, stats = null, savedTo = null, installedTo = null, installError = null)
     }
 
-    fun create(style: StyleSettings) {
+    /**
+     * Crea el mapa. Si [autoInstaller] no es null (carpeta CustomLevels
+     * accesible e instalación automática activada), el .zip creado se
+     * descomprime automáticamente en CustomLevels y el zip temporal se
+     * borra; si la instalación falla, el mapa queda listo para guardar a mano.
+     */
+    fun create(style: StyleSettings, autoInstaller: (suspend (ByteArray) -> String)? = null) {
         val audio = pcm ?: return
         val features0 = analysis ?: return
         val st = _state.value
         val bpm = st.parsedBpm ?: return
         viewModelScope.launch {
-            _state.update { it.copy(busy = "Alineando el ritmo…", progress = null, error = null, stats = null, savedTo = null) }
+            _state.update { it.copy(busy = "Alineando el ritmo…", progress = null, error = null, stats = null, savedTo = null, installedTo = null, installError = null) }
             try {
                 val result = withContext(Dispatchers.Default) {
                     // 1. Rejilla: la detectada, o la fase para el BPM que haya escrito el usuario
@@ -184,8 +194,41 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         outputName = "${safeName(st.title)}.zip",
                     )
                 }
+                if (autoInstaller != null) {
+                    _state.update { it.copy(busy = "Instalando en CustomLevels…") }
+                    try {
+                        val msg = autoInstaller(result.first)
+                        _state.update { it.copy(busy = null, installedTo = msg) }
+                    } catch (e: Exception) {
+                        _state.update {
+                            it.copy(
+                                busy = null,
+                                installError = "No se pudo instalar en CustomLevels: ${e.message ?: "error desconocido"}. El mapa no se ha perdido: guarda el .zip manualmente.",
+                            )
+                        }
+                    }
+                }
             } catch (t: Throwable) {
                 _state.update { it.copy(busy = null, progress = null, error = "No se pudo crear el mapa: ${t.message ?: t.javaClass.simpleName}") }
+            }
+        }
+    }
+
+    /** Instala el mapa ya creado en CustomLevels (reintento o carpeta elegida después). */
+    fun installNow(autoInstaller: suspend (ByteArray) -> String) {
+        val bytes = output ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Instalando en CustomLevels…", installError = null) }
+            try {
+                val msg = autoInstaller(bytes)
+                _state.update { it.copy(busy = null, installedTo = msg) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = null,
+                        installError = "No se pudo instalar en CustomLevels: ${e.message ?: "error desconocido"}. El mapa no se ha perdido: guarda el .zip manualmente.",
+                    )
+                }
             }
         }
     }

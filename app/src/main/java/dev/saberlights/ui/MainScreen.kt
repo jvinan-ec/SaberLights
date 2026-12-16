@@ -1,5 +1,6 @@
 package dev.saberlights.ui
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -33,10 +34,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.saberlights.android.CustomLevelsInstaller
+import dev.saberlights.android.CustomLevelsStatus
+import dev.saberlights.core.CustomLevelsPaths
 import dev.saberlights.core.lights.Intensity
 
 /** Entornos clásicos (los que muestran estas luces). */
@@ -72,6 +78,8 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
     // ancho máximo legible, y objetivos más grandes para el láser. En móvil
     // quest=false y todo queda como estaba.
     val quest = isQuestDevice()
+    // Detectar si la carpeta CustomLevels recordada sigue accesible.
+    LaunchedEffect(tab) { vm.refreshCustomLevels() }
     CompositionLocalProvider(LocalQuestUi provides quest) {
     Box(
         Modifier
@@ -159,6 +167,14 @@ private fun LightsTab(vm: MainViewModel) {
             }
 
             st.error?.let { ErrorCard(it, vm::dismissError) }
+
+            CustomLevelsSection(
+                status = st.customLevels,
+                autoInstall = st.autoInstallCustomLevels,
+                enabled = st.busy == null,
+                onPicked = vm::onCustomLevelsPicked,
+                onToggleAuto = vm::setAutoInstallCustomLevels,
+            )
 
             val summary = st.summary
             if (summary == null && st.busy == null) {
@@ -261,6 +277,14 @@ private fun LightsTab(vm: MainViewModel) {
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                         modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
                     ) { Text("Guardar .zip") }
+                    if (st.customLevels is CustomLevelsStatus.Accessible && st.installedTo == null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = vm::installNow,
+                            enabled = st.busy == null,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        ) { Text("Instalar en CustomLevels") }
+                    }
                     if (quest) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
@@ -272,9 +296,116 @@ private fun LightsTab(vm: MainViewModel) {
                         Spacer(Modifier.height(6.dp))
                         Text("Guardado como $it", color = MaterialTheme.colorScheme.primary)
                     }
+                    st.installedTo?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = MaterialTheme.colorScheme.primary)
+                    }
+                    st.installError?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
                 }
-                Hint("Para jugarlo: copia el .zip a la Quest 3 y descomprímelo en la carpeta de canciones personalizadas de SongCore (Beat Saber modeado con ModsBeforeFriday o QuestPatcher). El envío directo llega en la fase 4.")
+                Hint(
+                    if (st.installedTo != null) {
+                        "Ya está instalado: abre Beat Saber y busca la canción en los niveles personalizados."
+                    } else {
+                        "Para jugarlo: copia el .zip a la Quest 3 y descomprímelo en la carpeta de canciones personalizadas de SongCore (Beat Saber modeado con ModsBeforeFriday o QuestPatcher), o elige arriba la carpeta CustomLevels para que se instale solo."
+                    }
+                )
             }
+}
+
+/**
+ * Carpeta CustomLevels: se elige una vez con el selector del sistema (SAF) y
+ * la app la recuerda con permiso persistente. Con la instalación automática
+ * activada, al crear un mapa el .zip se descomprime solo dentro de ella y el
+ * zip temporal se borra. Sin carpeta elegida, todo sigue como antes.
+ */
+@Composable
+internal fun CustomLevelsSection(
+    status: CustomLevelsStatus,
+    autoInstall: Boolean,
+    enabled: Boolean,
+    onPicked: (Uri) -> Unit,
+    onToggleAuto: (Boolean) -> Unit,
+) {
+    val treeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) onPicked(uri) }
+
+    Section("Carpeta CustomLevels") {
+        when (status) {
+            is CustomLevelsStatus.Accessible -> Text(
+                "Detectada: ${status.folderName}. Al crear un mapa se instalará " +
+                    "automáticamente en una carpeta nueva y el zip temporal se borrará.",
+                color = MaterialTheme.colorScheme.primary,
+            )
+            is CustomLevelsStatus.Inaccessible -> Text(
+                "La carpeta recordada${status.folderName?.let { " ($it)" } ?: ""} ya no está " +
+                    "accesible. Elígela de nuevo para reactivar la instalación automática.",
+                color = MaterialTheme.colorScheme.error,
+            )
+            CustomLevelsStatus.NotChosen -> Text(
+                "Sin elegir. Elige la carpeta CustomLevels una vez y los mapas " +
+                    "se instalarán automáticamente al crearlos.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        if (status is CustomLevelsStatus.Accessible &&
+            !status.folderName.equals("CustomLevels", ignoreCase = true)
+        ) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Ojo: la carpeta elegida no se llama CustomLevels. Si no es la de " +
+                    "canciones personalizadas de Beat Saber, cámbiala abajo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Hint(
+            "Ruta principal por defecto, la actual (ModsBeforeFriday / SongCore):\n" +
+                CustomLevelsPaths.SONGCORE + "/\n" +
+                "Solo si tu mod es el heredado (BMBF / SongLoader):\n" +
+                CustomLevelsPaths.SONGLOADER + "/\n" +
+                "El selector se abre en la ruta elegida si existe; si no, navega " +
+                "hasta ella a mano y confirma el acceso."
+        )
+        Spacer(Modifier.height(8.dp))
+        // Ruta principal por defecto: SongCore (ModsBeforeFriday).
+        Button(
+            onClick = { treeLauncher.launch(CustomLevelsInstaller.initialPickerUri(CustomLevelsPaths.SONGCORE)) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) {
+            Text(
+                if (status is CustomLevelsStatus.Accessible) "Cambiar a CustomLevels (SongCore, actual)"
+                else "Seleccionar CustomLevels (SongCore, actual)"
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { treeLauncher.launch(CustomLevelsInstaller.initialPickerUri(CustomLevelsPaths.SONGLOADER)) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Seleccionar CustomLevels (SongLoader, heredada)") }
+        Row(
+            Modifier.fillMaxWidth().questMinHeight(64.dp)
+                .clickable(enabled = enabled) { onToggleAuto(!autoInstall) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Instalar automáticamente en CustomLevels")
+                Text(
+                    "Si está desactivado, solo se crea el .zip para guardarlo a mano.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = autoInstall, onCheckedChange = onToggleAuto, enabled = enabled)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

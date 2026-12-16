@@ -12,7 +12,9 @@ App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el m
    entorno y colores.
 4. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y una portada.
-5. **Guardar .zip**.
+5. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
+   el .zip se descomprime automáticamente en una carpeta nueva dentro de CustomLevels
+   y el zip temporal se borra. Si no, **Guardar .zip** y descomprímelo a mano.
 
 ### Cómo se generan las notas
 
@@ -117,10 +119,42 @@ La misma app funciona en los dos sitios; no hay una versión «solo Quest».
 - **Guardar el .zip:** además del selector de siempre, en Quest hay un botón
   «Guardar en Descargas de las Quest» que deja el mapa en `Descargas/SaberLights/`
   sin pedir permisos de almacenamiento.
-- **Jugar el mapa:** la app no escribe en las carpetas de datos de Beat Saber.
-  Descomprime el .zip en una carpeta nueva dentro de
-  `ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/` (con el gestor de
-  archivos de las gafas, SideQuest o por USB) y abre el juego.
+
+### Instalación automática en CustomLevels
+
+Android y Horizon OS no dejan escribir libremente en las carpetas de otra app,
+así que la app usa el selector del sistema (SAF):
+
+1. En la sección **«Carpeta CustomLevels»** (en las dos pestañas), pulsa
+   **«Seleccionar CustomLevels (SongCore, actual)»** —la ruta principal por
+   defecto— o, solo si tu mod es el heredado,
+   **«Seleccionar CustomLevels (SongLoader, heredada)»**. El selector se abre
+   en la ruta elegida si existe; si no, navega hasta ella a mano. La ruta
+   correcta depende del mod instalado:
+   - Actual, con **ModsBeforeFriday / SongCore**:
+     `/sdcard/ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/`
+   - Heredada, con **BMBF / SongLoader**:
+     `/sdcard/ModData/com.beatgames.beatsaber/Mods/SongLoader/CustomLevels/`
+
+   Confirma el acceso a esa carpeta.
+2. La app recuerda la carpeta con un permiso persistente y la **detecta** en
+   cada apertura: la sección muestra si está detectada, sin elegir o sin acceso
+   (por ejemplo si se revocó el permiso; en ese caso elígela de nuevo).
+3. Con **«Instalar automáticamente en CustomLevels»** activado, al crear un mapa
+   (o al generar luces) el .zip se descomprime automáticamente en una carpeta
+   nueva dentro de CustomLevels —si ya existe una con ese nombre se usa un
+   sufijo «(2)», «(3)»…, nunca se sobrescribe un mapa instalado— y, tras
+   verificar la instalación, el zip temporal se borra. Abre Beat Saber y busca
+   la canción en los niveles personalizados.
+4. Si la instalación falla, el mapa no se pierde: la app avisa del error y
+   puedes guardar el .zip manualmente como siempre. El botón «Guardar .zip»
+   sigue disponible en todo momento para compartir el mapa.
+
+En el móvil sin carpeta elegida todo sigue como antes; si eliges una carpeta
+también en el móvil, la instalación automática funciona igual. Limitación:
+el selector de carpetas de Horizon OS puede variar según la versión; si no te
+deja llegar a `ModData/...`, guarda el .zip en Descargas y descomprímelo a mano
+en una carpeta nueva dentro de CustomLevels.
 - Escribir título/artista/BPM con el teclado virtual es lento: la app rellena título
   y artista desde los metadatos de la canción siempre que puede.
 
@@ -144,8 +178,10 @@ app/src/main/java/dev/saberlights/
     audio/         FFT, golpes, energía, BPM y rejilla de beats
     mapping/       Generador de notas y constructor del mapa completo
     DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
+    CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
     lights/        Generador del show de luces
-  android/         Decodificación (MediaCodec), codificador OGG (JNI) y portada
+  android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,
+                   guardado en Descargas e instalación en CustomLevels (SAF)
   ui/              Pantallas (Compose) y ViewModels
 app/src/main/cpp/  Codificador Ogg Vorbis en C
 app/src/test/      Tests del núcleo
