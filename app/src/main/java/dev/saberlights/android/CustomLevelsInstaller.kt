@@ -240,6 +240,17 @@ object CustomLevelsInstaller {
         return dir
     }
 
+    /** Carpeta CustomLevels recordada y accesible, o null si no la hay. */
+    fun rememberedTreeFolder(context: Context): DocumentFile? {
+        val uri = rememberedUri(context) ?: return null
+        return try {
+            DocumentFile.fromTreeUri(context, uri)
+                ?.takeIf { it.exists() && it.isDirectory && it.canWrite() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun rememberedUri(context: Context): Uri? =
         prefs(context).getString(KEY_URI, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
 

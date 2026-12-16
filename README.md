@@ -1,4 +1,4 @@
-# SaberLights — v0.6.0
+# SaberLights — v0.7.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -106,6 +106,23 @@ BeatSage. Solo se sustituyen las luces clásicas (tipos 0-13): notas, obstáculo
 mods se conservan. Los mapas v2 anteriores a la 2.5.0 se marcan como 2.6.0 para que el
 juego entienda las transiciones de brillo.
 
+### Desde la carpeta de una canción instalada (sin .zip)
+
+Con **«Abrir carpeta de canción instalada»** no hace falta cargar ningún .zip: si ya
+elegiste tu carpeta CustomLevels, la app lista las canciones instaladas (las que tienen
+`Info.dat`, con buscador si hay muchas) y eliges una; también puedes elegir cualquier
+carpeta de canción suelta con el selector del sistema. Al generar las luces, el botón
+**«Guardar en la carpeta»** reescribe solo los archivos modificados (los `.dat` de
+dificultades y `Info.dat` si cambian colores o entorno) dentro de la misma carpeta: ni
+se crea un .zip ni aparece una carpeta duplicada. El audio y la carátula no se tocan.
+
+Antes de escribir, los originales de los archivos que se van a tocar se copian a
+`SaberLights-backup/<fecha-hora>/` dentro de la carpeta de la canción (una subcarpeta
+que SongCore no interpreta como mapa). Si el respaldo falla, no se escribe nada. Con
+**«Restaurar original (respaldo)»** vuelves a los archivos de antes de guardar. El
+flujo .zip de siempre sigue disponible para mapas que aún no tengas instalados, y
+guardar como .zip queda como opción secundaria también desde una carpeta.
+
 ### Cómo se generan las luces
 
 - **Secciones**: cada compás se puntúa por volumen, graves y densidad de notas. Los niveles
@@ -208,11 +225,41 @@ en una carpeta nueva dentro de CustomLevels.
 - Escribir título/artista/BPM con el teclado virtual es lento: la app rellena título
   y artista desde los metadatos de la canción siempre que puede.
 
+## Actualizaciones
+
+La app se actualiza desde **GitHub Releases** del repo público, sin tokens: en la
+sección **«Actualizaciones»** (al final de las dos pestañas) pulsa
+**«Buscar actualización»**. Si hay una versión más nueva publicada, la app descarga
+su `.apk`, lo verifica (tamaño y sha256 si GitHub lo publica) y abre el instalador
+del sistema. Nunca se instala en silencio: la primera vez hay que permitir a
+SaberLights **instalar apps desconocidas** (la propia app te lleva a ese ajuste;
+en Quest está en la configuración del sistema y, si no aparece, se puede seguir
+instalando con SideQuest) y confirmar cada instalación. Como la firma es fija
+(`app/debug.keystore`), la versión nueva se instala encima sin borrar datos ni mapas.
+
+### Publicar una versión nueva
+
+1. Sube `versionCode` (siempre mayor que el anterior) y `versionName` en
+   `app/build.gradle.kts`, por ejemplo a `0.7.0`, y actualiza el título de este README.
+2. Fusiona el cambio en `main` y crea una etiqueta con esa misma versión:
+   `git tag v0.7.0 && git push origin v0.7.0` (o créala desde GitHub en
+   *Releases → Draft a new release*, eligiendo la etiqueta `v0.7.0`).
+3. GitHub Actions compila, comprueba que la etiqueta coincide con `versionName`
+   (si no, falla sin publicar nada) y publica la release con
+   `SaberLights-v0.7.0.apk` como asset directo, **sin .zip**. Desde ese momento,
+   la app lo ofrecerá al buscar actualización.
+
+El workflow que publica las releases (`.github/workflows/build.yml`) ya está
+aplicado en la rama: en pushes sin etiqueta solo compila y sube el artefacto;
+el trabajo de release se ejecuta únicamente con etiquetas `v*`.
+
 ## Compilar
 
-El APK lo compila GitHub Actions desde el repositorio: sube `SaberLights.zip` y descarga
-el artefacto `SaberLights-apk`. La app tiene una firma fija (`app/debug.keystore`), así que
-las versiones nuevas se instalan encima de las anteriores.
+El APK lo compila GitHub Actions desde el repositorio en cada push; el artefacto
+`SaberLights-apk` se descarga envuelto en un .zip (así entrega GitHub los
+artefactos), mientras que las releases llevan el `.apk` suelto. La app tiene una
+firma fija (`app/debug.keystore`), así que las versiones nuevas se instalan encima
+de las anteriores.
 
 El codificador OGG es libvorbis compilado dentro de la app (`app/src/main/cpp`).
 CMake descarga libogg 1.3.5 y libvorbis 1.3.7 de GitHub durante la compilación.
@@ -228,11 +275,13 @@ app/src/main/java/dev/saberlights/
     audio/         FFT, golpes, energía, BPM y rejilla de beats
     mapping/       Notas, arcos y cadenas, paredes y bombas, y el constructor del mapa
     DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
+    UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
     lights/        Generador del show de luces
     preview/       Lectura del mapa y dibujo de la vista previa
   android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,
-                   guardado en Descargas e instalación en CustomLevels (SAF)
+                   guardado en Descargas, instalación en CustomLevels (SAF) y
+                   actualización desde GitHub Releases
   ui/              Pantallas (Compose) y ViewModels
 app/src/main/cpp/  Codificador Ogg Vorbis en C
 app/src/test/      Tests del núcleo

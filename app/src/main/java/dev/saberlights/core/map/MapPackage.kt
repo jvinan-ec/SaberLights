@@ -45,6 +45,38 @@ class MapPackage private constructor(
         }
 
         fun empty() = MapPackage(LinkedHashMap())
+
+        /**
+         * Construye el paquete desde los archivos sueltos de la carpeta de
+         * una canción instalada (raíz de la carpeta, sin subcarpetas), con
+         * las mismas validaciones que [fromZip]: Info.dat en la raíz, sin
+         * rutas que salgan de la carpeta y tamaño total limitado.
+         */
+        fun fromFiles(files: Map<String, ByteArray>): MapPackage {
+            val clean = LinkedHashMap<String, ByteArray>()
+            var total = 0L
+            for ((name, data) in files) {
+                val normalized = name.replace('\\', '/')
+                if (normalized.isBlank() || normalized.startsWith("/") ||
+                    normalized.split('/').any { it == ".." || it == "." || it.isEmpty() }
+                ) {
+                    throw UnsupportedMapException("La carpeta contiene un nombre de archivo no válido: «$name».")
+                }
+                // Solo la raíz de la canción: las subcarpetas (p. ej. el
+                // respaldo de SaberLights) no forman parte del mapa.
+                if (normalized.contains('/')) continue
+                if (clean.keys.any { it.equals(normalized, ignoreCase = true) }) {
+                    throw UnsupportedMapException("La carpeta contiene un archivo repetido: «$normalized».")
+                }
+                total += data.size
+                if (total > MAX_TOTAL_BYTES) throw UnsupportedMapException("La carpeta del mapa es demasiado grande.")
+                clean[normalized] = data.copyOf()
+            }
+            if (clean.keys.none { it.equals("info.dat", ignoreCase = true) }) {
+                throw UnsupportedMapException("La carpeta no contiene Info.dat. ¿Es la carpeta de una canción de Beat Saber?")
+            }
+            return MapPackage(clean)
+        }
     }
 
     val fileNames: Set<String> get() = files.keys
@@ -70,6 +102,28 @@ class MapPackage private constructor(
         get() = files.keys.first { it.equals("info.dat", ignoreCase = true) }
 
     fun readInfo(): InfoDat = InfoDat.parse(text(infoFileName))
+
+    /** Copia de los archivos actuales, para comparar tras modificar el mapa. */
+    fun snapshotFiles(): Map<String, ByteArray> =
+        files.mapValues { it.value.copyOf() }
+
+    /**
+     * Archivos que difieren de [original] (modificados o nuevos). Es lo que
+     * hay que reescribir en la carpeta de la canción al guardar en el sitio:
+     * normalmente solo los .dat de dificultades y, si cambian colores o
+     * entorno, Info.dat. El audio y la carátula no se tocan.
+     */
+    fun modifiedFiles(original: Map<String, ByteArray>): Map<String, ByteArray> {
+        val changed = LinkedHashMap<String, ByteArray>()
+        for ((name, data) in files) {
+            val before = original.entries
+                .firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+            if (before == null || !before.contentEquals(data)) {
+                changed[name] = data.copyOf()
+            }
+        }
+        return changed
+    }
 
     fun toZip(): ByteArray {
         val out = ByteArrayOutputStream()
