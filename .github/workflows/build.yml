@@ -40,3 +40,51 @@ jobs:
           fi
 
       - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Tests del núcleo
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Compilar APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SaberLights-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+  # Solo con etiquetas v*: publica el APK como asset directo de una GitHub
+  # Release (sin el .zip en el que GitHub envuelve los artefactos), para que
+  # la app pueda descargarlo y actualizarse.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SaberLights-apk
+          path: release-apk
+
+      - name: Publicar release con el APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          apk="SaberLights-${GITHUB_REF_NAME}.apk"
+          cp release-apk/app-debug.apk "$apk"
+          notes="SaberLights ${GITHUB_REF_NAME}. Descarga el .apk e instálalo encima de la versión anterior (móvil o Quest 3 por sideload), o actualiza desde la propia app con «Buscar actualización»."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" \
+              --title "SaberLights ${GITHUB_REF_NAME}" \
+              --notes "$notes" \
+              --verify-tag
+          fi
