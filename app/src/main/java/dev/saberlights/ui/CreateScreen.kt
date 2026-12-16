@@ -264,6 +264,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
         }
+        st.previews?.let { MapPreviewSection(it, st.previewColors) }
         Hint(
             if (st.installedTo != null) {
                 "Ya está instalado: abre Beat Saber y busca la canción en los niveles personalizados."

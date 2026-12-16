@@ -23,6 +23,8 @@ import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.mapping.MapExtras
 import dev.saberlights.core.mapping.SongMeta
+import dev.saberlights.core.preview.MapPreview
+import dev.saberlights.core.preview.MapPreviewReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +52,9 @@ data class CreateState(
     val progress: Float? = null,
     val error: String? = null,
     val stats: List<DifficultyStats>? = null,
+    /** Vista previa de cada dificultad del último mapa creado, y los colores con que se dibuja. */
+    val previews: List<MapPreview>? = null,
+    val previewColors: MapColors = MapColors.DEFAULT,
     val finalBpm: Double? = null,
     val outputName: String? = null,
     val savedTo: String? = null,
@@ -162,6 +167,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(busy = "Alineando el ritmo…", progress = null, error = null, stats = null, savedTo = null, installedTo = null, installError = null) }
             try {
+                var previews: List<MapPreview> = emptyList()
                 val result = withContext(Dispatchers.Default) {
                     // 1. Rejilla: la detectada, o la fase para el BPM que haya escrito el usuario
                     val detected = grid
@@ -202,12 +208,14 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         colors = style.colors,
                         extras = MapExtras(wallsAndBombs = st.wallsAndBombs, arcsAndChains = st.arcsAndChains),
                     )
+                    previews = MapPreviewReader.read(map.pkg)
                     Triple(map.pkg.toZip(), map.stats, g.bpm)
                 }
                 output = result.first
                 _state.update {
                     it.copy(
                         busy = null, progress = null, stats = result.second, finalBpm = result.third,
+                        previews = previews, previewColors = style.colors ?: MapColors.DEFAULT,
                         outputName = "${safeName(st.title)}.zip",
                     )
                 }
