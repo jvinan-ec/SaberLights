@@ -24,7 +24,8 @@ class CustomLevelsTest {
     @Test
     fun folderNameSanitizesTitle() {
         assertEquals("Euforia Mix", CustomLevelsNaming.folderName("  Euforia Mix  "))
-        assertEquals("AC DC - Live", CustomLevelsNaming.folderName("AC/DC: Live?"))
+        // Los separadores y caracteres no válidos se sustituyen por espacios.
+        assertEquals("AC DC Live", CustomLevelsNaming.folderName("AC/DC: Live?"))
         assertEquals("Canción", CustomLevelsNaming.folderName("..Canción.."))
         assertEquals("Mapa SaberLights", CustomLevelsNaming.folderName("  ///  "))
         assertEquals("Mapa SaberLights", CustomLevelsNaming.folderName(""))
