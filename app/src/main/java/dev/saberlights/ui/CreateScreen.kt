@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -144,6 +145,20 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
             }
         }
 
+        Section("Extras") {
+            OptionRow(
+                checked = st.wallsAndBombs, enabled = !busy, onToggle = vm::setWallsAndBombs,
+                title = "Paredes y bombas",
+                detail = "Paredes a los lados en las partes fuertes y para agacharse o esquivar en las pausas. Bombas desde Difícil.",
+            )
+            OptionRow(
+                checked = st.arcsAndChains, enabled = !busy, onToggle = vm::setArcsAndChains,
+                title = "Arcos y cadenas",
+                detail = "Arcos que unen una nota con la siguiente desde Normal. Cadenas de varios eslabones desde Difícil.",
+            )
+            Hint("En Fácil no se añade nada de esto.")
+        }
+
         Section("Intensidad de luces") {
             IntensityPicker(style.intensity, enabled = !busy && !styleBusy, onPick = styleVm::setIntensity)
         }
@@ -203,6 +218,17 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                     Text(s.difficulty.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Text("${s.notes} notas · ${"%.1f".format(s.nps)} por segundo", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                val extras = listOf(
+                    s.walls to "paredes", s.bombs to "bombas", s.arcs to "arcos", s.chains to "cadenas",
+                ).filter { it.first > 0 }.joinToString(" · ") { "${it.first} ${it.second}" }
+                if (extras.isNotEmpty()) {
+                    Text(
+                        extras,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             Button(
@@ -253,4 +279,19 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
 private fun fmtDuration(sec: Double): String {
     val s = sec.toInt()
     return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** Casilla con título y explicación, para las opciones del mapa. */
+@Composable
+private fun OptionRow(checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit, title: String, detail: String) {
+    Row(
+        Modifier.fillMaxWidth().questMinHeight(72.dp).clickable(enabled = enabled) { onToggle(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onToggle, enabled = enabled)
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(title)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

@@ -68,7 +68,17 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         MapDifficulty.EXPERT_PLUS -> Plan(2, true, 0.3, 0.5, 0.09)
     }
 
-    fun generate(notes: List<ColorNote>, bpm: Double, features: AudioFeatures?, d: MapDifficulty): Hazards {
+    /**
+     * @param occupied otras cosas que ocupan celdas además de las notas (los eslabones de las
+     *   cadenas): paredes y bombas las respetan, pero no se ponen bombas en su instante.
+     */
+    fun generate(
+        notes: List<ColorNote>,
+        bpm: Double,
+        features: AudioFeatures?,
+        d: MapDifficulty,
+        occupied: List<ColorNote> = emptyList(),
+    ): Hazards {
         val p = plan(d)
         if (notes.isEmpty() || (p.pillarsFrom == null && p.crouch == 0.0 && p.dodge == 0.0 && p.bombShare == 0.0)) {
             return Hazards.NONE
@@ -79,7 +89,7 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         val sections = LightShowGenerator().computeSections(
             notes.map { NoteRef(it.beat, it.color) }, bpm, features, lastBeat + 4,
         )
-        val ctx = Context(notes.sortedBy { it.beat }, period, features)
+        val ctx = Context(notes.sortedBy { it.beat }, (notes + occupied).sortedBy { it.beat }, period)
 
         val walls = ArrayList<Obstacle>()
         gapWalls(ctx, p, rng, walls)
@@ -89,9 +99,15 @@ class ObstacleGenerator(private val seed: Long = 23L) {
     }
 
     /** Datos que comparten todos los pasos. */
-    private class Context(val notes: List<ColorNote>, val period: Double, val features: AudioFeatures?) {
-        val noteTimes: List<Double> = notes.map { it.beat * period }.distinct()
-        private val byColumn = (0..3).map { x -> notes.filter { it.x == x }.map { it.beat * period }.sorted() }
+    private class Context(
+        /** Notas de verdad: solo en sus instantes se ponen bombas. */
+        val notes: List<ColorNote>,
+        /** Notas y eslabones: todo lo que ocupa celdas. */
+        val all: List<ColorNote>,
+        val period: Double,
+    ) {
+        val noteTimes: List<Double> = all.map { it.beat * period }.distinct()
+        private val byColumn = (0..3).map { x -> all.filter { it.x == x }.map { it.beat * period }.sorted() }
 
         fun sec(beat: Double) = beat * period
         fun beatOf(sec: Double) = sec / period
@@ -100,24 +116,21 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         fun columnBusy(x: Int, fromSec: Double, toSec: Double) = byColumn[x].any { it in fromSec..toSec }
 
         fun anyNote(fromSec: Double, toSec: Double) = noteTimes.any { it in fromSec..toSec }
-
-        fun silent(fromSec: Double, toSec: Double) =
-            features != null && features.meanIn(features.rms, fromSec, toSec) < SILENT_RMS
     }
 
     // ---------------- Paredes en los huecos ----------------
 
-    /** En los huecos sin notas mientras suena la música: agacharse o esquivar. */
+    /** En los huecos sin notas (pausas, cortes antes de un drop): agacharse o esquivar. */
     private fun gapWalls(ctx: Context, p: Plan, rng: Random, out: MutableList<Obstacle>) {
         if (p.crouch == 0.0 && p.dodge == 0.0) return
         val times = ctx.noteTimes
         for ((t1, t2) in times.zipWithNext()) {
             val from = max(t1 + CLEAR_SEC, START_SEC)
             val to = t2 - CLEAR_SEC
-            if (to - from < MIN_GAP_WALL_SEC || ctx.silent(t1, t2)) continue
-            // Alineado a medios beats
-            val startBeat = ceil(ctx.beatOf(from) * 2) / 2
+            if (to - from < MIN_GAP_WALL_SEC) continue
+            // Alineado a medios beats; en una pausa larga, al final, justo antes de que vuelvan las notas
             val endBeat = floor(ctx.beatOf(to) * 2) / 2
+            val startBeat = max(ceil(ctx.beatOf(from) * 2) / 2, endBeat - MAX_GAP_WALL_BEATS)
             val room = endBeat - startBeat
             if (room < 1.0) continue
 
@@ -154,8 +167,8 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         val gapWalls = out.toList()
 
         fun free(x: Int, a: Double, b: Double): Boolean {
-            val fromSec = ctx.sec(a) - CLEAR_SEC
-            val toSec = ctx.sec(b) + CLEAR_SEC
+            val fromSec = ctx.sec(a) - SIDE_CLEAR_SEC
+            val toSec = ctx.sec(b) + SIDE_CLEAR_SEC
             if (ctx.sec(a) < START_SEC || ctx.columnBusy(x, fromSec, toSec)) return false
             // No se mezclan con las paredes de los huecos
             return gapWalls.none { it.beat < b + 1e-6 && it.endBeat > a - 1e-6 }
@@ -183,9 +196,13 @@ class ObstacleGenerator(private val seed: Long = 23L) {
                         var beat = ceil(a / step) * step
                         var left = rng.nextBoolean()
                         while (beat + dur <= b + 1e-6) {
-                            val x = if (left) 0 else 3
-                            if (free(x, beat, beat + dur)) out += Obstacle(beat, dur, x, 0, 1, 5)
-                            left = !left
+                            // Si el lado que toca tiene notas, se prueba el otro
+                            val first = if (left) 0 else 3
+                            val x = listOf(first, 3 - first).firstOrNull { free(it, beat, beat + dur) }
+                            if (x != null) {
+                                out += Obstacle(beat, dur, x, 0, 1, 5)
+                                left = x != 0
+                            }
                             beat += step
                         }
                     }
@@ -250,7 +267,7 @@ class ObstacleGenerator(private val seed: Long = 23L) {
             }
         }
         for (color in 0..1) {
-            val hand = ctx.notes.filter { it.color == color }
+            val hand = ctx.all.filter { it.color == color }
             val prev = hand.lastOrNull { it.beat <= b + 1e-6 }
             val next = hand.firstOrNull { it.beat > b + 1e-6 }
             val home = (if (color == 0) 1.0 else 2.0) to 0.0
@@ -265,6 +282,8 @@ class ObstacleGenerator(private val seed: Long = 23L) {
             if (next != null) for (n in hand.filter { abs(it.beat - next.beat) < 1e-6 }) path += stroke(n)
             else path += home
             for (cell in rasterize(path)) blocked += cell
+            // Y cualquier corte de esa mano muy cerca en el tiempo (cadenas, notas rápidas)
+            for (n in hand) if (abs(ctx.sec(n.beat) - t) <= NEAR_SEC) blocked += rasterize(stroke(n))
         }
         return (0..3).flatMap { x -> (0..2).map { y -> x to y } }.filter { it !in blocked }
     }
@@ -298,8 +317,13 @@ class ObstacleGenerator(private val seed: Long = 23L) {
     companion object {
         /** Nada en los primeros segundos: el jugador aún se está colocando. */
         const val START_SEC = 2.0
-        /** Margen sin notas antes y después de una pared que le afecta. */
-        const val CLEAR_SEC = 0.4
+        /** Margen sin notas antes y después de una pared de agacharse o esquivar (afecta al cuerpo). */
+        const val CLEAR_SEC = 0.3
+        /**
+         * Margen sin notas en la misma columna alrededor de una pared lateral. Los sables
+         * atraviesan las paredes; solo hay que evitar que una nota quede tapada.
+         */
+        const val SIDE_CLEAR_SEC = 0.15
         /** Hueco mínimo (s) entre notas, ya sin márgenes, para poner una pared de agacharse o esquivar. */
         const val MIN_GAP_WALL_SEC = 0.5
         /** Duración mínima de una pared (s), para que se vea venir. */
@@ -308,10 +332,12 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         const val DODGE_SPACING_SEC = 0.9
         /** Raíles laterales de al menos estos beats. */
         const val MIN_RAIL_BEATS = 2.0
+        /** En una pausa larga, las paredes ocupan como mucho los últimos beats antes de las notas. */
+        const val MAX_GAP_WALL_BEATS = 4.0
+        /** Cortes de una mano a menos de esto de una bomba bloquean todo su recorrido (s). */
+        const val NEAR_SEC = 0.35
         /** Separación mínima entre bombas (s). */
         const val BOMB_SPACING_SEC = 0.8
-        /** Por debajo de este volumen el hueco es silencio, no un respiro de la canción. */
-        const val SILENT_RMS = 0.06f
 
         /**
          * Comprueba que las paredes y bombas se pueden jugar. Devuelve la lista de problemas
@@ -324,10 +350,11 @@ class ObstacleGenerator(private val seed: Long = 23L) {
                 if (w.duration <= 0) problems += "pared sin duración: $w"
                 if (w.x < 0 || w.x + w.width > 4 || w.y !in 0..2 || w.height !in 1..5) problems += "pared fuera de la rejilla: $w"
                 if (w.beat * period < START_SEC - 1e-6) problems += "pared demasiado pronto: $w"
-                val a = w.beat * period - CLEAR_SEC + 1e-6
-                val b = w.endBeat * period + CLEAR_SEC - 1e-6
-                val inside = notes.filter { it.beat * period in a..b }
                 val head = w.isCrouch || w.covers(1) || w.covers(2)
+                val margin = if (head) CLEAR_SEC else SIDE_CLEAR_SEC
+                val a = w.beat * period - margin + 1e-6
+                val b = w.endBeat * period + margin - 1e-6
+                val inside = notes.filter { it.beat * period in a..b }
                 if (head && inside.isNotEmpty()) problems += "notas durante una pared de agacharse o esquivar: $w"
                 if (inside.any { w.covers(it.x) }) problems += "nota dentro de una pared: $w"
             }

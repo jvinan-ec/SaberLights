@@ -1,4 +1,4 @@
-# SaberLights — v0.4.0
+# SaberLights — v0.5.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -47,7 +47,39 @@ App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el m
 | Experto | 3.4 | 1/4 | sí | sí | sí | 16 |
 | Experto+ | 4.6 | 1/4 | sí | sí | sí | 18 |
 
-Pendiente: paredes y bombas.
+### Extras opcionales
+
+En la sección **Extras** de «Crear mapa» hay dos casillas, activadas por defecto. En Fácil
+no se añade nada de esto.
+
+**Paredes y bombas**
+- **Paredes laterales** en las columnas exteriores durante las partes con energía: pilares
+  cortos al ritmo o raíles continuos que forman un pasillo en los drops. Nunca tapan una nota
+  de esa columna (0.15 s de margen). Los sables las atraviesan; solo son visuales.
+- **Paredes de agacharse** (desde Difícil) y **de esquivar** (columna central, desde Experto)
+  solo en pausas sin notas, como el corte antes de un drop, con 0.3 s libres antes y después.
+  En una pausa larga van al final, justo antes de que vuelva la música.
+- **Bombas** (desde Difícil) en celdas por las que no pasa ningún sable: se calcula el
+  recorrido de cada mano entre su nota anterior y la siguiente, y nunca en el centro de la vista.
+
+**Arcos y cadenas**
+- **Arcos** (desde Normal): unen una nota con la siguiente de la misma mano cuando hay de 1 a
+  4 beats entre ellas. Salen más en las partes tranquilas.
+- **Cadenas** (desde Difícil): una nota cabeza y 2 a 4 eslabones en la dirección del corte,
+  en las partes con energía, solo donde la mano tiene tiempo y los eslabones caen en celdas
+  libres. Nunca en dobles ni torres.
+
+Cada cosa tiene su validador y los tests comprueban cientos de mapas generados.
+
+| Dificultad | Laterales | Agacharse | Esquivar | Bombas | Arcos | Cadenas |
+|---|---|---|---|---|---|---|
+| Fácil | no | no | no | no | no | no |
+| Normal | en subidones | no | no | no | sí | no |
+| Difícil | sí | sí | no | pocas | sí | pocas |
+| Experto | sí | sí | sí | sí | sí | sí |
+| Experto+ | sí | sí | sí | más | sí | más |
+
+Los arcos y cadenas solo existen en el formato v3, que es el que usa la app.
 
 ## Pestaña «Luces»
 
@@ -176,7 +208,7 @@ app/src/main/java/dev/saberlights/
     json/          JSON que conserva el formato original
     map/           Info.dat, dificultades v2/v3, luces, colores, zip
     audio/         FFT, golpes, energía, BPM y rejilla de beats
-    mapping/       Generador de notas y constructor del mapa completo
+    mapping/       Notas, arcos y cadenas, paredes y bombas, y el constructor del mapa
     DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
     lights/        Generador del show de luces

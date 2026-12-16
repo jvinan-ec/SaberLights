@@ -21,6 +21,7 @@ import dev.saberlights.core.map.MapColors
 import dev.saberlights.core.mapping.DifficultyStats
 import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
+import dev.saberlights.core.mapping.MapExtras
 import dev.saberlights.core.mapping.SongMeta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,9 @@ data class CreateState(
     val detectedBpm: Double? = null,
     val bpmText: String = "",
     val difficulties: Set<MapDifficulty> = MapDifficulty.entries.toSet(),
+    /** Opcionales: paredes y bombas, y arcos y cadenas. */
+    val wallsAndBombs: Boolean = true,
+    val arcsAndChains: Boolean = true,
     val environment: String = "BigMirrorEnvironment",
     val busy: String? = null,
     val progress: Float? = null,
@@ -74,7 +78,11 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pickAudio(uri: Uri) {
         viewModelScope.launch {
-            _state.value = CreateState(busy = "Leyendo la canción…", progress = 0f)
+            val keep = _state.value
+            _state.value = CreateState(
+                busy = "Leyendo la canción…", progress = 0f,
+                wallsAndBombs = keep.wallsAndBombs, arcsAndChains = keep.arcsAndChains,
+            )
             pcm = null; analysis = null; grid = null; output = null
             try {
                 val name = displayName(uri)
@@ -104,6 +112,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 analysis = features
                 grid = beatGrid
                 _state.value = CreateState(
+                    wallsAndBombs = keep.wallsAndBombs,
+                    arcsAndChains = keep.arcsAndChains,
                     sourceName = name,
                     title = meta.title,
                     artist = meta.artist,
@@ -112,7 +122,10 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     bpmText = fmtBpm(beatGrid.bpm),
                 )
             } catch (t: Throwable) {
-                _state.value = CreateState(error = t.message ?: "No se pudo abrir la canción.")
+                _state.value = CreateState(
+                    error = t.message ?: "No se pudo abrir la canción.",
+                    wallsAndBombs = keep.wallsAndBombs, arcsAndChains = keep.arcsAndChains,
+                )
             }
         }
     }
@@ -131,6 +144,9 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleDifficulty(d: MapDifficulty) = _state.update {
         it.copy(difficulties = if (d in it.difficulties) it.difficulties - d else it.difficulties + d, stats = null, savedTo = null, installedTo = null, installError = null)
     }
+
+    fun setWallsAndBombs(on: Boolean) = _state.update { it.copy(wallsAndBombs = on, stats = null, savedTo = null) }
+    fun setArcsAndChains(on: Boolean) = _state.update { it.copy(arcsAndChains = on, stats = null, savedTo = null) }
 
     /**
      * Crea el mapa. Si [autoInstaller] no es null (carpeta CustomLevels
@@ -184,6 +200,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         lightOptions = LightOptions(style.intensity),
                         environment = st.environment,
                         colors = style.colors,
+                        extras = MapExtras(wallsAndBombs = st.wallsAndBombs, arcsAndChains = st.arcsAndChains),
                     )
                     Triple(map.pkg.toZip(), map.stats, g.bpm)
                 }

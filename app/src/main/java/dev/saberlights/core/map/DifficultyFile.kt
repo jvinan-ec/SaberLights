@@ -162,6 +162,53 @@ class DifficultyFile private constructor(val root: JsonObject, val format: MapFo
         }
     }
 
+    /** Sustituye paredes y bombas. Llamar después de [setNotes] (en v2 las bombas van con las notas). */
+    fun setHazards(h: dev.saberlights.core.mapping.Hazards) {
+        val walls = h.obstacles.sortedBy { it.beat }
+        val bombs = h.bombs.sortedBy { it.beat }
+        when (format) {
+            MapFormat.V3 -> {
+                root["obstacles"] = JsonArray(walls.map {
+                    jsonObj("b" to it.beat, "x" to it.x, "y" to it.y, "d" to it.duration, "w" to it.width, "h" to it.height)
+                }.toMutableList<JsonValue>())
+                root["bombNotes"] = JsonArray(bombs.map {
+                    jsonObj("b" to it.beat, "x" to it.x, "y" to it.y)
+                }.toMutableList<JsonValue>())
+            }
+            MapFormat.V2 -> {
+                // v2 solo tiene paredes de suelo a techo (_type 0) y de agacharse (_type 1)
+                root["_obstacles"] = JsonArray(walls.map {
+                    jsonObj(
+                        "_time" to it.beat, "_lineIndex" to it.x, "_type" to (if (it.isCrouch) 1 else 0),
+                        "_duration" to it.duration, "_width" to it.width,
+                    )
+                }.toMutableList<JsonValue>())
+                val kept = (root.array("_notes") ?: JsonArray()).filter { (it as? JsonObject)?.int("_type") != 3 }
+                val generated = bombs.map {
+                    jsonObj("_time" to it.beat, "_lineIndex" to it.x, "_lineLayer" to it.y, "_type" to 3, "_cutDirection" to 0)
+                }
+                root["_notes"] = sortedArray(kept + generated, "_time")
+            }
+        }
+    }
+
+    /** Sustituye arcos y cadenas (solo v3: v2 no tiene cadenas). */
+    fun setArcsAndChains(ac: dev.saberlights.core.mapping.ArcsAndChains) {
+        if (format != MapFormat.V3) return
+        root["sliders"] = JsonArray(ac.arcs.sortedBy { it.beat }.map {
+            jsonObj(
+                "b" to it.beat, "c" to it.color, "x" to it.x, "y" to it.y, "d" to it.dir, "mu" to 1.0,
+                "tb" to it.tailBeat, "tx" to it.tailX, "ty" to it.tailY, "tc" to it.tailDir, "tmu" to 1.0, "m" to 0,
+            )
+        }.toMutableList<JsonValue>())
+        root["burstSliders"] = JsonArray(ac.chains.sortedBy { it.beat }.map {
+            jsonObj(
+                "b" to it.beat, "x" to it.x, "y" to it.y, "c" to it.color, "d" to it.dir,
+                "tb" to it.tailBeat, "tx" to it.tailX, "ty" to it.tailY, "sc" to it.segments, "s" to 1.0,
+            )
+        }.toMutableList<JsonValue>())
+    }
+
     fun toJsonString(): String = Json.write(root)
 
     private fun versionBelow(v: String?, major: Int, minor: Int): Boolean {
