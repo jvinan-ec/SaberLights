@@ -15,16 +15,19 @@ if errorlevel 1 (
 if not exist ".git" (
   echo Preparando el repositorio local por primera vez...
   git init -b main
-  git remote add origin https://github.com/jvinan-ec/SaberLights.git
+  git remote add origin https://jvinan-ec@github.com/jvinan-ec/SaberLights.git
   git fetch origin
   git reset origin/main
 )
+
+rem Usar siempre la cuenta jvinan-ec para este repositorio (no la de TortoiseGit)
+git remote set-url origin https://jvinan-ec@github.com/jvinan-ec/SaberLights.git
 
 git config user.name >nul 2>&1 || git config user.name "jvinan-ec"
 git config user.email >nul 2>&1 || git config user.email "jvinan-ec@users.noreply.github.com"
 
 git add -A
-git commit -m "Actualizacion de SaberLights"
+git diff --cached --quiet || git commit -m "Actualizacion de SaberLights"
 git push origin main
 if errorlevel 1 (
   echo.
