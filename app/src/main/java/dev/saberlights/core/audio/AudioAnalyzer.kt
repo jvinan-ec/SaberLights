@@ -1,0 +1,244 @@
+package dev.saberlights.core.audio
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Rasgos del audio por frame:
+ *  - onset: fuerza de "golpe" (flujo espectral), útil para destellos.
+ *  - rms: energía, útil para saber si la canción está tranquila o en un drop.
+ *  - low: energía de graves (bombo/bajo).
+ */
+class AudioFeatures(
+    val sampleRate: Int,
+    val hopSize: Int,
+    val onset: FloatArray,
+    val rms: FloatArray,
+    val low: FloatArray,
+    val durationSec: Double,
+    /**
+     * Retraso entre el inicio de un frame y el instante real del golpe que detecta
+     * (medido: ~media ventana + medio salto).
+     */
+    val latencySec: Double = 0.0,
+) {
+    val frameCount get() = onset.size
+    val frameSec: Double get() = hopSize.toDouble() / sampleRate
+
+    /** Instante real (s) al que corresponde un frame. */
+    fun timeOf(frame: Int): Double = frame * frameSec + latencySec
+
+    fun frameAt(sec: Double): Int = ((sec - latencySec) / frameSec).toInt().coerceIn(0, max(0, frameCount - 1))
+
+    /** Valor interpolado de un rasgo en un instante. */
+    fun valueAt(arr: FloatArray, sec: Double): Float {
+        if (frameCount == 0) return 0f
+        val x = (sec - latencySec) / frameSec
+        if (x <= 0) return arr[0]
+        val i = x.toInt()
+        if (i >= frameCount - 1) return arr[frameCount - 1]
+        val fr = (x - i).toFloat()
+        return arr[i] * (1 - fr) + arr[i + 1] * fr
+    }
+
+    /** Máximo de un rasgo en una ventana de tiempo. */
+    fun maxIn(arr: FloatArray, fromSec: Double, toSec: Double): Float {
+        if (frameCount == 0) return 0f
+        val a = frameAt(fromSec)
+        val b = max(a, frameAt(toSec))
+        var m = 0f
+        for (i in a..b) if (arr[i] > m) m = arr[i]
+        return m
+    }
+
+    fun meanIn(arr: FloatArray, fromSec: Double, toSec: Double): Float {
+        if (frameCount == 0) return 0f
+        val a = frameAt(fromSec)
+        val b = max(a, frameAt(toSec))
+        var s = 0f
+        for (i in a..b) s += arr[i]
+        return s / (b - a + 1)
+    }
+}
+
+object AudioAnalyzer {
+
+    const val FFT_SIZE = 2048
+    const val HOP_SIZE = 512
+
+    /**
+     * @param samples audio mono en [-1, 1]
+     * @param progress callback 0..1 opcional
+     */
+    fun analyze(samples: FloatArray, sampleRate: Int, progress: (Float) -> Unit = {}): AudioFeatures {
+        val frames = if (samples.size < FFT_SIZE) 0 else 1 + (samples.size - FFT_SIZE) / HOP_SIZE
+        val onset = FloatArray(frames)
+        val rms = FloatArray(frames)
+        val low = FloatArray(frames)
+        val duration = samples.size.toDouble() / sampleRate
+        val latency = (FFT_SIZE / 2 + HOP_SIZE / 2).toDouble() / sampleRate
+        if (frames == 0) return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, latency)
+
+        val window = FloatArray(FFT_SIZE) { (0.5 - 0.5 * cos(2 * PI * it / FFT_SIZE)).toFloat() }
+        val re = FloatArray(FFT_SIZE)
+        val im = FloatArray(FFT_SIZE)
+        val bins = FFT_SIZE / 2
+        var prevMag = FloatArray(bins)
+        var curMag = FloatArray(bins)
+        val lowBin = max(1, (150.0 * FFT_SIZE / sampleRate).toInt()) // graves < ~150 Hz
+        val fft = Fft(FFT_SIZE)
+
+        for (f in 0 until frames) {
+            val start = f * HOP_SIZE
+            var sq = 0.0
+            for (i in 0 until FFT_SIZE) {
+                val s = samples[start + i]
+                sq += s * s
+                re[i] = s * window[i]
+                im[i] = 0f
+            }
+            rms[f] = sqrt(sq / FFT_SIZE).toFloat()
+            fft.transform(re, im)
+
+            var flux = 0f
+            var lowE = 0f
+            for (k in 1 until bins) {
+                // Compresión logarítmica: hace el flujo menos sensible al volumen global
+                val mag = ln(1f + 100f * sqrt(re[k] * re[k] + im[k] * im[k]))
+                curMag[k] = mag
+                val d = mag - prevMag[k]
+                if (d > 0) flux += d
+                if (k <= lowBin) lowE += mag
+            }
+            onset[f] = flux
+            low[f] = lowE / lowBin
+            val t = prevMag; prevMag = curMag; curMag = t
+            if (f % 256 == 0) progress(f.toFloat() / frames)
+        }
+
+        onset[0] = 0f
+        removeLocalMean(onset, (0.25 / (HOP_SIZE.toDouble() / sampleRate)).toInt())
+        normalize(onset, 0.99)
+        normalize(rms, 0.98)
+        normalize(low, 0.98)
+        progress(1f)
+        return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, latency)
+    }
+
+    /** Resta la media local y recorta a >= 0: deja solo los picos que destacan. */
+    private fun removeLocalMean(x: FloatArray, radius: Int) {
+        if (x.isEmpty() || radius <= 0) return
+        val prefix = DoubleArray(x.size + 1)
+        for (i in x.indices) prefix[i + 1] = prefix[i] + x[i]
+        val out = FloatArray(x.size)
+        for (i in x.indices) {
+            val a = max(0, i - radius)
+            val b = minOf(x.size - 1, i + radius)
+            val mean = (prefix[b + 1] - prefix[a]) / (b - a + 1)
+            out[i] = max(0.0, x[i] - mean).toFloat()
+        }
+        out.copyInto(x)
+    }
+
+    /** Escala a [0, 1] usando un percentil alto como techo (robusto a picos sueltos). */
+    fun normalize(x: FloatArray, percentile: Double) {
+        if (x.isEmpty()) return
+        val ceil = percentileOf(x, percentile)
+        if (ceil <= 1e-9f) return
+        for (i in x.indices) x[i] = (x[i] / ceil).coerceIn(0f, 1f)
+    }
+
+    fun percentileOf(x: FloatArray, p: Double): Float {
+        if (x.isEmpty()) return 0f
+        val sorted = x.copyOf().also { it.sort() }
+        return sorted[((sorted.size - 1) * p).toInt().coerceIn(0, sorted.size - 1)]
+    }
+
+    /**
+     * Estima el BPM por autocorrelación de la curva de onsets.
+     * Prefiere tempos cercanos a 120 para evitar doblar o partir por la mitad.
+     */
+    fun estimateBpm(features: AudioFeatures, minBpm: Double = 70.0, maxBpm: Double = 200.0): Double {
+        val x = features.onset
+        if (x.size < 64) return 120.0
+        val fps = 1.0 / features.frameSec
+        val minLag = (60.0 * fps / maxBpm).toInt().coerceAtLeast(1)
+        val maxLag = (60.0 * fps / minBpm).toInt().coerceAtMost(x.size / 2)
+        if (maxLag <= minLag) return 120.0
+
+        val mean = x.average()
+        val c = DoubleArray(maxLag + 2)
+        for (lag in minLag..maxLag + 1) {
+            if (lag >= x.size) break
+            var s = 0.0
+            for (i in 0 until x.size - lag) s += (x[i] - mean) * (x[i + lag] - mean)
+            c[lag] = s / (x.size - lag)
+        }
+        var best = minLag
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (lag in minLag..maxLag) {
+            val bpm = 60.0 * fps / lag
+            val prior = exp(-0.5 * sq(ln(bpm / 120.0) / ln(2.0)) / sq(0.7))
+            val score = c[lag] * prior
+            if (score > bestScore) { bestScore = score; best = lag }
+        }
+        // Interpolación parabólica para afinar el lag
+        val l = best.toDouble() + if (best in (minLag + 1) until maxLag) {
+            val a = c[best - 1]; val b = c[best]; val d = c[best + 1]
+            val den = a - 2 * b + d
+            if (den != 0.0) (0.5 * (a - d) / den).coerceIn(-0.5, 0.5) else 0.0
+        } else 0.0
+        return Math.round(60.0 * fps / l * 100.0) / 100.0
+    }
+
+    private fun sq(v: Double) = v * v
+}
+
+/** FFT radix-2 iterativa, in-place. */
+class Fft(private val n: Int) {
+    private val cosT: FloatArray
+    private val sinT: FloatArray
+    private val rev: IntArray
+
+    init {
+        require(n > 0 && n and (n - 1) == 0) { "El tamaño de la FFT debe ser potencia de 2" }
+        cosT = FloatArray(n / 2) { cos(-2 * PI * it / n).toFloat() }
+        sinT = FloatArray(n / 2) { sin(-2 * PI * it / n).toFloat() }
+        val bits = Integer.numberOfTrailingZeros(n)
+        rev = IntArray(n) { Integer.reverse(it) ushr (32 - bits) }
+    }
+
+    fun transform(re: FloatArray, im: FloatArray) {
+        for (i in 0 until n) {
+            val j = rev[i]
+            if (j > i) {
+                var t = re[i]; re[i] = re[j]; re[j] = t
+                t = im[i]; im[i] = im[j]; im[j] = t
+            }
+        }
+        var size = 2
+        while (size <= n) {
+            val half = size / 2
+            val step = n / size
+            var i = 0
+            while (i < n) {
+                var k = 0
+                for (j in i until i + half) {
+                    val wr = cosT[k]; val wi = sinT[k]
+                    val xr = re[j + half] * wr - im[j + half] * wi
+                    val xi = re[j + half] * wi + im[j + half] * wr
+                    re[j + half] = re[j] - xr; im[j + half] = im[j] - xi
+                    re[j] += xr; im[j] += xi
+                    k += step
+                }
+                i += size
+            }
+            size *= 2
+        }
+    }
+}

@@ -1,18 +1,38 @@
+name: Compilar APK
 
-{
-"name": "Compilar APK",
-"on": { "push": null, "workflow_dispatch": null },
-"jobs": {
-"build": {
-"runs-on": "ubuntu-latest",
-"steps": [
-{ "uses": "actions/checkout@v4" },
-{ "name": "Descomprimir el proyecto", "run": "unzip -q SaberLights.zip -d proyecto" },
-{ "uses": "actions/setup-java@v4", "with": { "distribution": "temurin", "java-version": "17" } },
-{ "uses": "gradle/actions/setup-gradle@v4" },
-{ "name": "Compilar APK", "working-directory": "proyecto/SaberLights", "run": "chmod +x gradlew && ./gradlew testDebugUnitTest assembleDebug --no-daemon" },
-{ "uses": "actions/upload-artifact@v4", "with": { "name": "SaberLights-apk", "path": "proyecto/SaberLights/app/build/outputs/apk/debug/app-debug.apk" } }
-]
-}
-}
-}
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # El proyecto puede estar suelto en el repositorio o dentro de SaberLights.zip
+      - name: Preparar proyecto
+        run: |
+          if [ ! -f settings.gradle.kts ] && [ -f SaberLights.zip ]; then
+            unzip -q SaberLights.zip -d _zip
+            cp -r _zip/SaberLights/. .
+          fi
+          chmod +x gradlew
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Tests del núcleo
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Compilar APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SaberLights-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

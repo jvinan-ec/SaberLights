@@ -1,0 +1,167 @@
+package dev.saberlights.core.map
+
+import dev.saberlights.core.json.Json
+import dev.saberlights.core.json.JsonArray
+import dev.saberlights.core.json.JsonNumber
+import dev.saberlights.core.json.JsonObject
+import dev.saberlights.core.json.JsonValue
+import dev.saberlights.core.json.jsonObj
+
+enum class MapFormat { V2, V3 }
+
+class UnsupportedMapException(message: String) : Exception(message)
+
+/**
+ * Un archivo de dificultad (por ejemplo ExpertPlusStandard.dat).
+ * Solo toca las luces: el resto del JSON se reescribe tal cual.
+ */
+class DifficultyFile private constructor(val root: JsonObject, val format: MapFormat) {
+
+    companion object {
+        fun parse(text: String): DifficultyFile {
+            val root = Json.parseObject(text)
+            val v3 = root.string("version")
+            val v2 = root.string("_version")
+            val format = when {
+                v3 != null && v3.startsWith("3") -> MapFormat.V3
+                v3 != null && v3.startsWith("4") -> throw UnsupportedMapException(
+                    "Este mapa usa el formato v4, que todavía no está soportado."
+                )
+                v2 != null || root.containsKey("_notes") -> MapFormat.V2
+                root.containsKey("colorNotes") -> MapFormat.V3
+                else -> throw UnsupportedMapException("No reconozco el formato de esta dificultad.")
+            }
+            return DifficultyFile(root, format)
+        }
+
+        /** Dificultad vacía (para la fase 3, cuando generemos mapas desde cero). */
+        fun empty(format: MapFormat = MapFormat.V3): DifficultyFile = when (format) {
+            MapFormat.V3 -> DifficultyFile(
+                jsonObj(
+                    "version" to "3.3.0",
+                    "bpmEvents" to emptyList<Any>(),
+                    "rotationEvents" to emptyList<Any>(),
+                    "colorNotes" to emptyList<Any>(),
+                    "bombNotes" to emptyList<Any>(),
+                    "obstacles" to emptyList<Any>(),
+                    "sliders" to emptyList<Any>(),
+                    "burstSliders" to emptyList<Any>(),
+                    "waypoints" to emptyList<Any>(),
+                    "basicBeatmapEvents" to emptyList<Any>(),
+                    "colorBoostBeatmapEvents" to emptyList<Any>(),
+                    "lightColorEventBoxGroups" to emptyList<Any>(),
+                    "lightRotationEventBoxGroups" to emptyList<Any>(),
+                    "lightTranslationEventBoxGroups" to emptyList<Any>(),
+                    "basicEventTypesWithKeywords" to jsonObj(),
+                    "useNormalEventsAsCompatibleEvents" to true,
+                ),
+                MapFormat.V3,
+            )
+            MapFormat.V2 -> DifficultyFile(
+                jsonObj(
+                    "_version" to "2.6.0",
+                    "_notes" to emptyList<Any>(),
+                    "_obstacles" to emptyList<Any>(),
+                    "_events" to emptyList<Any>(),
+                    "_waypoints" to emptyList<Any>(),
+                ),
+                MapFormat.V2,
+            )
+        }
+    }
+
+    /** Notas de color (sin bombas), ordenadas por tiempo. */
+    fun notes(): List<NoteRef> {
+        val out = ArrayList<NoteRef>()
+        when (format) {
+            MapFormat.V2 -> root.array("_notes")?.forEach { n ->
+                val o = n as? JsonObject ?: return@forEach
+                val type = o.int("_type") ?: return@forEach
+                val time = o.double("_time") ?: return@forEach
+                if (type == 0 || type == 1) out += NoteRef(time, type)
+            }
+            MapFormat.V3 -> root.array("colorNotes")?.forEach { n ->
+                val o = n as? JsonObject ?: return@forEach
+                // En v3 un campo ausente vale 0
+                out += NoteRef(o.double("b") ?: 0.0, o.int("c") ?: 0)
+            }
+        }
+        out.sortBy { it.beat }
+        return out
+    }
+
+    /** Cuántos eventos de luz clásicos tiene ya el mapa. */
+    fun existingLightCount(): Int = when (format) {
+        MapFormat.V2 -> root.array("_events")?.count { e ->
+            (e as? JsonObject)?.int("_type")?.let { it in EventType.REPLACED } == true
+        } ?: 0
+        MapFormat.V3 -> {
+            val basic = root.array("basicBeatmapEvents")?.count { e ->
+                ((e as? JsonObject)?.int("et") ?: 0) in EventType.REPLACED
+            } ?: 0
+            basic + (root.array("colorBoostBeatmapEvents")?.size ?: 0)
+        }
+    }
+
+    /** Sustituye las luces clásicas por las del show, conservando el resto de eventos. */
+    fun replaceLights(show: LightShow) {
+        when (format) {
+            MapFormat.V2 -> {
+                val kept = (root.array("_events") ?: JsonArray()).filter { e ->
+                    val t = (e as? JsonObject)?.int("_type") ?: return@filter true
+                    t !in EventType.REPLACED
+                }
+                val generated = show.events.map {
+                    jsonObj(
+                        "_time" to it.beat,
+                        "_type" to it.type,
+                        "_value" to it.value,
+                        "_floatValue" to it.floatValue,
+                    )
+                } + show.boosts.map {
+                    jsonObj(
+                        "_time" to it.beat,
+                        "_type" to EventType.BOOST_V2,
+                        "_value" to (if (it.on) 1 else 0),
+                        "_floatValue" to 1.0,
+                    )
+                }
+                root["_events"] = sortedArray(kept + generated, "_time")
+            }
+            MapFormat.V3 -> {
+                val kept = (root.array("basicBeatmapEvents") ?: JsonArray()).filter { e ->
+                    ((e as? JsonObject)?.int("et") ?: 0) !in EventType.REPLACED
+                }
+                val generated = show.events.map {
+                    jsonObj("b" to it.beat, "et" to it.type, "i" to it.value, "f" to it.floatValue)
+                }
+                root["basicBeatmapEvents"] = sortedArray(kept + generated, "b")
+                root["colorBoostBeatmapEvents"] = sortedArray(
+                    show.boosts.map { jsonObj("b" to it.beat, "o" to it.on) }, "b"
+                )
+                // Sin esto, algunos entornos v3 ignoran los eventos clásicos
+                root["useNormalEventsAsCompatibleEvents"] = dev.saberlights.core.json.JsonBool(true)
+            }
+        }
+    }
+
+    /** Sustituye todas las notas de color (para mapas generados desde cero). */
+    fun setNotes(notes: List<dev.saberlights.core.mapping.ColorNote>) {
+        val sorted = notes.sortedWith(compareBy({ it.beat }, { it.color }))
+        when (format) {
+            MapFormat.V3 -> root["colorNotes"] = JsonArray(sorted.map {
+                jsonObj("b" to it.beat, "x" to it.x, "y" to it.y, "a" to 0, "c" to it.color, "d" to it.dir)
+            }.toMutableList<JsonValue>())
+            MapFormat.V2 -> root["_notes"] = JsonArray(sorted.map {
+                jsonObj("_time" to it.beat, "_lineIndex" to it.x, "_lineLayer" to it.y, "_type" to it.color, "_cutDirection" to it.dir)
+            }.toMutableList<JsonValue>())
+        }
+    }
+
+    fun toJsonString(): String = Json.write(root)
+
+    private fun sortedArray(items: List<JsonValue>, timeKey: String): JsonArray {
+        val sorted = items.sortedBy { ((it as? JsonObject)?.get(timeKey) as? JsonNumber)?.double ?: 0.0 }
+        return JsonArray(sorted.toMutableList())
+    }
+}
