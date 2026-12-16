@@ -81,6 +81,26 @@ class SongFolderTest {
     }
 
     @Test
+    fun songDocumentIdWithinAuthorizedTree() {
+        val tree = "primary:ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels"
+        // La canción es descendiente del árbol CustomLevels autorizado.
+        assertTrue(SongDocumentIds.isSameOrDescendant(tree, "$tree/Mi Canción"))
+        assertTrue(SongDocumentIds.isSameOrDescendant(tree, "$tree/Mi Canción/SaberLights-backup"))
+        // Carpeta elegida suelta: el documento es la raíz del propio árbol.
+        assertTrue(SongDocumentIds.isSameOrDescendant(tree, tree))
+        // Fuera del árbol autorizado: no vale.
+        assertFalse(
+            SongDocumentIds.isSameOrDescendant(
+                tree,
+                "primary:ModData/com.beatgames.beatsaber/Mods/SongLoader/CustomLevels/Otra",
+            )
+        )
+        assertFalse(SongDocumentIds.isSameOrDescendant(tree, "primary:Download/Mi Canción"))
+        // Ids opacos de otros proveedores: decide el proveedor al consultar.
+        assertTrue(SongDocumentIds.isSameOrDescendant("msf:1234", "msf:5678"))
+    }
+
+    @Test
     fun backupNaming() {
         assertEquals("20261216-233000", SongFolderBackup.folderName("20261216-233000"))
         assertEquals("2026-12-16-23-30-00", SongFolderBackup.folderName("2026/12/16 23:30:00"))

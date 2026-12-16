@@ -101,3 +101,33 @@ object SongFolderBackup {
     /** True si [name] es la carpeta de respaldo (no es un archivo del mapa). */
     fun isBackupDir(name: String): Boolean = name.equals(DIR_NAME, ignoreCase = true)
 }
+
+/**
+ * DocumentIds de SAF para la carpeta de una canción dentro del árbol
+ * autorizado (CustomLevels o la carpeta elegida suelta).
+ *
+ * El permiso persistente es para el árbol padre: la canción se referencia
+ * con su documentId dentro de ese árbol, nunca como un árbol nuevo con raíz
+ * en la subcarpeta, porque ese árbol nuevo no tiene permiso y Android /
+ * Horizon OS deniegan abrirlo aunque listar desde el padre sí funcione.
+ */
+object SongDocumentIds {
+
+    /**
+     * True si [documentId] es el propio árbol [treeDocumentId] o un
+     * descendiente suyo. Solo se puede comprobar con documentIds de tipo
+     * ruta (p. ej. `primary:ModData/.../CustomLevels/Canción` del
+     * almacenamiento externo); con ids opacos de otros proveedores se
+     * devuelve true y decide el propio proveedor al consultar.
+     */
+    fun isSameOrDescendant(treeDocumentId: String, documentId: String): Boolean {
+        if (documentId == treeDocumentId) return true
+        val treeVolume = treeDocumentId.substringBefore(':', "")
+        val docVolume = documentId.substringBefore(':', "")
+        if (treeVolume.isEmpty() || treeVolume != docVolume) return true
+        val treePath = treeDocumentId.substringAfter(':', "").trim('/')
+        val docPath = documentId.substringAfter(':', "").trim('/')
+        if (treePath.isEmpty() || '/' !in treePath) return true
+        return docPath.startsWith("$treePath/")
+    }
+}

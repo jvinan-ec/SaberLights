@@ -1,4 +1,4 @@
-# SaberLights — v0.7.0
+# SaberLights — v0.7.1
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.

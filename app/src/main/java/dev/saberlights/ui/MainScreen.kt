@@ -156,7 +156,7 @@ private fun LightsTab(vm: MainViewModel) {
     // Carpeta de una canción suelta (fuera de CustomLevels o sin elegirla aún).
     val songFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
-    ) { uri -> if (uri != null) vm.openSongFolder(uri, takePermission = true) }
+    ) { uri -> if (uri != null) vm.openPickedSongFolder(uri) }
     val quest = LocalQuestUi.current
     var songSearch by remember { mutableStateOf("") }
 
@@ -221,7 +221,7 @@ private fun LightsTab(vm: MainViewModel) {
                                 Modifier
                                     .fillMaxWidth()
                                     .questMinHeight(64.dp)
-                                    .clickable(enabled = st.busy == null) { vm.openSongFolder(song.uri) }
+                                    .clickable(enabled = st.busy == null) { vm.openSongFolder(song.ref) }
                                     .padding(vertical = 6.dp),
                             ) {
                                 Text(song.title ?: song.folderName, fontWeight = FontWeight.SemiBold)
