@@ -1,13 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      La misma app funciona en móvil y en Meta Quest 3 como app 2D en panel.
+      No se declara ninguna uses-feature de VR/headtracking: no es una app
+      inmersiva y declararla podría hacer que el sistema la trate como tal
+      (y en móvil no aporta nada). Sin esa declaración, en Quest se abre en
+      un panel 2D y en el móvil se instala igual que siempre.
+    -->
     <application
         android:allowBackup="true"
         android:label="@string/app_name"
+        android:resizeableActivity="true"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!--
+          resizeableActivity + configChanges: el panel de Quest se puede
+          redimensionar y girar; así la actividad no se recrea al cambiar el
+          tamaño/orientación del panel (Compose se recompone con las nuevas
+          medidas y se conserva el estado). No se fuerza ninguna orientación,
+          para no cambiar el comportamiento en el móvil.
+        -->
         <activity
             android:name=".ui.MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

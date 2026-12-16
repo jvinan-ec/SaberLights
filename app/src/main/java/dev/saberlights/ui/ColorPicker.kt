@@ -56,7 +56,10 @@ fun ColorSection(
 ) {
     var editing by remember { mutableStateOf<ColorSlot?>(null) }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.questMinHeight(64.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text("Usar mis colores")
             Text(
@@ -88,7 +91,7 @@ fun ColorSection(
                         shape = RoundedCornerShape(10.dp),
                     )
                     .clickable(enabled = enabled) { onPreset(preset) }
-                    .padding(8.dp),
+                    .padding(if (LocalQuestUi.current) 14.dp else 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -113,7 +116,7 @@ fun ColorSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = enabled) { editing = slot }
-                .padding(vertical = 8.dp, horizontal = 4.dp),
+                .padding(vertical = if (LocalQuestUi.current) 16.dp else 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -177,11 +180,11 @@ private fun ColorDialog(title: String, initial: Rgb, onDismiss: () -> Unit, onCo
                         .clip(RoundedCornerShape(5.dp))
                         .background(Brush.horizontalGradient((0..6).map { Rgb.fromHsv(it * 60f, 1f, 1f).toColor() }))
                 )
-                Slider(value = h, onValueChange = { h = it; syncHex() }, valueRange = 0f..359f, colors = sliderColors(current))
+                Slider(modifier = Modifier.questMinHeight(56.dp), value = h, onValueChange = { h = it; syncHex() }, valueRange = 0f..359f, colors = sliderColors(current))
                 Text("Saturación", style = MaterialTheme.typography.labelMedium)
-                Slider(value = s, onValueChange = { s = it; syncHex() }, colors = sliderColors(current))
+                Slider(modifier = Modifier.questMinHeight(56.dp), value = s, onValueChange = { s = it; syncHex() }, colors = sliderColors(current))
                 Text("Brillo", style = MaterialTheme.typography.labelMedium)
-                Slider(value = v, onValueChange = { v = it; syncHex() }, colors = sliderColors(current))
+                Slider(modifier = Modifier.questMinHeight(56.dp), value = v, onValueChange = { v = it; syncHex() }, colors = sliderColors(current))
                 OutlinedTextField(
                     value = hexText,
                     onValueChange = { t ->
@@ -194,9 +197,9 @@ private fun ColorDialog(title: String, initial: Rgb, onDismiss: () -> Unit, onCo
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(current) }) { Text("Aplicar", fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = { onConfirm(current) }, modifier = Modifier.questMinHeight(56.dp)) { Text("Aplicar", fontWeight = FontWeight.SemiBold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.questMinHeight(56.dp)) { Text("Cancelar") } },
     )
 }
 

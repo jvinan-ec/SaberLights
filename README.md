@@ -1,7 +1,7 @@
 # SaberLights — v0.4.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
-(pensada para un S24 Ultra) y jugarlos en la Quest 3.
+(pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
 
 ## Pestaña «Crear mapa»
 
@@ -89,6 +89,41 @@ los destellos.
 Se escriben en el Info.dat de dos formas, para que funcionen con y sin mods: el esquema
 oficial del juego (formato 2.1) y los campos de SongCore en `_customData`.
 
+## Móvil y Meta Quest 3
+
+La misma app funciona en los dos sitios; no hay una versión «solo Quest».
+
+- **En el móvil** todo sigue como siempre: eliges la canción o el .zip con el selector
+  del sistema y guardas el resultado donde quieras.
+- **En la Quest 3** se instala por sideload y se abre como **app 2D en un panel**
+  (no es una app VR inmersiva). Al detectarse las gafas, la interfaz centra el
+  contenido en un ancho legible y agranda botones, filas y campos para apuntar con
+  el láser del mando.
+
+### Instalar en la Quest 3 (sideload)
+
+1. Activa el **modo desarrollador** en la app Meta Horizon del móvil y reinicia las gafas.
+2. Instala el APK con **SideQuest** (botón «Install APK file from folder on computer»)
+   o por ADB: `adb install SaberLights.apk`.
+3. En las gafas, abre la biblioteca y busca SaberLights en **Orígenes desconocidos**
+   (Unknown Sources). Se abrirá en un panel 2D que puedes mover y redimensionar.
+
+### Limitaciones conocidas en Quest
+
+- **Elegir archivos:** se usa el selector del sistema; si no responde bien en tu
+  versión de Horizon OS, la app muestra en Quest un botón «Elegir/Abrir con otro
+  selector». Copia antes las canciones (o el .zip de BeatSage) a las gafas, por
+  ejemplo a la carpeta **Descargas**, con SideQuest o por USB.
+- **Guardar el .zip:** además del selector de siempre, en Quest hay un botón
+  «Guardar en Descargas de las Quest» que deja el mapa en `Descargas/SaberLights/`
+  sin pedir permisos de almacenamiento.
+- **Jugar el mapa:** la app no escribe en las carpetas de datos de Beat Saber.
+  Descomprime el .zip en una carpeta nueva dentro de
+  `ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/` (con el gestor de
+  archivos de las gafas, SideQuest o por USB) y abre el juego.
+- Escribir título/artista/BPM con el teclado virtual es lento: la app rellena título
+  y artista desde los metadatos de la canción siempre que puede.
+
 ## Compilar
 
 El APK lo compila GitHub Actions desde el repositorio: sube `SaberLights.zip` y descarga
@@ -108,6 +143,7 @@ app/src/main/java/dev/saberlights/
     map/           Info.dat, dificultades v2/v3, luces, colores, zip
     audio/         FFT, golpes, energía, BPM y rejilla de beats
     mapping/       Generador de notas y constructor del mapa completo
+    DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
     lights/        Generador del show de luces
   android/         Decodificación (MediaCodec), codificador OGG (JNI) y portada
   ui/              Pantallas (Compose) y ViewModels

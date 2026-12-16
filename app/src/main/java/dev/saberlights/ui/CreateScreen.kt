@@ -44,29 +44,48 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) vm.save(uri)
     }
+    // Alternativa al selector de documentos, por si en Quest no responde bien.
+    val openAltLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.pickAudio(uri)
+    }
+    val quest = LocalQuestUi.current
 
     OutlinedButton(
         onClick = { openLauncher.launch(arrayOf("audio/*", "application/ogg")) },
         enabled = !busy,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
     ) { Text(if (st.loaded) "Elegir otra canción" else "Elegir canción (mp3, ogg, m4a, wav…)") }
+
+    if (quest) {
+        OutlinedButton(
+            onClick = { openAltLauncher.launch("audio/*") },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Elegir con otro selector") }
+    }
 
     st.error?.let { ErrorCard(it, vm::dismissError) }
 
     if (!st.loaded && !busy) {
-        Hint("Elige una canción del móvil. La app detecta el ritmo, crea las notas de las 5 dificultades, el show de luces y los colores, y te da el mapa listo para la Quest.")
+        Hint(
+            if (quest) {
+                "Copia una canción a las Quest (por ejemplo a Descargas) y elígela aquí. La app detecta el ritmo, crea las notas de las 5 dificultades, el show de luces y los colores."
+            } else {
+                "Elige una canción del móvil. La app detecta el ritmo, crea las notas de las 5 dificultades, el show de luces y los colores, y te da el mapa listo para la Quest."
+            }
+        )
     }
 
     if (st.loaded) {
         Section("Canción") {
             OutlinedTextField(
                 value = st.title, onValueChange = vm::setTitle, label = { Text("Título") },
-                singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
             )
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = st.artist, onValueChange = vm::setArtist, label = { Text("Artista") },
-                singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -82,12 +101,18 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                     value = st.bpmText, onValueChange = vm::setBpmText, label = { Text("BPM") },
                     singleLine = true, enabled = !busy, isError = st.parsedBpm == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.width(120.dp),
+                    modifier = Modifier.width(if (quest) 160.dp else 120.dp).questMinHeight(64.dp),
                 )
                 Spacer(Modifier.width(10.dp))
-                OutlinedButton(onClick = { vm.scaleBpm(0.5) }, enabled = !busy) { Text("÷2") }
+                OutlinedButton(
+                    onClick = { vm.scaleBpm(0.5) }, enabled = !busy,
+                    modifier = Modifier.questMinHeight(56.dp),
+                ) { Text("÷2") }
                 Spacer(Modifier.width(6.dp))
-                OutlinedButton(onClick = { vm.scaleBpm(2.0) }, enabled = !busy) { Text("×2") }
+                OutlinedButton(
+                    onClick = { vm.scaleBpm(2.0) }, enabled = !busy,
+                    modifier = Modifier.questMinHeight(56.dp),
+                ) { Text("×2") }
             }
             Spacer(Modifier.height(6.dp))
             Hint(
@@ -99,7 +124,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
         Section("Dificultades") {
             MapDifficulty.entries.forEach { d ->
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !busy) { vm.toggleDifficulty(d) },
+                    Modifier.fillMaxWidth().questMinHeight(64.dp)
+                        .clickable(enabled = !busy) { vm.toggleDifficulty(d) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = d in st.difficulties, onCheckedChange = { vm.toggleDifficulty(d) }, enabled = !busy)
@@ -135,7 +161,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                 vm.create(StyleSettings(style.intensity, if (style.useCustomColors) style.colors else null))
             },
             enabled = st.canCreate,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(if (quest) 64.dp else 52.dp),
         ) { Text("Crear mapa", fontSize = 16.sp) }
     }
 
@@ -165,14 +191,27 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
             Button(
                 onClick = { saveLauncher.launch(st.outputName ?: "mapa.zip") },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
             ) { Text("Guardar .zip") }
+            if (quest) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = vm::saveToDownloads,
+                    modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                ) { Text("Guardar en Descargas de las Quest") }
+            }
             st.savedTo?.let {
                 Spacer(Modifier.height(6.dp))
                 Text("Guardado como $it", color = MaterialTheme.colorScheme.primary)
             }
         }
-        Hint("Para jugarlo: descomprime el .zip en una carpeta nueva dentro de ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/ en la Quest 3.")
+        Hint(
+            if (quest) {
+                "Para jugarlo: guarda el .zip en Descargas, descomprímelo en una carpeta nueva dentro de ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/ y abre Beat Saber."
+            } else {
+                "Para jugarlo: descomprime el .zip en una carpeta nueva dentro de ModData/com.beatgames.beatsaber/Mods/SongCore/CustomLevels/ en la Quest 3."
+            }
+        )
     }
 }
 

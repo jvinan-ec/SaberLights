@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.saberlights.android.AudioDecoder
+import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.core.LightPipeline
 import dev.saberlights.core.LightResult
 import dev.saberlights.core.MapSummary
@@ -159,6 +160,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(savedTo = displayName(uri) ?: "el archivo elegido") }
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message ?: "No se pudo guardar.") }
+            }
+        }
+    }
+
+    /** Vía Quest: guarda el .zip en Descargas/SaberLights sin selector de documentos. */
+    fun saveToDownloads() {
+        val bytes = output ?: return
+        val name = _state.value.outputName ?: "mapa.zip"
+        viewModelScope.launch {
+            try {
+                val where = withContext(Dispatchers.IO) {
+                    DownloadsSaver.saveZip(getApplication(), name, bytes)
+                }
+                _state.update { it.copy(savedTo = where) }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message ?: "No se pudo guardar en Descargas.") }
             }
         }
     }
