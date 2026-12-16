@@ -1,1 +1,85 @@
-# SaberLights
+# SaberLights — v0.3.1
+
+App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
+(pensada para un S24 Ultra) y jugarlos en la Quest 3.
+
+## Pestaña «Crear mapa»
+
+1. Elige una canción del móvil (mp3, ogg, m4a, wav…).
+2. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
+   mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
+3. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), intensidad de luces,
+   entorno y colores.
+4. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
+   y una portada.
+5. **Guardar .zip**.
+
+### Cómo se generan las notas
+
+- **Ritmo**: autocorrelación de los golpes para el BPM aproximado. Después se recorre la
+  canción entera para afinar BPM y fase (prefiere BPM enteros). Se añade un silencio
+  inicial de menos de un beat para que los golpes caigan en beats enteros del mapa.
+- **Cuándo**: se puntúa cada posición de la rejilla (1, 1/2 o 1/4 de beat según la
+  dificultad) por la fuerza del golpe y la energía de la parte. Se eligen las mejores
+  respetando una separación mínima y unas notas por segundo objetivo. Los silencios
+  quedan sin notas y se rellenan los huecos largos mientras suena música.
+- **Flow**: cada mano alterna golpe de derecha (abajo, o lateral hacia dentro) y revés
+  (arriba, o lateral hacia fuera). Cada corte vuelve por el camino contrario al anterior
+  o se desvía como mucho 45° (90° en Experto+). Tras una pausa, la mano vuelve a cortar
+  hacia abajo.
+- **Posiciones**: cada nota aparece cerca de donde quedó la mano tras el corte anterior
+  (después de un corte hacia abajo, la siguiente sale abajo; después de uno hacia arriba,
+  arriba). Rojo siempre a la izquierda y azul a la derecha. La fila del medio solo se usa
+  en las columnas exteriores.
+- **Estilos por frase** (8 compases): centro, amplio, vertical, diagonal, lateral y
+  saltos, elegidos según la energía y sin repetir el de la frase anterior. Si una frase
+  repite el ritmo de otra (un estribillo), hereda su estilo.
+- **Dobles** simétricos y nunca hacia dentro. **Torres** (dos notas de la misma mano en
+  una estocada) en Experto y Experto+.
+
+| Dificultad | Notas/s objetivo | Rejilla | Diagonales | Laterales | Torres | NJS |
+|---|---|---|---|---|---|---|
+| Fácil | 0.9 | 1 | no | no | no | 10 |
+| Normal | 1.6 | 1/2 | pocas | no | no | 10 |
+| Difícil | 2.4 | 1/2 | sí | sí | no | 12 |
+| Experto | 3.4 | 1/4 | sí | sí | sí | 16 |
+| Experto+ | 4.6 | 1/4 | sí | sí | sí | 18 |
+
+Pendiente: paredes y bombas.
+
+## Pestaña «Luces»
+
+Añade un show de luces (y, si quieres, tus colores) a un mapa existente, por ejemplo de
+BeatSage. Solo se sustituyen las luces clásicas (tipos 0-13): notas, obstáculos y datos de
+mods se conservan.
+
+## Colores
+
+Se escriben en el Info.dat de dos formas, para que funcionen con y sin mods: el esquema
+oficial del juego (formato 2.1) y los campos de SongCore en `_customData`.
+
+## Compilar
+
+El APK lo compila GitHub Actions desde el repositorio: sube `SaberLights.zip` y descarga
+el artefacto `SaberLights-apk`. La app tiene una firma fija (`app/debug.keystore`), así que
+las versiones nuevas se instalan encima de las anteriores.
+
+El codificador OGG es libvorbis compilado dentro de la app (`app/src/main/cpp`).
+CMake descarga libogg 1.3.5 y libvorbis 1.3.7 de GitHub durante la compilación.
+Solo se compila para arm64-v8a.
+
+## Estructura
+
+```
+app/src/main/java/dev/saberlights/
+  core/            Lógica pura de Kotlin (se prueba en el PC)
+    json/          JSON que conserva el formato original
+    map/           Info.dat, dificultades v2/v3, luces, colores, zip
+    audio/         FFT, golpes, energía, BPM y rejilla de beats
+    mapping/       Generador de notas y constructor del mapa completo
+    lights/        Generador del show de luces
+  android/         Decodificación (MediaCodec), codificador OGG (JNI) y portada
+  ui/              Pantallas (Compose) y ViewModels
+app/src/main/cpp/  Codificador Ogg Vorbis en C
+app/src/test/      Tests del núcleo
+```

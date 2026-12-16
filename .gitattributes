@@ -1,0 +1,5 @@
+# gradlew debe conservar finales de línea de Linux para compilar en GitHub
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.keystore binary

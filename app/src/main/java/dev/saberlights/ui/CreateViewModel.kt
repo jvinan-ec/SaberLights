@@ -1,0 +1,237 @@
+package dev.saberlights.ui
+
+import android.app.Application
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.saberlights.android.AudioDecoder
+import dev.saberlights.android.CoverArt
+import dev.saberlights.android.PcmAudio
+import dev.saberlights.android.VorbisEncoder
+import dev.saberlights.core.audio.AudioAnalyzer
+import dev.saberlights.core.audio.AudioFeatures
+import dev.saberlights.core.audio.BeatGrid
+import dev.saberlights.core.audio.TempoTracker
+import dev.saberlights.core.lights.Intensity
+import dev.saberlights.core.lights.LightOptions
+import dev.saberlights.core.map.MapColors
+import dev.saberlights.core.mapping.DifficultyStats
+import dev.saberlights.core.mapping.MapBuilder
+import dev.saberlights.core.mapping.MapDifficulty
+import dev.saberlights.core.mapping.SongMeta
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+data class CreateState(
+    val sourceName: String? = null,
+    val title: String = "",
+    val artist: String = "",
+    val durationSec: Double = 0.0,
+    val detectedBpm: Double? = null,
+    val bpmText: String = "",
+    val difficulties: Set<MapDifficulty> = MapDifficulty.entries.toSet(),
+    val environment: String = "BigMirrorEnvironment",
+    val busy: String? = null,
+    val progress: Float? = null,
+    val error: String? = null,
+    val stats: List<DifficultyStats>? = null,
+    val finalBpm: Double? = null,
+    val outputName: String? = null,
+    val savedTo: String? = null,
+) {
+    val loaded get() = detectedBpm != null
+    val parsedBpm: Double? get() = bpmText.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it in 40.0..400.0 }
+    val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null
+}
+
+/** Estilo que se comparte con la pestaña de luces. */
+data class StyleSettings(val intensity: Intensity, val colors: MapColors?)
+
+class CreateViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val _state = MutableStateFlow(CreateState())
+    val state: StateFlow<CreateState> = _state
+
+    private var pcm: PcmAudio? = null
+    private var analysis: AudioFeatures? = null
+    private var grid: BeatGrid? = null
+    private var output: ByteArray? = null
+
+    fun pickAudio(uri: Uri) {
+        viewModelScope.launch {
+            _state.value = CreateState(busy = "Leyendo la canción…", progress = 0f)
+            pcm = null; analysis = null; grid = null; output = null
+            try {
+                val name = displayName(uri)
+                val (decoded, meta) = withContext(Dispatchers.IO) {
+                    val ext = name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.length in 2..4 } ?: "audio"
+                    val tmp = File(getApplication<Application>().cacheDir, "input.$ext")
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { input.copyTo(it) }
+                    } ?: throw IllegalStateException("No se pudo leer el archivo.")
+                    try {
+                        val meta = readMeta(tmp, name)
+                        val audio = AudioDecoder.decodePcm(tmp) { p -> _state.update { it.copy(progress = p * 0.6f) } }
+                        audio to meta
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+                _state.update { it.copy(busy = "Buscando el ritmo…") }
+                val (features, beatGrid) = withContext(Dispatchers.Default) {
+                    val mono = decoded.toAnalysisMono()
+                    val f = AudioAnalyzer.analyze(mono.samples, mono.sampleRate) { p ->
+                        _state.update { it.copy(progress = 0.6f + p * 0.3f) }
+                    }
+                    f to TempoTracker.track(f, AudioAnalyzer.estimateBpm(f))
+                }
+                pcm = decoded
+                analysis = features
+                grid = beatGrid
+                _state.value = CreateState(
+                    sourceName = name,
+                    title = meta.title,
+                    artist = meta.artist,
+                    durationSec = decoded.durationSec,
+                    detectedBpm = beatGrid.bpm,
+                    bpmText = fmtBpm(beatGrid.bpm),
+                )
+            } catch (t: Throwable) {
+                _state.value = CreateState(error = t.message ?: "No se pudo abrir la canción.")
+            }
+        }
+    }
+
+    fun setTitle(v: String) = _state.update { it.copy(title = v, stats = null, savedTo = null) }
+    fun setArtist(v: String) = _state.update { it.copy(artist = v, stats = null, savedTo = null) }
+    fun setBpmText(v: String) = _state.update { it.copy(bpmText = v, stats = null, savedTo = null) }
+    fun setEnvironment(v: String) = _state.update { it.copy(environment = v, stats = null, savedTo = null) }
+
+    /** Duplica o divide el BPM: atajo para cuando el detector se equivoca de octava. */
+    fun scaleBpm(factor: Double) = _state.update { st ->
+        val b = st.parsedBpm ?: return@update st
+        st.copy(bpmText = fmtBpm(Math.round(b * factor * 100) / 100.0), stats = null, savedTo = null)
+    }
+
+    fun toggleDifficulty(d: MapDifficulty) = _state.update {
+        it.copy(difficulties = if (d in it.difficulties) it.difficulties - d else it.difficulties + d, stats = null, savedTo = null)
+    }
+
+    fun create(style: StyleSettings) {
+        val audio = pcm ?: return
+        val features0 = analysis ?: return
+        val st = _state.value
+        val bpm = st.parsedBpm ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Alineando el ritmo…", progress = null, error = null, stats = null, savedTo = null) }
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    // 1. Rejilla: la detectada, o la fase para el BPM que haya escrito el usuario
+                    val detected = grid
+                    val g = if (detected != null && abs(detected.bpm - bpm) < 0.005) detected
+                    else TempoTracker.track(features0, bpm, exact = true)
+
+                    // 2. Silencio inicial para que los beats caigan en beats enteros del mapa
+                    val padFrames = (g.paddingSec * audio.sampleRate).roundToInt()
+                    val mono = audio.toAnalysisMono()
+                    val padMono = (g.paddingSec * mono.sampleRate).roundToInt()
+                    val padded = FloatArray(padMono + mono.samples.size)
+                    mono.samples.copyInto(padded, padMono)
+                    _state.update { it.copy(busy = "Analizando la música…", progress = 0f) }
+                    val features = AudioAnalyzer.analyze(padded, mono.sampleRate) { p ->
+                        _state.update { it.copy(progress = p * 0.2f) }
+                    }
+
+                    // 3. Audio en OGG
+                    _state.update { it.copy(busy = "Convirtiendo a OGG…") }
+                    val ogg = ByteArrayOutputStream(maxOf(1 shl 20, (audio.durationSec * 24_000).toInt()))
+                    VorbisEncoder.encode(audio, ogg, leadingSilenceFrames = padFrames) { p ->
+                        _state.update { it.copy(progress = 0.2f + p * 0.7f) }
+                    }
+
+                    // 4. Notas, luces, colores y portada
+                    _state.update { it.copy(busy = "Generando notas y luces…", progress = 0.95f) }
+                    val palette = style.colors ?: MapColors.DEFAULT
+                    val cover = CoverArt.render(st.title, st.artist, palette.lightLeft, palette.lightRight)
+                    val map = MapBuilder.build(
+                        meta = SongMeta(st.title.trim(), st.artist.trim()),
+                        bpm = g.bpm,
+                        features = features,
+                        oggBytes = ogg.toByteArray(),
+                        coverPng = cover,
+                        difficulties = st.difficulties,
+                        lightOptions = LightOptions(style.intensity),
+                        environment = st.environment,
+                        colors = style.colors,
+                    )
+                    Triple(map.pkg.toZip(), map.stats, g.bpm)
+                }
+                output = result.first
+                _state.update {
+                    it.copy(
+                        busy = null, progress = null, stats = result.second, finalBpm = result.third,
+                        outputName = "${safeName(st.title)}.zip",
+                    )
+                }
+            } catch (t: Throwable) {
+                _state.update { it.copy(busy = null, progress = null, error = "No se pudo crear el mapa: ${t.message ?: t.javaClass.simpleName}") }
+            }
+        }
+    }
+
+    fun save(uri: Uri) {
+        val bytes = output ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("No se pudo escribir el archivo.")
+                }
+                _state.update { it.copy(savedTo = displayName(uri) ?: "el archivo elegido") }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message ?: "No se pudo guardar.") }
+            }
+        }
+    }
+
+    fun dismissError() = _state.update { it.copy(error = null) }
+
+    // ---------------------------------------------------------------
+
+    private fun readMeta(file: File, fileName: String?): SongMeta {
+        val fallback = fileName?.substringBeforeLast('.')?.replace('_', ' ')?.trim().orEmpty()
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(file.absolutePath)
+            val title = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim().orEmpty()
+            val artist = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
+            if (title.isNotEmpty()) SongMeta(title, artist)
+            else if (" - " in fallback) SongMeta(fallback.substringAfter(" - ").trim(), fallback.substringBefore(" - ").trim())
+            else SongMeta(fallback, artist)
+        } catch (e: Exception) {
+            SongMeta(fallback, "")
+        } finally {
+            try { r.release() } catch (_: Exception) {}
+        }
+    }
+
+    private fun displayName(uri: Uri): String? = try {
+        getApplication<Application>().contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (i >= 0 && c.moveToFirst()) c.getString(i) else null
+        }
+    } catch (e: Exception) { null }
+
+    private fun safeName(s: String) =
+        s.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().ifEmpty { "mapa" }.take(60)
+}
