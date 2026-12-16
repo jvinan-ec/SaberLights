@@ -231,6 +231,10 @@ instalando con SideQuest) y confirmar cada instalación. Como la firma es fija
    `SaberLights-v0.6.0.apk` como asset directo, **sin .zip**. Desde ese momento,
    la app lo ofrecerá al buscar actualización.
 
+El workflow que publica las releases (`.github/workflows/build.yml`) ya está
+aplicado en la rama: en pushes sin etiqueta solo compila y sube el artefacto;
+el trabajo de release se ejecuta únicamente con etiquetas `v*`.
+
 ## Compilar
 
 El APK lo compila GitHub Actions desde el repositorio en cada push; el artefacto
