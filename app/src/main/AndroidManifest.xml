@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Buscar y descargar actualizaciones desde GitHub Releases (repo público, sin token). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+      Abrir el instalador del sistema con el .apk descargado. No instala en
+      silencio: el usuario debe conceder a SaberLights el permiso de instalar
+      apps desconocidas y confirmar cada instalación.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!--
       La misma app funciona en móvil y en Meta Quest 3 como app 2D en panel.
       No se declara ninguna uses-feature de VR/headtracking: no es una app
@@ -42,5 +51,15 @@
                 <data android:mimeType="application/zip" />
             </intent-filter>
         </activity>
+        <!-- Comparte solo el .apk de actualización descargado en caché (res/xml/file_paths.xml). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

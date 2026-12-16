@@ -131,6 +131,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
                 verticalArrangement = Arrangement.spacedBy(if (quest) 20.dp else 14.dp),
             ) {
                 if (tab == 0) CreateTab(createVm, vm) else LightsTab(vm)
+                UpdateSection()
             }
         }
     }
