@@ -472,6 +472,13 @@ private fun LightsTab(vm: MainViewModel) {
                     }
                 )
             }
+
+            st.previews?.let {
+                MapPreviewSection(
+                    it, st.previewColors,
+                    subtitle = if (st.previewGenerated) "Con las luces generadas." else "El mapa tal como lo has abierto, antes de generar las luces.",
+                )
+            }
 }
 
 /**

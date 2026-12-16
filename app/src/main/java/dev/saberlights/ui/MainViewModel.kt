@@ -21,6 +21,8 @@ import dev.saberlights.core.lights.LightOptions
 import dev.saberlights.core.map.ColorSlot
 import dev.saberlights.core.map.MapColors
 import dev.saberlights.core.map.MapPackage
+import dev.saberlights.core.preview.MapPreview
+import dev.saberlights.core.preview.MapPreviewReader
 import dev.saberlights.core.map.Rgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +44,10 @@ data class UiState(
     val error: String? = null,
     val notice: String? = null,
     val results: List<LightResult>? = null,
+    /** Vista previa del mapa abierto (o del último generado), y los colores con que se dibuja. */
+    val previews: List<MapPreview>? = null,
+    val previewGenerated: Boolean = false,
+    val previewColors: MapColors = MapColors.DEFAULT,
     val outputName: String? = null,
     val savedTo: String? = null,
     /** Carpeta CustomLevels recordada (compartida por las dos pestañas). */
@@ -117,8 +123,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = remembered().copy(busy = "Leyendo el mapa…")
             try {
                 val (bytes, name) = withContext(Dispatchers.IO) { readUri(uri) }
-                val summary = withContext(Dispatchers.Default) {
-                    LightPipeline.inspect(MapPackage.fromZip(bytes))
+                val (summary, previews) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromZip(bytes)
+                    LightPipeline.inspect(pkg) to MapPreviewReader.read(pkg)
                 }
                 originalZip = bytes
                 originalFiles = null
@@ -128,6 +135,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 output = null
                 _state.value = remembered().copy(
                     summary = summary,
+                    previews = previews,
                     sourceName = name,
                     selected = summary.difficulties.map { it.ref.fileName }.toSet(),
                     // En entornos modernos las luces clásicas pueden no verse: proponemos uno clásico
@@ -300,18 +308,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(notice = "No pude leer el audio: las luces se basan solo en las notas.") }
                 }
                 _state.update { it.copy(busy = "Generando luces…", progress = null) }
+                var previews: List<MapPreview> = emptyList()
                 val (bytes, results, modified) = withContext(Dispatchers.Default) {
                     val pkg = freshPackage()
                     val r = LightPipeline.applyLights(
                         pkg, feats, LightOptions(st.intensity), st.selected, st.environment,
                         colors = if (st.useCustomColors) st.colors else null,
                     )
+                    previews = MapPreviewReader.read(pkg)
                     Triple(pkg.toZip(), r, if (files != null) pkg.modifiedFiles(files) else null)
                 }
                 output = bytes
                 pendingModified = modified
                 _state.update {
-                    it.copy(busy = null, results = results, outputName = "${safeName(summary.songName)} (luces).zip")
+                    it.copy(
+                        busy = null, results = results, outputName = "${safeName(summary.songName)} (luces).zip",
+                        previews = previews, previewGenerated = true,
+                        previewColors = if (st.useCustomColors) st.colors else MapColors.DEFAULT,
+                    )
                 }
                 // Origen .zip: con CustomLevels accesible, el mapa se instala
                 // solo y el .zip temporal se borra; si falla, queda guardar a

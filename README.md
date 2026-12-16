@@ -1,4 +1,4 @@
-# SaberLights — v0.6.0
+# SaberLights — v0.7.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -80,6 +80,24 @@ Cada cosa tiene su validador y los tests comprueban cientos de mapas generados.
 | Experto+ | sí | sí | sí | más | sí | más |
 
 Los arcos y cadenas solo existen en el formato v3, que es el que usa la app.
+
+## Vista previa del mapa
+
+Al crear un mapa (debajo de «Mapa listo») y en la pestaña «Luces» (al abrir un mapa y
+después de generar las luces) aparece una **imagen de todo el mapa**, con un selector de
+dificultad (por defecto, la más alta):
+
+- La canción se parte en líneas de varios compases (8 en el móvil, más en el panel ancho de
+  la Quest); el número a la izquierda es el compás donde empieza cada línea.
+- Arriba de cada línea, una **franja con las luces**: su color y lo encendidas que están.
+- Debajo, **4 carriles**, uno por columna de la rejilla (los dos de arriba son la mano
+  izquierda). Cada nota es un cuadrado del color de su sable con una **flecha** en la
+  dirección del corte; la altura dentro del carril indica la fila.
+- **Bombas** (círculos grises), **paredes** (bloques; rayadas las de agacharse), **arcos**
+  (curvas) y **cadenas** (puntos en fila).
+
+La imagen la dibuja el núcleo en Kotlin puro (`core/preview`), así que se prueba en el PC
+igual que el resto. Lee mapas v2 (BeatSage) y v3.
 
 ## Pestaña «Luces»
 
@@ -222,13 +240,13 @@ instalando con SideQuest) y confirmar cada instalación. Como la firma es fija
 ### Publicar una versión nueva
 
 1. Sube `versionCode` (siempre mayor que el anterior) y `versionName` en
-   `app/build.gradle.kts`, por ejemplo a `0.6.0`, y actualiza el título de este README.
+   `app/build.gradle.kts`, por ejemplo a `0.7.0`, y actualiza el título de este README.
 2. Fusiona el cambio en `main` y crea una etiqueta con esa misma versión:
-   `git tag v0.6.0 && git push origin v0.6.0` (o créala desde GitHub en
-   *Releases → Draft a new release*, eligiendo la etiqueta `v0.6.0`).
+   `git tag v0.7.0 && git push origin v0.7.0` (o créala desde GitHub en
+   *Releases → Draft a new release*, eligiendo la etiqueta `v0.7.0`).
 3. GitHub Actions compila, comprueba que la etiqueta coincide con `versionName`
    (si no, falla sin publicar nada) y publica la release con
-   `SaberLights-v0.6.0.apk` como asset directo, **sin .zip**. Desde ese momento,
+   `SaberLights-v0.7.0.apk` como asset directo, **sin .zip**. Desde ese momento,
    la app lo ofrecerá al buscar actualización.
 
 El workflow que publica las releases (`.github/workflows/build.yml`) ya está
@@ -260,6 +278,7 @@ app/src/main/java/dev/saberlights/
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
     lights/        Generador del show de luces
+    preview/       Lectura del mapa y dibujo de la vista previa
   android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,
                    guardado en Descargas, instalación en CustomLevels (SAF) y
                    actualización desde GitHub Releases
