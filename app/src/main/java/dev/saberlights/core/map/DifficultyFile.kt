@@ -127,6 +127,10 @@ class DifficultyFile private constructor(val root: JsonObject, val format: MapFo
                     )
                 }
                 root["_events"] = sortedArray(kept + generated, "_time")
+                // Las transiciones de brillo (valores 4 y 8) y _floatValue llegaron con la 2.5.0
+                if (versionBelow(root.string("_version"), 2, 5)) {
+                    root["_version"] = dev.saberlights.core.json.JsonString("2.6.0")
+                }
             }
             MapFormat.V3 -> {
                 val kept = (root.array("basicBeatmapEvents") ?: JsonArray()).filter { e ->
@@ -159,6 +163,13 @@ class DifficultyFile private constructor(val root: JsonObject, val format: MapFo
     }
 
     fun toJsonString(): String = Json.write(root)
+
+    private fun versionBelow(v: String?, major: Int, minor: Int): Boolean {
+        val parts = v?.split('.')?.mapNotNull { it.toIntOrNull() } ?: return true
+        val ma = parts.getOrElse(0) { 0 }
+        val mi = parts.getOrElse(1) { 0 }
+        return ma < major || (ma == major && mi < minor)
+    }
 
     private fun sortedArray(items: List<JsonValue>, timeKey: String): JsonArray {
         val sorted = items.sortedBy { ((it as? JsonObject)?.get(timeKey) as? JsonNumber)?.double ?: 0.0 }

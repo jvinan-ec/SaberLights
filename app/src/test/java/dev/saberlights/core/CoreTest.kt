@@ -309,6 +309,82 @@ class CoreTest {
         assertEquals(a, b)
     }
 
+    @Test
+    fun buildUpLeadsIntoTheDrop() {
+        val bpm = 120.0
+        val sr = 22050
+        // 32 s tranquilos + 32 s fuertes: el drop cae en el beat 64
+        val samples = clickTrack(bpm, sr, 64.0) { t -> if (t < 32) 0.15f else 1.0f }
+        val f = AudioAnalyzer.analyze(samples, sr)
+        val notes = (0 until 124).map { i -> NoteRef(2.0 + i, i % 2) }
+        val gen = LightShowGenerator(LightOptions(Intensity.NORMAL))
+        val sections = gen.computeSections(notes, bpm, f, 128.0)
+        val buildUps = gen.computeBuildUps(sections)
+        assertEquals("esperaba una subida: $sections", 1, buildUps.size)
+        val bu = buildUps[0]
+        val drop = sections.first { it.level == 3 }.startBeat
+        assertEquals("$sections", drop, bu.dropBeat, 1e-6)
+        assertTrue(bu.dropBeat - bu.startBeat in 8.0..16.0)
+
+        val show = gen.generate(notes, bpm, f)
+        // Estrobo del centro que se acelera durante la subida
+        val strobe = show.events.filter {
+            it.type == EventType.CENTER_LIGHTS && it.value != 0 && it.beat >= bu.startBeat && it.beat < drop - 0.5
+        }.map { it.beat }
+        val gaps = strobe.zipWithNext { a, b -> b - a }
+        assertTrue("estrobo: $strobe", gaps.size >= 8 && gaps.first() > gaps.last())
+        // Apagón justo antes y todas las luces en el drop
+        for (lane in EventType.LIGHT_LANES) {
+            assertTrue(show.events.any { it.type == lane && it.value == 0 && abs(it.beat - (drop - 0.5)) < 1e-6 })
+            assertTrue(show.events.any { it.type == lane && it.value != 0 && abs(it.beat - drop) < 1e-6 })
+            assertTrue(show.events.none { it.type == lane && it.value != 0 && it.beat > drop - 0.5 + 1e-6 && it.beat < drop - 1e-6 })
+        }
+        assertTrue(show.events.any { it.type == EventType.RING_SPIN && abs(it.beat - drop) < 1e-6 })
+        assertTrue(show.boosts.any { it.on && abs(it.beat - drop) < 1e-6 })
+    }
+
+    @Test
+    fun repeatedPhraseReusesItsLook() {
+        // Frases de 32 beats: la 0 y la 2 tienen el mismo ritmo, la 1 y la 3 otro distinto cada una
+        val chorus = (0 until 32).map { it.toDouble() } + (0 until 8).map { it * 4 + 0.5 }
+        val verse = (0 until 16).map { it * 2.0 }
+        val bridge = (0 until 32).map { it + 0.25 }
+        val notes = listOf(chorus to 0.0, verse to 32.0, chorus to 64.0, bridge to 96.0).flatMap { (beats, off) ->
+            beats.mapIndexed { i, b -> NoteRef(off + b, i % 2) }
+        }
+        val looks = LightShowGenerator().computeLooks(notes, 128.0)
+        assertEquals(4, looks.size)
+        assertEquals(looks[0], looks[2])
+        assertTrue(looks[1] != looks[0] && looks[3] != looks[2])
+        // Un patrón nuevo nunca repite el de la frase anterior
+        looks.zipWithNext().forEachIndexed { i, (a, b) -> if (i + 1 != 2) assertTrue(a.pattern != b.pattern) }
+    }
+
+    @Test
+    fun calmSectionsBreatheAndBusyOnesKeepMoving() {
+        val bpm = 120.0
+        val sr = 22050
+        val samples = clickTrack(bpm, sr, 64.0) { t -> if (t < 32) 0.15f else 1.0f }
+        val f = AudioAnalyzer.analyze(samples, sr)
+        // Pocas notas en la parte fuerte: el patrón de fondo tiene que mantener el movimiento
+        val notes = (0 until 32).map { i -> NoteRef(2.0 + i * 4, i % 2) }
+        val show = LightShowGenerator(LightOptions(Intensity.NORMAL)).generate(notes, bpm, f)
+        val calm = show.events.filter { it.beat < 48 && it.type == EventType.RING_LIGHTS }
+        assertTrue("sin transiciones: $calm", calm.any { it.value == 4 || it.value == 8 })
+        val loudRings = show.events.filter { it.beat in 70.0..120.0 && it.type in listOf(EventType.RING_LIGHTS, EventType.BACK_LASERS, EventType.CENTER_LIGHTS) && it.value != 0 }
+        assertTrue("poco movimiento en el subidón: ${loudRings.size}", loudRings.size >= 25)
+    }
+
+    @Test
+    fun oldV2MapsAreUpgradedForTransitions() {
+        val d = DifficultyFile.parse("""{"_version":"2.0.0","_notes":[{"_time":4,"_lineIndex":1,"_lineLayer":0,"_type":0,"_cutDirection":1}],"_obstacles":[],"_events":[]}""")
+        d.replaceLights(LightShowGenerator().generate(d.notes(), 120.0, null))
+        assertTrue(d.toJsonString().contains("\"2.6.0\""))
+        val keep = DifficultyFile.parse("""{"_version":"2.6.0","_notes":[],"_events":[]}""")
+        keep.replaceLights(LightShowGenerator().generate(emptyList(), 120.0, null))
+        assertTrue(keep.toJsonString().contains("\"2.6.0\""))
+    }
+
     // ---------- utilidades ----------
 
     private fun clickTrack(

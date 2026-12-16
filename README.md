@@ -1,4 +1,4 @@
-# SaberLights — v0.3.1
+# SaberLights — v0.4.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) y jugarlos en la Quest 3.
@@ -51,7 +51,38 @@ Pendiente: paredes y bombas.
 
 Añade un show de luces (y, si quieres, tus colores) a un mapa existente, por ejemplo de
 BeatSage. Solo se sustituyen las luces clásicas (tipos 0-13): notas, obstáculos y datos de
-mods se conservan.
+mods se conservan. Los mapas v2 anteriores a la 2.5.0 se marcan como 2.6.0 para que el
+juego entienda las transiciones de brillo.
+
+### Cómo se generan las luces
+
+- **Secciones**: cada compás se puntúa por volumen, graves y densidad de notas. Los niveles
+  (silencio, tranquilo, medio, subidón) se fijan dentro del rango de energía de la propia
+  canción, no por porcentajes, así que da igual cuánto duren los drops. Las secciones vecinas
+  con energía parecida se unen (una parte fuerte constante no parpadea entre medio y subidón)
+  y el inicio de cada subidón se alinea con el salto de volumen, no con el redoble que lo
+  anuncia.
+- **Frases** (8 compases): cada una tiene su color principal, un patrón de fondo y una
+  velocidad de láseres. Si una frase repite el ritmo de notas de otra (un estribillo), repite
+  también su aspecto.
+- **Patrones de fondo** al ritmo en las partes con energía: pulso, alterno, persecución y
+  barrido. Así hay movimiento aunque haya pocas notas.
+- **Subidas y drops**: antes de cada subidón que llega desde una parte más tranquila, el
+  centro hace un estrobo que se acelera (beats, medios, cuartos) y sube de brillo, los
+  láseres giran cada vez más rápido, todo se apaga medio beat y en el drop se encienden
+  todas las luces a la vez, con giro, zoom y boost.
+- **Partes tranquilas**: los anillos «respiran» subiendo y bajando de brillo cada 2 compases.
+- **Notas y golpes**: cada nota hace destellar el láser de su lado (rojo izquierda, azul
+  derecha) y los golpes fuertes del audio disparan el fondo, el centro y los giros.
+
+| Intensidad | Separación mínima | Patrón en partes medias | Estrobo de subida | Boost |
+|---|---|---|---|---|
+| Suave | 1 beat | no | hasta 1 beat | no |
+| Normal | 1/2 beat | cada 2 beats | hasta 1/2 beat | sí |
+| Intenso | 1/4 beat | cada beat | hasta 1/4 beat | sí |
+
+Intenso tiene estrobos rápidos; si molestan, el juego tiene su propia opción para reducir
+los destellos.
 
 ## Colores
 
