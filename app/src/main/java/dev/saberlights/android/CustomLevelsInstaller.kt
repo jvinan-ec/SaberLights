@@ -117,10 +117,10 @@ object CustomLevelsInstaller {
     fun install(context: Context, zipBytes: ByteArray, rawFolderName: String): CustomLevelsInstallResult {
         val treeUri = rememberedUri(context)
             ?: throw IllegalStateException("No hay carpeta CustomLevels elegida.")
+        // fromTreeUri puede devolver null: se trata igual que una carpeta no accesible
         val tree = DocumentFile.fromTreeUri(context, treeUri)
-        if (!tree.exists() || !tree.isDirectory || !tree.canWrite()) {
-            throw IllegalStateException("La carpeta CustomLevels ya no está accesible. Elígela de nuevo.")
-        }
+            ?.takeIf { it.exists() && it.isDirectory && it.canWrite() }
+            ?: throw IllegalStateException("La carpeta CustomLevels ya no está accesible. Elígela de nuevo.")
 
         // El .zip que crea la app: archivo temporal propio en su caché.
         val tempZip = File(context.cacheDir, TEMP_ZIP_NAME)
