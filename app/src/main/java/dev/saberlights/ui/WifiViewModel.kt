@@ -251,8 +251,9 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update {
                     it.copy(busy = "Enviando «${pending.fileName}» a «${peer.name}»…", progress = 0f, error = null)
                 }
+                val pairedToken = token ?: return@launch
                 val result = withContext(Dispatchers.IO) {
-                    WifiSender.upload(peer, token, pending.fileName, pending.zipBytes) { p ->
+                    WifiSender.upload(peer, pairedToken, pending.fileName, pending.zipBytes) { p ->
                         _state.update { st -> st.copy(progress = p) }
                     }
                 }
