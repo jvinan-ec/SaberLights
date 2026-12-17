@@ -12,11 +12,13 @@ import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.InstalledSong
 import dev.saberlights.android.SongFolderAccess
 import dev.saberlights.android.SongFolderRef
+import dev.saberlights.core.DifficultyManager
 import dev.saberlights.core.LightPipeline
 import dev.saberlights.core.LightResult
 import dev.saberlights.core.MapSummary
 import dev.saberlights.core.audio.AudioAnalyzer
 import dev.saberlights.core.audio.AudioFeatures
+import dev.saberlights.core.audio.TempoTracker
 import dev.saberlights.core.lights.Intensity
 import dev.saberlights.core.lights.LightOptions
 import dev.saberlights.core.map.ColorSlot
@@ -25,6 +27,8 @@ import dev.saberlights.core.map.MapPackage
 import dev.saberlights.core.preview.MapPreview
 import dev.saberlights.core.preview.MapPreviewReader
 import dev.saberlights.core.map.Rgb
+import dev.saberlights.core.mapping.MapDifficulty
+import dev.saberlights.core.mapping.MapExtras
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -304,6 +308,134 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(busy = null, error = e.message ?: "No se pudo restaurar el respaldo.") }
             }
         }
+    }
+
+    /**
+     * Añade dificultades estándar que falten a la canción instalada abierta,
+     * generadas con el audio y el BPM del mapa. Solo carpeta instalada:
+     * desde .zip no se ofrece, porque el destino sería otro archivo.
+     */
+    fun addDifficulties(toAdd: Set<MapDifficulty>) {
+        val ref = songFolderRef ?: return
+        val files = originalFiles ?: return
+        val summary = _state.value.summary ?: return
+        if (toAdd.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Analizando la música…", progress = 0f, error = null, notice = null, folderSavedTo = null) }
+            try {
+                val feats = features ?: withContext(Dispatchers.Default) {
+                    analyzeAudio(MapPackage.fromFiles(files), summary)
+                }
+                features = feats
+                    ?: throw IllegalStateException("No pude leer el audio del mapa para generar las dificultades.")
+                _state.update { it.copy(busy = "Generando dificultades…", progress = null) }
+                val st = _state.value
+                val extras = MapExtras(
+                    walls = prefs.getBoolean("extrasWalls", true),
+                    bombs = prefs.getBoolean("extrasBombs", true),
+                    arcsAndChains = prefs.getBoolean("extrasArcsChains", true),
+                )
+                val (modified, infoName, statsAndWarning) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(files)
+                    val info = pkg.readInfo()
+                    val grid = TempoTracker.track(feats, info.bpm, exact = true)
+                    val shift = DifficultyManager.phaseShiftSec(
+                        grid.offsetSec, info.songTimeOffset, info.bpm,
+                    )
+                    val shifted = DifficultyManager.shiftedFeatures(feats, shift)
+                    val stats = DifficultyManager.addDifficulties(
+                        pkg, toAdd, shifted, extras, LightOptions(st.intensity),
+                    )
+                    val detected = AudioAnalyzer.estimateBpm(feats)
+                    val warning = if (DifficultyManager.bpmLooksReliable(info.bpm, detected)) null
+                    else "Ojo: el BPM del mapa (${fmtBpm(info.bpm)}) no encaja con el detectado " +
+                        "en el audio (${fmtBpm(detected)}); las dificultades nuevas podrían ir " +
+                        "desincronizadas. Puedes restaurar el respaldo si no te convence."
+                    Triple(pkg.modifiedFiles(files), pkg.infoFileName, stats to warning)
+                }
+                val result = withContext(Dispatchers.IO) {
+                    SongFolderAccess.applyDifficultyChanges(
+                        getApplication(), ref, files, modified, emptyList(), infoName,
+                    )
+                }
+                reloadAfterDifficultyChange(
+                    ref,
+                    notice = "Dificultades añadidas en CustomLevels/${result.folderName}: " +
+                        statsAndWarning.first.joinToString(", ") { "${it.difficulty.label} (${it.notes} notas)" } +
+                        ". Respaldo en ${result.backupPath}." +
+                        (statsAndWarning.second?.let { "\n$it" } ?: ""),
+                    backupPath = result.backupPath,
+                )
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, progress = null, error = e.message ?: "No se pudieron añadir las dificultades.")
+                }
+            }
+        }
+    }
+
+    /** Quita dificultades estándar de la canción instalada, con respaldo. */
+    fun removeDifficulties(toRemove: Set<MapDifficulty>) {
+        val ref = songFolderRef ?: return
+        val files = originalFiles ?: return
+        if (toRemove.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Quitando dificultades…", error = null, notice = null, folderSavedTo = null) }
+            try {
+                val (modified, deleted, infoName) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(files)
+                    val deleted = DifficultyManager.removeDifficulties(pkg, toRemove)
+                    Triple(pkg.modifiedFiles(files), deleted, pkg.infoFileName)
+                }
+                val result = withContext(Dispatchers.IO) {
+                    SongFolderAccess.applyDifficultyChanges(
+                        getApplication(), ref, files, modified, deleted, infoName,
+                    )
+                }
+                reloadAfterDifficultyChange(
+                    ref,
+                    notice = "Dificultades quitadas en CustomLevels/${result.folderName}: " +
+                        toRemove.sortedBy { it.rank }.joinToString(", ") { it.label } +
+                        ". Respaldo en ${result.backupPath}.",
+                    backupPath = result.backupPath,
+                )
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, error = e.message ?: "No se pudieron quitar las dificultades.")
+                }
+            }
+        }
+    }
+
+    /** Recarga la carpeta tras añadir/quitar dificultades y refresca la biblioteca. */
+    private suspend fun reloadAfterDifficultyChange(
+        ref: SongFolderRef,
+        notice: String,
+        backupPath: String,
+    ) {
+        val loaded = withContext(Dispatchers.IO) {
+            SongFolderAccess.readSongFolder(getApplication(), ref)
+        }
+        val (summary, previews) = withContext(Dispatchers.Default) {
+            val pkg = MapPackage.fromFiles(loaded.files)
+            LightPipeline.inspect(pkg) to MapPreviewReader.read(pkg)
+        }
+        originalFiles = loaded.files
+        pendingModified = null
+        output = null
+        libraryState = null
+        _state.update {
+            it.copy(
+                busy = null, progress = null,
+                summary = summary, previews = previews, previewGenerated = false,
+                results = null, folderSavedTo = null,
+                selected = summary.difficulties.map { d -> d.ref.fileName }.toSet(),
+                backupPath = backupPath,
+                notice = notice,
+                library = null,
+            )
+        }
+        loadLibrary(force = true)
     }
 
     fun toggleDifficulty(fileName: String) = _state.update {

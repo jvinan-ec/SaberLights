@@ -61,6 +61,7 @@ import dev.saberlights.android.CustomLevelsInstaller
 import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.core.CustomLevelsPaths
 import dev.saberlights.core.lights.Intensity
+import dev.saberlights.core.mapping.MapDifficulty
 
 /** Entornos clásicos (los que muestran estas luces). */
 internal val CLASSIC_ENVIRONMENT_OPTIONS: List<Pair<String?, String>> = listOf(
@@ -337,6 +338,147 @@ internal fun SectionColumn(content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/**
+ * Dificultades estándar de la canción instalada: añadir las que falten
+ * (generadas con el audio y el BPM del mapa) o quitar las que sobren,
+ * siempre con respaldo. Solo carpeta instalada, no .zip.
+ */
+@Composable
+private fun DifficultySection(st: UiState, vm: MainViewModel) {
+    val summary = st.summary ?: return
+    val plan = summary.difficultyPlan
+    var toAdd by remember(st.songFolderName, plan.missing) {
+        mutableStateOf<Set<MapDifficulty>>(emptySet())
+    }
+    var toRemove by remember(st.songFolderName, plan.present) {
+        mutableStateOf<Set<MapDifficulty>>(emptySet())
+    }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val enabled = st.busy == null
+    val remainingAfterRemove = plan.present.size - toRemove.size
+
+    Section(
+        "Dificultades",
+        help = "Añade las dificultades estándar que le falten al mapa: se generan con el audio " +
+            "y el BPM de la canción, con tus extras de paredes, bombas, arcos y cadenas, y con " +
+            "luces. Las que ya tienes no se tocan. También puedes quitar dificultades que sobren. " +
+            "Todo se guarda en la misma carpeta con copia de seguridad previa.",
+    ) {
+        if (plan.otherCharacteristics.isNotEmpty()) {
+            Text(
+                "Este mapa también trae conjuntos especiales (${plan.otherCharacteristics.joinToString(", ")}): " +
+                    "no se tocan, esto solo trata el conjunto estándar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        MapDifficulty.entries.forEach { d ->
+            val present = d in plan.present
+            val checked = if (present) d in toRemove else d in toAdd
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .questMinHeight(64.dp)
+                    .clickable(enabled = enabled) {
+                        if (present) {
+                            toRemove = if (checked) toRemove - d else toRemove + d
+                        } else {
+                            toAdd = if (checked) toAdd - d else toAdd + d
+                        }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = {
+                        if (present) {
+                            toRemove = if (checked) toRemove - d else toRemove + d
+                        } else {
+                            toAdd = if (checked) toAdd - d else toAdd + d
+                        }
+                    },
+                    enabled = enabled,
+                )
+                Column {
+                    Text(d.label)
+                    Text(
+                        when {
+                            present && checked -> "En el mapa · se quitará"
+                            present -> "En el mapa"
+                            checked -> "Falta · se añadirá"
+                            else -> "Falta"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (plan.missing.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { vm.addDifficulties(toAdd) },
+                enabled = enabled && toAdd.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text("Añadir seleccionadas") }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { vm.addDifficulties(plan.missing.toSet()) },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text("Añadir todas las que faltan") }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "El mapa ya tiene las cinco dificultades estándar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (toRemove.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            if (remainingAfterRemove < 1) {
+                Text(
+                    "Debe quedar al menos una dificultad: desmarca alguna para poder quitar el resto.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            OutlinedButton(
+                onClick = { confirmRemove = true },
+                enabled = enabled && remainingAfterRemove >= 1,
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text("Quitar seleccionadas") }
+        }
+    }
+
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Quitar dificultades") },
+            text = {
+                Text(
+                    "Se quitarán ${toRemove.sortedBy { it.rank }.joinToString(", ") { it.label }} " +
+                        "de la carpeta de la canción. Antes se guarda una copia de seguridad " +
+                        "para poder restaurarlas."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemove = false
+                    vm.removeDifficulties(toRemove)
+                    toRemove = emptySet()
+                }) { Text("Quitar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }) { Text("Cancelar") }
+            },
+        )
+    }
+}
+
 /** Sección «Modificar música»: ficha de la canción y luces, desde carpeta o .zip. */
 @Composable
 private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit) {
@@ -387,6 +529,10 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit) {
         val summary = st.summary
         if (summary != null) {
             SongFicha(st)
+
+            if (st.sourceIsFolder) {
+                DifficultySection(st, vm)
+            }
 
             if (st.sourceIsFolder && st.backupPath != null && st.results == null) {
                 Section("Respaldo") {

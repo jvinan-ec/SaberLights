@@ -277,6 +277,56 @@ object SongFolderAccess {
         return SongFolderSaveResult(folder.name ?: "canción", written, backupPath)
     }
 
+    /**
+     * Aplica cambios de dificultades en la carpeta con respaldo previo:
+     * escribe primero los .dat nuevos/modificados, después Info.dat y por
+     * último borra los archivos eliminados, para que el mapa nunca quede
+     * apuntando a un archivo que aún no existe. El respaldo incluye los
+     * originales de todo lo tocado o borrado; si el respaldo falla, no se
+     * escribe nada.
+     */
+    fun applyDifficultyChanges(
+        context: Context,
+        ref: SongFolderRef,
+        originalFiles: Map<String, ByteArray>,
+        modified: Map<String, ByteArray>,
+        deletedFiles: List<String>,
+        infoFileName: String,
+    ): SongFolderSaveResult {
+        val folder = folderEntry(context, ref)
+        if (modified.isEmpty() && deletedFiles.isEmpty()) {
+            throw IllegalStateException("No hay cambios de dificultades que guardar.")
+        }
+        val backupPath = createBackup(
+            context, ref, originalFiles, modified.keys + deletedFiles,
+        )
+        val written = mutableListOf<String>()
+        try {
+            val ordered = modified.entries.sortedBy {
+                if (it.key.equals(infoFileName, ignoreCase = true)) 1 else 0
+            }
+            for ((name, data) in ordered) {
+                writeReplacing(context, ref, ref.documentId, name, data)
+                written += name
+            }
+            for (name in deletedFiles) {
+                val entry = listChildren(context, ref, ref.documentId).firstOrNull {
+                    !it.isDirectory && it.name?.equals(name, ignoreCase = true) == true
+                } ?: continue
+                if (!deleteDocument(context, ref, entry.documentId)) {
+                    throw IllegalStateException("No se pudo borrar «$name» de la carpeta.")
+                }
+            }
+        } catch (t: Throwable) {
+            throw IllegalStateException(
+                "Fallo al guardar las dificultades tras escribir " +
+                    (if (written.isEmpty()) "ningún archivo" else written.joinToString(", ")) +
+                    ". Los originales están en $backupPath para restaurar. (${t.message ?: "error desconocido"})"
+            )
+        }
+        return SongFolderSaveResult(folder.name ?: "canción", written, backupPath)
+    }
+
     /** Nombre del respaldo más reciente de la carpeta, o null si no hay. */
     fun latestBackup(context: Context, ref: SongFolderRef): String? {
         val latest = try {

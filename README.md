@@ -1,4 +1,4 @@
-# SaberLights — v0.9.0
+# SaberLights — v0.10.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -174,6 +174,19 @@ que SongCore no interpreta como mapa). Si el respaldo falla, no se escribe nada.
 **«Restaurar original (respaldo)»** vuelves a los archivos de antes de guardar. El
 flujo .zip de siempre sigue disponible para mapas que aún no tengas instalados, y
 guardar como .zip queda como opción secundaria también desde una carpeta.
+
+### Añadir o quitar dificultades
+
+En la ficha de una canción instalada, la sección **«Dificultades»** muestra las cinco
+estándar (Fácil, Normal, Difícil, Experto, Experto+) y cuáles faltan. Puedes **añadir
+las seleccionadas** o **todas las que faltan**: se generan con el generador propio usando
+el audio de la carpeta y el BPM del mapa, con la fase detectada en la canción para que
+queden sincronizadas, tus extras de paredes/bombas/arcos y luces. Las dificultades que
+ya tienes no se tocan, y los conjuntos especiales (360, 90, Lawless…) tampoco. También
+puedes **quitar** dificultades que sobren, con confirmación; siempre debe quedar al
+menos una. Todo se guarda en la misma carpeta con respaldo previo en
+`SaberLights-backup/` y botón de restaurar. Solo funciona desde la carpeta instalada,
+no desde un .zip.
 
 ### Cómo se generan las luces
 

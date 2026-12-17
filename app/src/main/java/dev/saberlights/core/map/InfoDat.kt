@@ -1,6 +1,7 @@
 package dev.saberlights.core.map
 
 import dev.saberlights.core.json.Json
+import dev.saberlights.core.json.JsonArray
 import dev.saberlights.core.json.JsonObject
 import dev.saberlights.core.json.JsonNumber
 import dev.saberlights.core.json.JsonString
@@ -48,6 +49,8 @@ class InfoDat private constructor(val root: JsonObject) {
     val songAuthor: String get() = root.string("_songAuthorName") ?: ""
     val levelAuthor: String get() = root.string("_levelAuthorName") ?: ""
     val bpm: Double get() = root.double("_beatsPerMinute") ?: 120.0
+    /** Desplazamiento del audio respecto a los beats, en segundos. */
+    val songTimeOffset: Double get() = root.double("_songTimeOffset") ?: 0.0
     val songFileName: String get() = root.string("_songFilename") ?: "song.egg"
     val coverImageFileName: String get() = root.string("_coverImageFilename") ?: ""
 
@@ -135,6 +138,73 @@ class InfoDat private constructor(val root: JsonObject) {
                 }
             }
         }
+
+    /** Características que no son el conjunto estándar (360, 90, Lawless…). */
+    val otherCharacteristics: List<String>
+        get() = root.array("_difficultyBeatmapSets")
+            ?.mapNotNull { (it as? JsonObject)?.string("_beatmapCharacteristicName") }
+            ?.filter { !it.equals("Standard", ignoreCase = true) }
+            ?.distinct()
+            ?: emptyList()
+
+    private fun standardSet(create: Boolean = false): JsonObject? {
+        val sets = root.array("_difficultyBeatmapSets") ?: return null
+        val existing = sets.firstOrNull {
+            (it as? JsonObject)?.string("_beatmapCharacteristicName")
+                ?.equals("Standard", ignoreCase = true) == true
+        } as? JsonObject
+        if (existing != null || !create) return existing
+        val created = jsonObj(
+            "_beatmapCharacteristicName" to "Standard",
+            "_difficultyBeatmaps" to emptyList<Any>(),
+        )
+        sets.add(0, created)
+        return created
+    }
+
+    /**
+     * Añade una dificultad al conjunto estándar, ordenada por rango y
+     * heredando índices de entorno/color de una dificultad estándar ya
+     * presente si los hubiera. Los demás conjuntos no se tocan.
+     */
+    fun addStandardDifficulty(difficulty: String, rank: Int, fileName: String, njs: Double) {
+        val set = standardSet(create = true)
+            ?: throw UnsupportedMapException("El Info.dat no tiene conjuntos de dificultad.")
+        val beatmaps = set.array("_difficultyBeatmaps")
+            ?: JsonArray().also { set["_difficultyBeatmaps"] = it }
+        require(beatmaps.none {
+            (it as? JsonObject)?.string("_difficulty")?.equals(difficulty, ignoreCase = true) == true
+        }) { "La dificultad $difficulty ya está en el mapa." }
+        val entry = jsonObj(
+            "_difficulty" to difficulty,
+            "_difficultyRank" to rank,
+            "_beatmapFilename" to fileName,
+            "_noteJumpMovementSpeed" to njs,
+            "_noteJumpStartBeatOffset" to 0,
+        )
+        val donor = beatmaps.firstOrNull() as? JsonObject
+        donor?.get("_environmentNameIdx")?.let { entry["_environmentNameIdx"] = it }
+        donor?.get("_beatmapColorSchemeIdx")?.let { entry["_beatmapColorSchemeIdx"] = it }
+        val insertAt = beatmaps.indexOfFirst {
+            ((it as? JsonObject)?.int("_difficultyRank") ?: Int.MAX_VALUE) > rank
+        }.let { if (it < 0) beatmaps.size else it }
+        beatmaps.add(insertAt, entry)
+    }
+
+    /**
+     * Quita una dificultad del conjunto estándar y devuelve su archivo.
+     * Los demás conjuntos quedan intactos.
+     */
+    fun removeStandardDifficulty(difficulty: String): String? {
+        val set = standardSet() ?: return null
+        val beatmaps = set.array("_difficultyBeatmaps") ?: return null
+        val index = beatmaps.indexOfFirst {
+            (it as? JsonObject)?.string("_difficulty")?.equals(difficulty, ignoreCase = true) == true
+        }
+        if (index < 0) return null
+        val removed = beatmaps.removeAt(index) as? JsonObject
+        return removed?.string("_beatmapFilename")
+    }
 
     fun toJsonString(): String = Json.write(root)
 }

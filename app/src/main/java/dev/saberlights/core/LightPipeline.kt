@@ -24,6 +24,8 @@ data class MapSummary(
     val classicEnvironment: Boolean,
     val songFileName: String,
     val difficulties: List<DifficultySummary>,
+    /** Dificultades estándar presentes/faltantes y conjuntos especiales. */
+    val difficultyPlan: DifficultyPlan,
 )
 
 data class LightResult(val difficulty: DifficultyRef, val eventCount: Int)
@@ -45,6 +47,7 @@ object LightPipeline {
             classicEnvironment = info.usesClassicEnvironment,
             songFileName = info.songFileName,
             difficulties = diffs,
+            difficultyPlan = DifficultyManager.plan(info),
         )
     }
 
