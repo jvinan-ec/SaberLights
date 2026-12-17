@@ -107,6 +107,13 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            st.sourceUri?.let { uri ->
+                Spacer(Modifier.height(8.dp))
+                AudioPlayerRow(
+                    uri,
+                    caption = "Escúchala antes de crear el mapa; desliza la barra para saltar a cualquier parte.",
+                )
+            }
         }
 
         Section(

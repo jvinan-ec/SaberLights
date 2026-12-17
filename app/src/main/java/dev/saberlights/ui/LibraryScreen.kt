@@ -1,7 +1,6 @@
 package dev.saberlights.ui
 
 import android.graphics.BitmapFactory
-import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,7 +36,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +48,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -367,72 +364,7 @@ internal fun SongFicha(st: UiState) {
         }
         st.audioUri?.let { uri ->
             Spacer(Modifier.height(10.dp))
-            AudioPlayerRow(uri)
+            AudioPlayerRow(uri, caption = "Audio del mapa, tal como está instalado. Desliza la barra para saltar a cualquier parte.")
         }
-    }
-}
-
-/** Escuchar el audio del mapa: play/pausa simple, se libera al salir. */
-@Composable
-private fun AudioPlayerRow(uri: Uri) {
-    val context = LocalContext.current
-    var playing by remember(uri) { mutableStateOf(false) }
-    var prepared by remember(uri) { mutableStateOf(false) }
-    var failed by remember(uri) { mutableStateOf(false) }
-    val player = remember(uri) { MediaPlayer() }
-
-    DisposableEffect(uri) {
-        try {
-            player.setDataSource(context, uri)
-            player.setOnPreparedListener { prepared = true }
-            player.setOnCompletionListener { playing = false }
-            player.setOnErrorListener { _, _, _ -> failed = true; playing = false; true }
-            player.prepareAsync()
-        } catch (e: Exception) {
-            failed = true
-        }
-        onDispose {
-            try {
-                player.stop()
-            } catch (e: Exception) {
-                // Ya estaba parado o sin preparar: se libera igual.
-            }
-            player.release()
-        }
-    }
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(
-            onClick = {
-                try {
-                    if (playing) {
-                        player.pause()
-                        playing = false
-                    } else if (prepared) {
-                        player.start()
-                        playing = true
-                    }
-                } catch (e: Exception) {
-                    failed = true
-                }
-            },
-            enabled = prepared && !failed,
-            modifier = Modifier.questMinHeight(56.dp),
-        ) {
-            Text(
-                when {
-                    failed -> "No se pudo reproducir"
-                    !prepared -> "Preparando audio…"
-                    playing -> "⏸ Pausa"
-                    else -> "▶ Escuchar"
-                }
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            "Audio del mapa, tal como está instalado.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

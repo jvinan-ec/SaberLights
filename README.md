@@ -10,7 +10,9 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
 
 ## Sección «Crear mapas»
 
-1. Elige una canción del móvil (mp3, ogg, m4a, wav…).
+1. Elige una canción del móvil (mp3, ogg, m4a, wav…). Al seleccionarla puedes
+   escucharla con play/pausa y deslizar la barra de progreso para saltar a cualquier
+   parte antes de crear el mapa.
 2. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
    mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
 3. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,

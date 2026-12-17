@@ -163,7 +163,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
                 Row(Modifier.fillMaxSize()) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxHeight().width(if (quest) 112.dp else 88.dp),
+                        modifier = Modifier.fillMaxHeight().width(if (quest) 128.dp else 96.dp),
                     ) {
                         Spacer(Modifier.height(12.dp))
                         AppSection.entries.forEach { s ->
@@ -172,7 +172,14 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
                                 onClick = { onTab(s.ordinal) },
                                 modifier = Modifier.questMinHeight(76.dp),
                                 icon = { Text(s.glyph, fontSize = if (quest) 26.sp else 22.sp) },
-                                label = { Text(s.label, fontSize = if (quest) 15.sp else 12.sp) },
+                                label = {
+                                    Text(
+                                        s.label,
+                                        fontSize = if (quest) 14.sp else 12.sp,
+                                        maxLines = 2,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    )
+                                },
                             )
                         }
                     }
@@ -199,7 +206,15 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
                                 selected = s == section,
                                 onClick = { onTab(s.ordinal) },
                                 icon = { Text(s.glyph, fontSize = 20.sp) },
-                                label = { Text(s.label, fontSize = 11.sp, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        s.label,
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        maxLines = 2,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    )
+                                },
                             )
                         }
                     }

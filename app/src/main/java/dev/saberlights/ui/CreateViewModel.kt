@@ -38,6 +38,8 @@ import kotlin.math.roundToInt
 
 data class CreateState(
     val sourceName: String? = null,
+    /** URI de la canción elegida, para escucharla antes de crear el mapa. */
+    val sourceUri: Uri? = null,
     val title: String = "",
     val artist: String = "",
     val durationSec: Double = 0.0,
@@ -95,6 +97,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             val keep = _state.value
             _state.value = CreateState(
                 busy = "Leyendo la canción…", progress = 0f,
+                sourceUri = uri,
                 walls = keep.walls, bombs = keep.bombs, arcsAndChains = keep.arcsAndChains,
             )
             pcm = null; analysis = null; grid = null; output = null
@@ -129,6 +132,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     walls = keep.walls, bombs = keep.bombs,
                     arcsAndChains = keep.arcsAndChains,
                     sourceName = name,
+                    sourceUri = uri,
                     title = meta.title,
                     artist = meta.artist,
                     durationSec = decoded.durationSec,
