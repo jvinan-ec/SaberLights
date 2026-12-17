@@ -62,7 +62,12 @@ data class ArcsAndChains(val arcs: List<Arc>, val chains: List<Chain>) {
  *  - Cadenas en notas de las partes con energía donde la mano tiene tiempo para el latigazo y
  *    los eslabones caen en celdas libres.
  */
-class ArcChainGenerator(private val seed: Long = 37L) {
+class ArcChainGenerator(
+    private val seed: Long = 37L,
+    /** Estilo de baile: Fluido pide arcos; Agresivo, cadenas. */
+    private val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+) {
+    private val dance = DanceParams.of(danceStyle)
 
     private class Plan(
         /** Parte de los huecos válidos que llevan arco (se dobla en partes tranquilas). */
@@ -73,12 +78,19 @@ class ArcChainGenerator(private val seed: Long = 37L) {
         val longChains: Boolean,
     )
 
-    private fun plan(d: MapDifficulty) = when (d) {
-        MapDifficulty.EASY -> Plan(0.0, 0.0, false)
-        MapDifficulty.NORMAL -> Plan(0.12, 0.0, false)
-        MapDifficulty.HARD -> Plan(0.2, 0.04, false)
-        MapDifficulty.EXPERT -> Plan(0.25, 0.07, true)
-        MapDifficulty.EXPERT_PLUS -> Plan(0.25, 0.1, true)
+    private fun plan(d: MapDifficulty): Plan {
+        val base = when (d) {
+            MapDifficulty.EASY -> Plan(0.0, 0.0, false)
+            MapDifficulty.NORMAL -> Plan(0.12, 0.0, false)
+            MapDifficulty.HARD -> Plan(0.2, 0.04, false)
+            MapDifficulty.EXPERT -> Plan(0.25, 0.07, true)
+            MapDifficulty.EXPERT_PLUS -> Plan(0.25, 0.1, true)
+        }
+        return Plan(
+            arcShare = (base.arcShare * dance.arcs).coerceAtMost(0.45),
+            chainShare = (base.chainShare * dance.chains).coerceAtMost(0.18),
+            longChains = base.longChains,
+        )
     }
 
     fun generate(notes: List<ColorNote>, bpm: Double, features: AudioFeatures?, d: MapDifficulty): ArcsAndChains {

@@ -1,4 +1,4 @@
-# SaberLights — v0.14.0
+# SaberLights — v0.15.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -24,14 +24,52 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
    mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
 4. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
    «Buscador de carátulas»); si no, se genera una con los colores del mapa.
-5. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
-   bombas y arcos/cadenas, cada uno con su interruptor), intensidad de luces,
-   entorno y colores.
+5. Elige el **estilo de baile** (ver abajo), dificultades (Fácil, Normal, Difícil,
+   Experto, Experto+), extras (paredes, bombas y arcos/cadenas, cada uno con su
+   interruptor), intensidad de luces, entorno y colores.
 6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
    el .zip se descomprime automáticamente en una carpeta nueva dentro de CustomLevels
    y el zip temporal se borra. Si no, **Guardar .zip** y descomprímelo a mano.
+
+### Estilos de baile
+
+En **«Estilo de baile»** eliges cómo te hace moverte el mapa, en tarjetas:
+**Automático**, **Fluido**, **Latino**, **Boxeo** y **Agresivo**. La elección se
+recuerda entre sesiones.
+
+Al seleccionar la canción, la app **recomienda un estilo** y dice el porqué
+(«Recomendado: Latino, por el ritmo marcado a 96 BPM»), marcándolo con ★ en su
+tarjeta. La recomendación usa el género de los metadatos si la canción lo trae
+(cumbia, salsa o reguetón → Latino; metal o dubstep → Agresivo; balada o jazz →
+Fluido; hip hop o dance → Boxeo) y, si no hay género, el BPM detectado y la
+energía/dinámica del análisis de audio: ritmo medio con pulso marcado → Latino,
+rápida y con energía → Agresivo, golpes marcados a ritmo alto → Boxeo, tranquila
+→ Fluido. Si no hay datos suficientes, recomienda tu último estilo (o Fluido) y
+lo dice, sin inventar un género. Con **Automático** el mapa se crea con el
+recomendado; tocar otro estilo lo cambia con un toque. Si corriges el BPM con
+÷2/×2, la recomendación se recalcula.
+
+Cada estilo cambia de verdad la generación, sobre el generador de siempre y
+respetando dificultades, extras y recorte:
+
+- **Fluido**: movimientos amplios y suaves con cruces elegantes. Más diagonales
+  y laterales, columnas exteriores, menos densidad, menos dobles/torres, casi
+  sin paredes de agacharse, menos bombas y más arcos que unen el gesto.
+- **Latino**: pasos laterales marcados (fuera en los beats enteros, dentro en
+  los medios), agacharse y levantarse con el ritmo. Más cortes laterales y
+  paredes de agacharse/esquivar; pensado para cumbia y reguetón.
+- **Boxeo**: golpes cortos y rápidos al frente (cortes rectos en columnas
+  interiores, fila baja) y esquivas laterales con paredes frecuentes; algo más
+  de densidad.
+- **Agresivo**: cortes grandes y partes fuertes cargadas. Más densidad
+  percibida, más dobles y torres, fila alta, más bombas y cadenas. Las
+  separaciones mínimas de cada dificultad siguen mandando, así que no se rompe
+  la jugabilidad.
+
+La vista previa del mapa creado refleja el estilo, porque dibuja el mapa ya
+generado con él.
 
 ### Cómo se generan las notas
 
@@ -455,7 +493,8 @@ app/src/main/java/dev/saberlights/
     json/          JSON que conserva el formato original
     map/           Info.dat, dificultades v2/v3, luces, colores, zip
     audio/         FFT, golpes, energía, BPM y rejilla de beats
-    mapping/       Notas, arcos y cadenas, paredes y bombas, y el constructor del mapa
+    mapping/       Notas, arcos y cadenas, paredes y bombas, estilos de baile
+                   (con recomendación al seleccionar la canción) y el constructor del mapa
     DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)

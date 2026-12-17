@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.saberlights.android.CustomLevelsStatus
+import dev.saberlights.core.mapping.DanceStyle
 import dev.saberlights.core.mapping.MapDifficulty
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
@@ -188,6 +191,79 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             Hint("Detectado: ${st.detectedBpm?.let { fmtBpm(it) } ?: "?"} BPM")
         }
 
+        Section(
+            "Estilo de baile",
+            help = "Cómo te hace moverte el mapa. Fluido: movimientos amplios y suaves, " +
+                "con cruces elegantes y casi sin agacharse. Latino: pasos laterales, " +
+                "agacharse y levantarse con el ritmo, pensado para cumbia y reguetón. " +
+                "Boxeo: golpes cortos y rápidos al frente y esquivas laterales. " +
+                "Agresivo: cortes grandes, más dobles, torres y bombas en las partes " +
+                "fuertes.\n\nAl seleccionar la canción, la app recomienda un estilo " +
+                "según su género si lo traen los metadatos, o según el BPM y la " +
+                "energía del audio. Con «Automático» se crea con el recomendado; " +
+                "toca otro estilo para cambiarlo con un toque. La elección se recuerda.",
+        ) {
+            st.danceRecommendation?.let { rec ->
+                Text(
+                    rec.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            DanceStyle.entries.chunked(2).forEach { rowStyles ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowStyles.forEach { style ->
+                        val selected = st.danceStyle == style
+                        val recommended = style != DanceStyle.AUTOMATIC &&
+                            st.danceRecommendation?.style == style
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            ),
+                            modifier = Modifier.weight(1f).questMinHeight(76.dp)
+                                .clickable(enabled = !busy) { vm.setDanceStyle(style) },
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(
+                                    style.label + if (recommended) " ★" else "",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                                Text(
+                                    if (style == DanceStyle.AUTOMATIC) {
+                                        "Usa el recomendado: ${st.effectiveDanceStyle.label}"
+                                    } else {
+                                        style.detail
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (rowStyles.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+
         Section("Dificultades") {
             MapDifficulty.entries.forEach { d ->
                 Row(
@@ -331,7 +407,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     if (stats != null) {
         Section("Mapa listo") {
             st.finalBpm?.let {
-                Text("${fmtBpm(it)} BPM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${fmtBpm(it)} BPM · Baile ${st.effectiveDanceStyle.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
             }
             stats.forEach { s ->

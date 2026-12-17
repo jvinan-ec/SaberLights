@@ -44,7 +44,12 @@ data class Hazards(val obstacles: List<Obstacle>, val bombs: List<Bomb>) {
  *  - Bombas en celdas por las que no pasa ningún sable: se mira el recorrido de cada mano
  *    entre su nota anterior y la siguiente.
  */
-class ObstacleGenerator(private val seed: Long = 23L) {
+class ObstacleGenerator(
+    private val seed: Long = 23L,
+    /** Estilo de baile: agacharse/esquivar, paredes laterales y bombas. */
+    private val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+) {
+    private val dance = DanceParams.of(danceStyle)
 
     /** Cuánto de cada cosa en cada dificultad. */
     private class Plan(
@@ -60,12 +65,27 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         val bombShare: Double,
     )
 
-    private fun plan(d: MapDifficulty) = when (d) {
-        MapDifficulty.EASY -> Plan(null, false, 0.0, 0.0, 0.0)
-        MapDifficulty.NORMAL -> Plan(3, false, 0.0, 0.0, 0.0)
-        MapDifficulty.HARD -> Plan(2, true, 0.35, 0.0, 0.03)
-        MapDifficulty.EXPERT -> Plan(2, true, 0.35, 0.35, 0.06)
-        MapDifficulty.EXPERT_PLUS -> Plan(2, true, 0.3, 0.5, 0.09)
+    private fun plan(d: MapDifficulty): Plan {
+        val base = when (d) {
+            MapDifficulty.EASY -> Plan(null, false, 0.0, 0.0, 0.0)
+            MapDifficulty.NORMAL -> Plan(3, false, 0.0, 0.0, 0.0)
+            MapDifficulty.HARD -> Plan(2, true, 0.35, 0.0, 0.03)
+            MapDifficulty.EXPERT -> Plan(2, true, 0.35, 0.35, 0.06)
+            MapDifficulty.EXPERT_PLUS -> Plan(2, true, 0.3, 0.5, 0.09)
+        }
+        // El estilo inclina cuánto de cada cosa, sin pasar de lo jugable ni
+        // crear paredes/bombas donde la dificultad no las permite (Fácil).
+        return Plan(
+            pillarsFrom = base.pillarsFrom,
+            rails = base.rails,
+            crouch = ((if (base.crouch > 0) base.crouch
+                else if (d == MapDifficulty.NORMAL && dance.crouchWalls > 1.4) 0.18 else 0.0)
+                * dance.crouchWalls).coerceAtMost(0.8),
+            dodge = ((if (base.dodge > 0) base.dodge
+                else if (d == MapDifficulty.HARD && dance.dodgeWalls > 1.4) 0.15 else 0.0)
+                * dance.dodgeWalls).coerceAtMost(0.85),
+            bombShare = (base.bombShare * dance.bombs).coerceAtMost(0.16),
+        )
     }
 
     /**
@@ -191,8 +211,8 @@ class ObstacleGenerator(private val seed: Long = 23L) {
                 if (b - a < 4 - 1e-6 || s.level < from) continue
 
                 val style = when {
-                    s.level == 3 && p.rails && prevStyle != SideStyle.RAILS && rng.nextDouble() < 0.45 -> SideStyle.RAILS
-                    s.level == 3 || rng.nextDouble() < 0.6 -> SideStyle.PILLARS
+                    s.level == 3 && p.rails && prevStyle != SideStyle.RAILS && rng.nextDouble() < (0.45 * dance.sideWalls).coerceAtMost(0.85) -> SideStyle.RAILS
+                    s.level == 3 || rng.nextDouble() < (0.6 * dance.sideWalls).coerceAtMost(0.95) -> SideStyle.PILLARS
                     else -> SideStyle.NONE
                 }
                 prevStyle = style
