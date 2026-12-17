@@ -16,6 +16,13 @@
     -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!--
+      Avisar con notificación y sonido cuando un mapa se envía a las Quest
+      o se recibe e instala. En Android 13+ se pide al activar «Recibir
+      mapas» o al enviar por primera vez; si se deniega, quedan los avisos
+      en pantalla y el sonido dentro de la app.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
       La misma app funciona en móvil y en Meta Quest 3 como app 2D en panel.

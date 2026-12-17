@@ -1,4 +1,4 @@
-# SaberLights — v0.15.0
+# SaberLights — v0.15.5
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -353,6 +353,37 @@ descubrimiento mDNS o aíslan los clientes WiFi), escribe a mano en el móvil
 la dirección que se ve en las Quest, por ejemplo `192.168.1.50:54321`.
 Ambos dispositivos tienen que estar en la **misma WiFi**.
 
+### Avisos con sonido y notificación
+
+Al terminar, los dos lados avisan para que sepas que ha salido bien sin
+mirar la pantalla:
+
+- **En el móvil**, cuando las Quest confirman la instalación: sonido de
+  éxito, notificación **«Mapa instalado en tus Quest»** con el título y el
+  artista, y el mensaje en pantalla de siempre. Si el envío falla,
+  notificación de error con un tono distinto y el motivo.
+- **En las Quest**, al recibir e instalar el mapa en CustomLevels: sonido
+  de éxito, notificación **«Mapa recibido e instalado»** con el título y
+  el artista, y el aviso en pantalla. Si la instalación falla, aviso de
+  error.
+
+El sonido es el de notificación del sistema (canal de importancia alta)
+más un tono breve dentro de la app, para oírlo aunque la notificación pase
+desapercibida. Respeta el silencio, la vibración y el «No molestar» del
+dispositivo: en esos modos el tono en la app no suena y la notificación
+sigue las reglas del sistema.
+
+En Android 13 o más hay que dar el **permiso de notificaciones**: la app lo
+pide al activar «Recibir mapas» o al enviar por primera vez. Si lo
+deniegas, todo sigue funcionando con el aviso en pantalla y el sonido en
+la app. En **Ajustes → Notificaciones** puedes apagar por separado las
+notificaciones y el sonido (activados por defecto).
+
+Limitación en Quest: Horizon OS puede no mostrar las notificaciones de
+apps 2D como un móvil, así que en las gafas la garantía es el aviso en
+pantalla y el sonido dentro de la app; la notificación del sistema es un
+extra cuando el sistema la permite.
+
 Seguridad: el receptor solo escucha mientras la pantalla «Recibir mapas»
 está abierta; el código caduca al salir de la sección y admite pocos
 intentos. Sin código válido la primera vez (o sin el emparejamiento
@@ -362,8 +393,9 @@ anti-zip-slip, límites de tamaño —máximo 100 MB por WiFi—, carpeta única
 sin sobrescribir) y nunca se ejecuta contenido recibido. El tráfico va en
 claro dentro de tu WiFi: el código/emparejamiento evita que otro
 dispositivo de la red instale mapas sin tu permiso, pero no cifra la
-conexión. Permisos nuevos: estado de la WiFi y bloqueo multicast, solo
-para descubrir/anunciar el dispositivo por mDNS; sin permiso de ubicación.
+conexión. Permisos: estado de la WiFi y bloqueo multicast, solo
+para descubrir/anunciar el dispositivo por mDNS (sin permiso de ubicación),
+y notificaciones para los avisos de envío/recepción.
 
 ## Sección «Ajustes»
 
@@ -371,8 +403,9 @@ Carpeta **CustomLevels** (elegir o cambiar, con su estado) e instalación autom�
 **Biblioteca** (carpetas de música del dispositivo para la sección «Música»:
 añadir, quitar, **Guardar y escanear** y **Volver a escanear**, con el conteo de
 carpetas y canciones escaneadas), estilo por defecto (intensidad de luces y
-colores), extras al crear mapas (paredes, bombas y arcos/cadenas) y
-**Actualizaciones**. Todo se recuerda entre sesiones.
+colores), extras al crear mapas (paredes, bombas y arcos/cadenas),
+**Notificaciones** (avisos y sonido al enviar/recibir mapas por WiFi, cada
+uno con su interruptor) y **Actualizaciones**. Todo se recuerda entre sesiones.
 
 ## Colores
 
@@ -503,6 +536,7 @@ app/src/main/java/dev/saberlights/
     ScenarioManager Copiar/aplicar escenarios oficiales, Chroma y .plat (con tests)
     MusicLibrary   Formatos, orden, buscador e índice de «Música» (con tests)
     CoverSearch    Consultas y parseo del buscador de carátulas Deezer/iTunes (con tests)
+    TransferAlerts Qué notificación y sonido tocan al enviar/recibir por WiFi (con tests)
     lights/        Generador del show de luces
     preview/       Lectura del mapa y dibujo de la vista previa
   android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,

@@ -15,11 +15,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.saberlights.android.TransferNotifier
 import java.text.DateFormat
 import java.util.Date
 
@@ -30,7 +35,7 @@ import java.util.Date
  * sesiones.
  */
 @Composable
-fun SettingsTab(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel) {
+fun SettingsTab(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel) {
     val st by vm.state.collectAsStateWithLifecycle()
     val create by createVm.state.collectAsStateWithLifecycle()
     val busy = st.busy != null || create.busy != null
@@ -94,6 +99,8 @@ fun SettingsTab(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicView
                 detail = "Arcos desde Normal; cadenas de varios eslabones desde Difícil.",
             )
         }
+
+        NotificationsSection(wifiVm)
 
         UpdateSection()
     }
@@ -221,5 +228,54 @@ private fun MusicLibrarySection(musicVm: MusicViewModel) {
             Spacer(Modifier.height(8.dp))
             Hint(it)
         }
+    }
+}
+
+/**
+ * «Notificaciones»: avisos al enviar un mapa a las Quest y al recibirlo e
+ * instalarlo. Notificación del sistema y sonido se apagan por separado.
+ */
+@Composable
+private fun NotificationsSection(wifiVm: WifiViewModel) {
+    val st by wifiVm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var askedPermission by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    Section(
+        "Notificaciones",
+        help = "Cuando envías un mapa a las Quest y confirman la instalación, el " +
+            "móvil avisa con sonido y notificación «Mapa instalado en tus Quest». " +
+            "En las Quest, al recibir e instalar un mapa, avisa igual con " +
+            "«Mapa recibido e instalado». Si algo falla, avisa del error.\n\n" +
+            "En Android 13 o más hay que dar el permiso de notificaciones; si lo " +
+            "deniegas, quedan el aviso en pantalla y el sonido dentro de la app. " +
+            "En las Quest la notificación del sistema puede no verse como en el " +
+            "móvil (panel 2D de Horizon OS); el aviso en pantalla y el sonido sí. " +
+            "El sonido respeta el silencio y el «No molestar» del dispositivo.",
+    ) {
+        SwitchRow(
+            checked = st.alertSettings.notificationsEnabled,
+            enabled = true,
+            onToggle = { enabled ->
+                wifiVm.setNotificationsEnabled(enabled)
+                if (enabled && !askedPermission &&
+                    TransferNotifier.shouldRequestPermission(context, false)
+                ) {
+                    askedPermission = true
+                    permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            title = "Notificaciones al enviar y recibir",
+            detail = "Aviso del sistema cuando el mapa se instala en las Quest o llega aquí.",
+        )
+        SwitchRow(
+            checked = st.alertSettings.soundEnabled,
+            enabled = true,
+            onToggle = wifiVm::setNotificationSoundEnabled,
+            title = "Sonido de los avisos",
+            detail = "Tono de éxito o de error, además del aviso en pantalla.",
+        )
     }
 }

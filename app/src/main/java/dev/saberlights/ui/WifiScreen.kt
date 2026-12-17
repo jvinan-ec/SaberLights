@@ -25,11 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.saberlights.android.TransferNotifier
 
 /**
  * Sección «WiFi»: enviar mapas del móvil a las Quest sin cables.
@@ -50,6 +52,29 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.pickZip(uri) }
 
+    // Permiso de notificaciones (Android 13+): se pide al activar «Recibir
+    // mapas» o al enviar por primera vez. La acción sigue igual si se
+    // deniega: quedan el aviso en pantalla y el sonido dentro de la app.
+    val context = LocalContext.current
+    var askedPermission by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        val action = pendingAction
+        pendingAction = null
+        action?.invoke()
+    }
+    fun withNotificationPermission(action: () -> Unit) {
+        if (TransferNotifier.shouldRequestPermission(context, askedPermission)) {
+            askedPermission = true
+            pendingAction = action
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose { vm.onLeaveSection() }
     }
@@ -64,7 +89,12 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 "CustomLevels, en una carpeta nueva sin sobrescribir nada. Al salir " +
                 "de esta sección el receptor se apaga y el código caduca.\n\n" +
                 "El móvil y las Quest tienen que estar en la misma WiFi. Sin cuentas " +
-                "ni nube: el mapa viaja directo de un dispositivo al otro.",
+                "ni nube: el mapa viaja directo de un dispositivo al otro.\n\n" +
+                "Al recibir e instalar un mapa verás el aviso en pantalla, sonará " +
+                "un tono y, si das el permiso de notificaciones, también llegará " +
+                "una notificación «Mapa recibido e instalado». En las Quest la " +
+                "notificación del sistema puede no verse como en el móvil; el " +
+                "aviso en pantalla y el sonido sí. Puedes apagarlos en Ajustes.",
         ) {
             if (!st.receiving) {
                 Text(
@@ -73,7 +103,7 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
-                    onClick = vm::startReceiving,
+                    onClick = { withNotificationPermission { vm.startReceiving() } },
                     modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
                 ) { Text(if (quest) "Recibir mapas en estas Quest" else "Recibir mapas aquí") }
                 Spacer(Modifier.height(8.dp))
@@ -122,7 +152,10 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 "Si tus Quest no aparecen en la lista, puede que el router bloquee " +
                 "el descubrimiento: escribe a mano la dirección que se ve en las " +
                 "Quest (por ejemplo 192.168.1.50:54321). Ambos dispositivos deben " +
-                "estar en la misma WiFi.",
+                "estar en la misma WiFi.\n\n" +
+                "Cuando las Quest confirmen la instalación, el móvil avisa con " +
+                "sonido y notificación «Mapa instalado en tus Quest»; si el envío " +
+                "falla, avisa del error. Se puede apagar en Ajustes.",
         ) {
             val pending = st.pendingMap
             if (pending != null) {
@@ -173,7 +206,7 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 val paired = peer.name in st.pairedNames
                 Button(
-                    onClick = { vm.selectPeer(peer) },
+                    onClick = { withNotificationPermission { vm.selectPeer(peer) } },
                     enabled = st.busy == null,
                     modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
                 ) {
@@ -204,7 +237,7 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 )
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(
-                    onClick = { vm.useManualAddress(manualAddress) },
+                    onClick = { withNotificationPermission { vm.useManualAddress(manualAddress) } },
                     enabled = st.busy == null && manualAddress.isNotBlank(),
                     modifier = Modifier.questMinHeight(64.dp),
                 ) { Text("Conectar") }
@@ -218,7 +251,7 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 if (pending != null) {
                     Spacer(Modifier.height(8.dp))
                     Button(
-                        onClick = { vm.sendTo(peer, code = null) },
+                        onClick = { withNotificationPermission { vm.sendTo(peer, code = null) } },
                         enabled = st.busy == null,
                         modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
                     ) { Text("Enviar «${pending.fileName}»") }
@@ -271,7 +304,7 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
             },
             confirmButton = {
                 TextButton(
-                    onClick = { vm.submitCode(codeText); codeText = "" },
+                    onClick = { val code = codeText; codeText = ""; withNotificationPermission { vm.submitCode(code) } },
                     enabled = codeText.length == 6,
                     modifier = Modifier.questMinHeight(56.dp),
                 ) { Text("Emparejar y enviar") }
