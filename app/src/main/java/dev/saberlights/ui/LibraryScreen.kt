@@ -198,7 +198,7 @@ fun LibraryTab(vm: MainViewModel, onSong: (InstalledSong) -> Unit, onGoSettings:
                 }
             }
             st.libraryError != null && library == null -> {
-                ErrorCard(st.libraryError) { vm.loadLibrary(force = true) }
+                ErrorCard(st.libraryError.orEmpty()) { vm.loadLibrary(force = true) }
                 Hint("Toca el aviso para reintentar, o revisa la carpeta en Ajustes.")
             }
             library != null && library.isEmpty() -> {
