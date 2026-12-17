@@ -1,4 +1,4 @@
-# SaberLights — v0.13.0
+# SaberLights — v0.14.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -14,16 +14,22 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
 1. Elige una canción del móvil (mp3, ogg, m4a, wav…). Al seleccionarla puedes
    escucharla con play/pausa y deslizar la barra de progreso para saltar a cualquier
    parte antes de crear el mapa.
-2. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
+2. Si quieres quedarte solo con un trozo, activa **«Recortar música»**: mueve los
+   marcadores de inicio y fin o escribe los tiempos (minutos:segundos), marca desde
+   la posición actual del reproductor, elige un fundido corto (sin fundido, 1 s o 2 s)
+   y escucha el trozo con **«Escuchar recorte»**. El mapa se crea solo de esa parte,
+   con el BPM y las notas sincronizados desde su primer segundo. Tu archivo original
+   no se modifica nunca: el recorte solo afecta al mapa creado.
+3. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
    mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
-3. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
+4. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
    «Buscador de carátulas»); si no, se genera una con los colores del mapa.
-4. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
+5. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
    bombas y arcos/cadenas, cada uno con su interruptor), intensidad de luces,
    entorno y colores.
-5. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
+6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
-6. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
+7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
    el .zip se descomprime automáticamente en una carpeta nueva dentro de CustomLevels
    y el zip temporal se borra. Si no, **Guardar .zip** y descomprímelo a mano.
 

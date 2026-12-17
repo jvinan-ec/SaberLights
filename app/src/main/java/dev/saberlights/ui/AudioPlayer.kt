@@ -47,6 +47,15 @@ internal fun AudioPlayerRow(
     caption: String? = null,
     autoPlay: Boolean = false,
     toggleSignal: Int = 0,
+    /** Posición actual en ms, para marcar inicio/fin del recorte en Crear. */
+    onPositionChanged: ((Int) -> Unit)? = null,
+    /**
+     * Escuchar solo un trozo: al cambiar [segmentSignal] salta a
+     * [segmentStartMs], reproduce y se para al llegar a [segmentEndMs].
+     */
+    segmentStartMs: Int = 0,
+    segmentEndMs: Int = 0,
+    segmentSignal: Int = 0,
 ) {
     val context = LocalContext.current
     var playing by remember(uri) { mutableStateOf(false) }
@@ -59,6 +68,8 @@ internal fun AudioPlayerRow(
     var positionMs by remember(uri) { mutableIntStateOf(0) }
     // Mientras se arrastra la barra, manda el dedo y no el reproductor.
     var scrubbing by remember(uri) { mutableStateOf<Float?>(null) }
+    // Fin del trozo que se está escuchando; null = reproducción normal.
+    var stopAtMs by remember(uri) { mutableStateOf<Int?>(null) }
     val player = remember(uri) { MediaPlayer() }
 
     DisposableEffect(uri) {
@@ -120,6 +131,27 @@ internal fun AudioPlayerRow(
         }
     }
 
+    // Escuchar el recorte: saltar al inicio, sonar y parar al final del trozo.
+    var handledSegment by remember(uri) { mutableIntStateOf(segmentSignal) }
+    LaunchedEffect(segmentSignal) {
+        if (segmentSignal == handledSegment) return@LaunchedEffect
+        handledSegment = segmentSignal
+        if (prepared && !failed && segmentEndMs > segmentStartMs) {
+            try {
+                player.seekTo(segmentStartMs.coerceIn(0, durationMs))
+                positionMs = segmentStartMs
+                stopAtMs = segmentEndMs
+                wantPlaying = true
+                player.start()
+                playing = true
+            } catch (e: Exception) {
+                failed = true
+                playing = false
+                stopAtMs = null
+            }
+        }
+    }
+
     // Posición actual mientras suena (o al pausar), para mover la barra.
     LaunchedEffect(uri, playing, prepared) {
         while (prepared) {
@@ -127,12 +159,22 @@ internal fun AudioPlayerRow(
                 try {
                     positionMs = player.currentPosition
                     if (durationMs == 0) durationMs = player.duration.coerceAtLeast(0)
+                    onPositionChanged?.invoke(positionMs)
+                    val stopAt = stopAtMs
+                    if (playing && stopAt != null && positionMs >= stopAt) {
+                        player.pause()
+                        playing = false
+                        wantPlaying = false
+                        stopAtMs = null
+                        player.seekTo(stopAt.coerceIn(0, durationMs))
+                        positionMs = stopAt
+                    }
                 } catch (e: Exception) {
                     break
                 }
             }
             if (!playing) break
-            delay(250)
+            delay(if (stopAtMs != null) 100 else 250)
         }
     }
 
@@ -142,6 +184,7 @@ internal fun AudioPlayerRow(
             OutlinedButton(
                 onClick = {
                     try {
+                        stopAtMs = null
                         if (playing) {
                             player.pause()
                             playing = false
@@ -181,9 +224,11 @@ internal fun AudioPlayerRow(
                 val target = scrubbing?.toInt()
                 scrubbing = null
                 if (target != null && prepared) {
+                    stopAtMs = null
                     try {
                         player.seekTo(target.coerceIn(0, durationMs))
                         positionMs = target.coerceIn(0, durationMs)
+                        onPositionChanged?.invoke(positionMs)
                     } catch (e: Exception) {
                         failed = true
                     }
