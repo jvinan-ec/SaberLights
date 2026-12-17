@@ -109,7 +109,12 @@ enum class MapDifficulty(
 /**
  * Genera notas a partir del audio. La rejilla debe estar alineada: el beat k suena en k * 60 / bpm.
  */
-class NoteGenerator(private val seed: Long = 11L) {
+class NoteGenerator(
+    private val seed: Long = 11L,
+    /** Estilo de baile: cambia densidad, cortes, posiciones, dobles y torres. */
+    private val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+) {
+    private val dance = DanceParams.of(danceStyle)
 
     internal class Candidate(val beat: Double, val time: Double, val weight: Double)
 
@@ -158,7 +163,7 @@ class NoteGenerator(private val seed: Long = 11L) {
 
         // Número de notas según la energía media de la canción
         val meanEnergy = cands.sumOf { energy(f, it.time, 1.5) } / cands.size
-        val target = (d.nps * activeSec * (0.6 + 0.8 * meanEnergy)).toInt().coerceAtLeast(4)
+        val target = (d.nps * dance.density * activeSec * (0.6 + 0.8 * meanEnergy)).toInt().coerceAtLeast(4)
 
         val chosenTimes = TreeSet<Double>()
         val chosen = ArrayList<Candidate>()
@@ -255,11 +260,21 @@ class NoteGenerator(private val seed: Long = 11L) {
             val style = if (twin != null && out[twin].style != prev) {
                 out[twin].style
             } else {
-                val pool = when {
+                val basePool = when {
                     energy[i] <= lowCut -> listOf(Style.CENTRO, Style.AMPLIO, Style.VERTICAL)
                     energy[i] >= highCut -> listOf(Style.SALTOS, Style.DIAGONAL, Style.LATERAL, Style.VERTICAL)
                     else -> listOf(Style.VERTICAL, Style.DIAGONAL, Style.LATERAL, Style.AMPLIO)
-                }.filter { it != prev }
+                }
+                // El estilo de baile inclina las frases: Latino pide laterales,
+                // Fluido amplias/diagonales, Boxeo centro/vertical y Agresivo saltos.
+                val dancePool = when (danceStyle) {
+                    DanceStyle.LATIN -> listOf(Style.LATERAL, Style.LATERAL, Style.AMPLIO)
+                    DanceStyle.FLUID -> listOf(Style.AMPLIO, Style.DIAGONAL, Style.CENTRO)
+                    DanceStyle.BOXING -> listOf(Style.CENTRO, Style.VERTICAL, Style.CENTRO)
+                    DanceStyle.AGGRESSIVE -> listOf(Style.SALTOS, Style.VERTICAL, Style.DIAGONAL)
+                    DanceStyle.AUTOMATIC -> emptyList()
+                }
+                val pool = (basePool + dancePool).filter { it != prev }
                 pool[rng.nextInt(pool.size)]
             }
             out += Phrase(i * phraseBeats, style)
@@ -310,9 +325,9 @@ class NoteGenerator(private val seed: Long = 11L) {
     private fun dirWeight(d: MapDifficulty, style: Style, hand: Hand, dir: Int, t: Double): Double {
         if (Cut.isForehand(hand.color, dir) != hand.nextForehand(t, d.restSec)) return 0.0
         val typeW = when {
-            Cut.isPure(dir) -> max(0.05, 1.0 - d.diagonalProb - d.horizontalProb) * style.pure
-            Cut.isDiagonal(dir) -> d.diagonalProb / 2 * style.diagonal
-            else -> d.horizontalProb * style.horizontal
+            Cut.isPure(dir) -> max(0.05, 1.0 - d.diagonalProb - d.horizontalProb) * style.pure * dance.pure
+            Cut.isDiagonal(dir) -> d.diagonalProb / 2 * style.diagonal * dance.diagonal
+            else -> d.horizontalProb * style.horizontal * dance.horizontal
         }
         if (typeW <= 0) return 0.0
         val last = hand.lastDir
@@ -332,11 +347,16 @@ class NoteGenerator(private val seed: Long = 11L) {
     }
 
     /** Peso de una celda para un corte: cerca de donde quedó la mano, estilo de la frase y que el gesto quepa. */
-    private fun cellWeight(style: Style, hand: Hand, dir: Int, x: Int, y: Int): Double {
+    private fun cellWeight(style: Style, hand: Hand, dir: Int, x: Int, y: Int, beat: Double = 0.0): Double {
         if (x < hand.minX() || x > hand.maxX() || !allowedCell(x, y)) return 0.0
         val outerCol = x == 0 || x == 3
-        var w = if (outerCol) style.outer else 1.0
-        w *= when (y) { 2 -> 0.55 * style.top; 1 -> 0.6; else -> 1.0 / style.top }
+        var w = if (outerCol) style.outer * dance.outer else 1.0
+        w *= when (y) { 2 -> 0.55 * style.top * dance.top; 1 -> 0.6; else -> 1.0 / (style.top * dance.top) }
+        if (dance.sideSteps) {
+            // Latino: paso fuera en los beats enteros, dentro en los medios.
+            val onBeat = abs(beat - Math.round(beat)) < 1e-6
+            w *= if (onBeat == outerCol) 1.6 else 0.7
+        }
         // Cerca de donde quedó la mano tras el último corte
         val dist = abs(x - hand.endX) + abs(y - hand.endY)
         w *= exp(-0.8 * dist)
@@ -383,7 +403,7 @@ class NoteGenerator(private val seed: Long = 11L) {
             // ---- Doble ----
             // Las dos manos deben estar libres (cada una respeta su tiempo mínimo entre cortes);
             // la nota siguiente, si cae demasiado pronto para la mano que le toca, se omite.
-            if (c.weight >= threshold(d.doubleShare * style.doubles) && t - prevT >= doubleGap &&
+            if (c.weight >= threshold(d.doubleShare * style.doubles * dance.doubles) && t - prevT >= doubleGap &&
                 bothFree && hands[0].nextForehand(t, d.restSec) == hands[1].nextForehand(t, d.restSec)
             ) {
                 val red = hands[0]; val blue = hands[1]
@@ -393,7 +413,7 @@ class NoteGenerator(private val seed: Long = 11L) {
                 val dir = weighted(rng, dirOptions)
                 if (dir != null) {
                     val cells = (0..1).flatMap { x -> (0..2).map { y -> x to y } }.map { (x, y) ->
-                        (x to y) to cellWeight(style, red, dir, x, y) * cellWeight(style, blue, Cut.mirror(dir), 3 - x, y)
+                        (x to y) to cellWeight(style, red, dir, x, y, c.beat) * cellWeight(style, blue, Cut.mirror(dir), 3 - x, y, c.beat)
                     }
                     val cell = weighted(rng, cells)
                     if (cell != null) {
@@ -415,12 +435,12 @@ class NoteGenerator(private val seed: Long = 11L) {
             val hand = hands[h]
             val dir = weighted(rng, Cut.ALL.map { it to dirWeight(d, style, hand, it, t) }) ?: continue
             val cells = (hand.minX()..hand.maxX()).flatMap { x -> (0..2).map { y -> x to y } }
-                .map { it to cellWeight(style, hand, dir, it.first, it.second) }
+                .map { it to cellWeight(style, hand, dir, it.first, it.second, c.beat) }
             val (x, y) = weighted(rng, cells) ?: continue
 
             // Torre: dos notas de la misma mano en la misma columna exterior, cortadas en una sola estocada
             val stack = Cut.isPure(dir) && (x == 0 || x == 3) && d.stackShare > 0 &&
-                rng.nextDouble() < d.stackShare * style.stacks
+                rng.nextDouble() < d.stackShare * style.stacks * dance.stacks
             if (stack) {
                 // Hacia abajo: filas 2-1 o 1-0; hacia arriba: 0-1 o 1-2. La primera nota es la que se toca antes.
                 val pair = if (rng.nextBoolean()) (0 to 1) else (1 to 2)

@@ -38,7 +38,7 @@ class GeneratedMap(
     val scenarioWarnings: List<String> = emptyList(),
 )
 
-data class SongMeta(val title: String, val artist: String)
+data class SongMeta(val title: String, val artist: String, val genre: String = "")
 
 /**
  * Monta un mapa completo a partir de audio ya alineado (el beat k suena en k * 60 / bpm).
@@ -62,6 +62,7 @@ object MapBuilder {
         seed: Long = 11L,
         scenario: SavedScenario? = null,
         coverFileName: String = COVER_FILE,
+        danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
@@ -69,7 +70,7 @@ object MapBuilder {
         val ordered = difficulties.sortedBy { it.rank }
 
         for (d in ordered) {
-            val (text, stat) = generateDifficulty(features, bpm, d, lightOptions, extras, seed)
+            val (text, stat) = generateDifficulty(features, bpm, d, lightOptions, extras, seed, danceStyle)
             pkg.putText(d.fileName, text)
             stats += stat
         }
@@ -136,16 +137,17 @@ object MapBuilder {
         lightOptions: LightOptions,
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
+        danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
     ): Pair<String, DifficultyStats> {
-        val notes = NoteGenerator(seed).generate(features, bpm, d)
+        val notes = NoteGenerator(seed, danceStyle).generate(features, bpm, d)
         val diff = DifficultyFile.empty(MapFormat.V3)
         diff.setNotes(notes)
         // Primero arcos y cadenas: los eslabones ocupan celdas que paredes y bombas respetan
         val flow = if (extras.arcsAndChains) {
-            ArcChainGenerator(seed + 1).generate(notes, bpm, features, d)
+            ArcChainGenerator(seed + 1, danceStyle).generate(notes, bpm, features, d)
         } else ArcsAndChains.NONE
         val hazards = if (extras.walls || extras.bombs) {
-            ObstacleGenerator(seed + 2).generate(
+            ObstacleGenerator(seed + 2, danceStyle).generate(
                 notes, bpm, features, d,
                 occupied = flow.chains.flatMap { it.links() },
                 includeWalls = extras.walls,
