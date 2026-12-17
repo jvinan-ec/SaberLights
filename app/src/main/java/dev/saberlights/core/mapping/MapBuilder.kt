@@ -1,5 +1,7 @@
 package dev.saberlights.core.mapping
 
+import dev.saberlights.core.SavedScenario
+import dev.saberlights.core.ScenarioManager
 import dev.saberlights.core.audio.AudioFeatures
 import dev.saberlights.core.json.Json
 import dev.saberlights.core.json.jsonObj
@@ -29,7 +31,12 @@ data class MapExtras(
     val arcsAndChains: Boolean = true,
 )
 
-class GeneratedMap(val pkg: MapPackage, val stats: List<DifficultyStats>)
+class GeneratedMap(
+    val pkg: MapPackage,
+    val stats: List<DifficultyStats>,
+    /** Avisos del escenario aplicado al crear (Chroma, .plat, formato…). */
+    val scenarioWarnings: List<String> = emptyList(),
+)
 
 data class SongMeta(val title: String, val artist: String)
 
@@ -51,6 +58,7 @@ object MapBuilder {
         lightOptions: LightOptions,
         environment: String,
         colors: MapColors?,
+        scenario: SavedScenario? = null,
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
     ): GeneratedMap {
@@ -78,7 +86,7 @@ object MapBuilder {
             "_previewDuration" to 10,
             "_songFilename" to SONG_FILE,
             "_coverImageFilename" to if (coverPng != null) COVER_FILE else "",
-            "_environmentName" to environment,
+            "_environmentName" to (scenario?.baseEnvironment ?: environment),
             "_allDirectionsEnvironmentName" to "GlassDesertEnvironment",
             "_songTimeOffset" to 0,
             "_difficultyBeatmapSets" to listOf(
@@ -96,12 +104,23 @@ object MapBuilder {
                 )
             ),
         )
-        val infoDat = InfoDat.parse(Json.write(info))
-        if (colors != null) infoDat.applyColors(colors)
-        pkg.putText("Info.dat", infoDat.toJsonString())
+        pkg.putText("Info.dat", Json.write(info))
+        // Escenario guardado: base + datos Chroma en las dificultades v3
+        // recién generadas (si el escenario es v2, solo la base, con aviso).
+        // Los colores propios se aplican después: pisan el esquema de
+        // colores del mapa, así que pueden cambiar el aspecto del
+        // escenario; la pantalla de Crear lo avisa antes.
+        val scenarioWarnings = if (scenario != null) {
+            ScenarioManager.apply(pkg, scenario).warnings
+        } else emptyList()
+        if (colors != null) {
+            val infoDat = pkg.readInfo()
+            infoDat.applyColors(colors)
+            pkg.putText("Info.dat", infoDat.toJsonString())
+        }
         pkg.put(SONG_FILE, oggBytes)
         if (coverPng != null) pkg.put(COVER_FILE, coverPng)
-        return GeneratedMap(pkg, stats)
+        return GeneratedMap(pkg, stats, scenarioWarnings)
     }
 
     /**

@@ -42,6 +42,17 @@ class InfoDat private constructor(val root: JsonObject) {
             "InterscopeEnvironment", "SkrillexEnvironment", "BillieEnvironment",
             "HalloweenEnvironment", "GagaEnvironment",
         )
+
+        /**
+         * Entornos oficiales conocidos que se pueden escribir en
+         * _environmentName: los clásicos y el de 90/360. Nunca se escribe
+         * un nombre que no esté aquí (un escenario de comunidad viaja como
+         * datos Chroma sobre una de estas bases, no como nombre propio).
+         */
+        val OFFICIAL_ENVIRONMENTS: Set<String> =
+            (CLASSIC_ENVIRONMENTS + "GlassDesertEnvironment").toSet()
+
+        fun isOfficialEnvironment(name: String?): Boolean = name in OFFICIAL_ENVIRONMENTS
     }
 
     val songName: String get() = root.string("_songName") ?: "Sin título"
@@ -60,6 +71,14 @@ class InfoDat private constructor(val root: JsonObject) {
             root["_environmentName"] = JsonString(value)
             // En v2.1 la lista _environmentNames manda sobre _environmentName: la dejamos coherente
             if (root.containsKey("_environmentNames")) useSingleEnvironmentList(value)
+        }
+
+    /** Entorno para 90/360 (_allDirectionsEnvironmentName); null si no declara. */
+    var allDirectionsEnvironment: String?
+        get() = root.string("_allDirectionsEnvironmentName")
+        set(value) {
+            if (value == null) root.remove("_allDirectionsEnvironmentName")
+            else root["_allDirectionsEnvironmentName"] = JsonString(value)
         }
 
     /** Hace que todas las dificultades usen un único entorno vía _environmentNames (v2.1). */

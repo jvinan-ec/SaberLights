@@ -110,12 +110,15 @@ internal enum class AppSection(val label: String, val glyph: String, val title: 
             "Solo se sustituyen las luces clásicas: notas, paredes, bombas y datos de mods se conservan.",
     ),
     SCENARIOS(
-        "Escenarios", "◈", "Copiar escenario",
-        "Aquí podrás guardar el escenario (entorno y luces) de una canción de la comunidad en tu " +
-            "lista propia y aplicarlo al modificar otra canción o al crear un mapa desde cero.\n\n" +
-            "Todavía no está disponible: es la siguiente fase de mejoras. Antes hay que comprobar en " +
-            "mapas reales cómo referencia cada uno su escenario, para avisar si depende de un mod " +
-            "como Chroma y no romper el mapa al aplicarlo.",
+        "Escenarios", "◈", "Escenarios",
+        "Tu lista propia de escenarios: los que copies de canciones de la comunidad " +
+            "y los oficiales que guardes como favoritos.\n\n" +
+            "Para copiar uno, abre la canción en Modificar y pulsa «Copiar este " +
+            "escenario». Después puedes aplicarlo a otra canción instalada desde su " +
+            "ficha o elegirlo al crear un mapa.\n\n" +
+            "Un escenario de comunidad hecho con Chroma necesita el mod Chroma para " +
+            "verse; sin él se juega con su entorno base oficial. Las plataformas " +
+            ".plat son de PC: en Quest no tienen efecto.",
     ),
     LIBRARY(
         "Mis músicas", "♫", "Mis músicas",
@@ -175,7 +178,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                         onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
                     )
                     AppSection.MODIFY -> ModifyTab(vm, onGoLibrary = { onTab(AppSection.LIBRARY.ordinal) })
-                    AppSection.SCENARIOS -> ScenariosTab()
+                    AppSection.SCENARIOS -> ScenariosTab(vm)
                     AppSection.LIBRARY -> LibraryTab(
                         vm,
                         onSong = { song ->
@@ -304,25 +307,6 @@ internal fun HelpButton(title: String, text: String) {
                 }
             },
         )
-    }
-}
-
-/** Sección «Copiar escenario»: presente, honesta, todavía sin funcionalidad. */
-@Composable
-private fun ScenariosTab() {
-    SectionColumn {
-        Section("Copiar escenario") {
-            Text(
-                "Próximamente.",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Guardar escenarios de la comunidad y aplicarlos a tus mapas llegará en la siguiente fase.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
@@ -601,6 +585,8 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit) {
                 }
                 EnvironmentPicker(ENVIRONMENTS, st.environment, enabled = st.busy == null, onPick = vm::setEnvironment)
             }
+
+            ScenarioSection(st, vm)
 
             Section("Colores") {
                 ColorSection(

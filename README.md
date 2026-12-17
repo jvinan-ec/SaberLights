@@ -1,10 +1,10 @@
-# SaberLights — v0.10.0
+# SaberLights — v0.11.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
 
 La app se organiza en seis secciones —**Crear mapas**, **Música**,
-**Modificar música**, **Copiar escenario**, **Mis músicas** y **Ajustes**— con
+**Modificar música**, **Escenarios**, **Mis músicas** y **Ajustes**— con
 barra inferior en el móvil
 y barra lateral de objetivos grandes en el panel de Quest. Los textos largos de
 ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla limpia.
@@ -218,10 +218,47 @@ no desde un .zip.
 Intenso tiene estrobos rápidos; si molestan, el juego tiene su propia opción para reducir
 los destellos.
 
-## Sección «Copiar escenario»
+## Sección «Escenarios»
 
-Presente en la navegación, todavía sin funcionalidad: guardar escenarios de la comunidad
-y aplicarlos a otros mapas es la siguiente fase. La explicación está tras su ℹ️.
+Tu **lista propia de escenarios**: los oficiales que guardes como favoritos y los que
+copies de canciones de la comunidad. La lista se guarda en la app y sobrevive entre
+sesiones; cada escenario muestra su tipo, su entorno base, la canción de la que salió
+y sus avisos, y se puede borrar con confirmación.
+
+### Copiar un escenario
+
+Abre una canción instalada en «Modificar música» y, en la sección **«Escenario»** de su
+ficha, pulsa **«Copiar este escenario»**. Se guarda con el nombre que elijas (por defecto
+el de la canción, o el del entorno si es oficial). Un escenario de comunidad hecho con
+**Chroma** no es un nombre: es un entorno oficial base más los comandos que lo remodelan
+dentro de cada archivo de dificultad, y eso es lo que se copia. Si las dificultades
+traen variantes distintas, se guarda la de la dificultad más alta y queda avisado. Las
+**animaciones** del escenario (track/customEvents) no se copian: se verá quieto.
+
+### Aplicar un escenario
+
+- **Al modificar**: en la ficha de una canción instalada, elige un escenario de tu lista
+  (u oficial) y pulsa **«Aplicar escenario»**. Antes se guarda respaldo de todo lo que se
+  toca en `SaberLights-backup/` y puedes restaurar el original. Notas y luces no se tocan.
+- **Al crear**: el selector de entorno de «Crear mapas» incluye tu lista junto a los
+  oficiales, y la elección se recuerda entre canciones y sesiones. Si además usas colores
+  propios, pisan el esquema de colores del mapa y pueden cambiar el aspecto del escenario
+  (la app lo avisa).
+
+### Avisos importantes
+
+- **Chroma**: un escenario de comunidad solo se ve si tienes el mod **Chroma** activo en
+  las Quest. Al aplicarlo, SaberLights declara «Chroma» en `_suggestions` (no en
+  requisitos), así que sin el mod el mapa se juega con el entorno base oficial.
+- **Formato v2/v3**: los datos Chroma solo se escriben en dificultades del mismo formato
+  del que se copiaron (la conversión v2↔v3 no está verificada). En las demás solo cambia
+  el entorno base, con aviso. Los mapas que crea la app son v3.
+- **Plataformas .plat**: son de PC (CustomPlatforms). Se copian solo como referencia;
+  en Quest no tienen efecto y se verá el entorno base oficial.
+- **Vivify/NoodleExtensions y Group Lighting (Weave/GLS)**: si el mapa de origen los
+  requiere, la copia puede quedar incompleta o las luces clásicas pueden no encender
+  igual; la app lo avisa al copiar y al aplicar.
+- Nunca se escribe un nombre no oficial en `_environmentName`.
 
 ## Sección «Ajustes»
 
@@ -356,6 +393,8 @@ app/src/main/java/dev/saberlights/
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
     Library        Buscador, filtros, duplicadas y orden de «Mis músicas» (con tests)
+    Scenarios      Escenarios guardados: modelo y codec de la lista propia (con tests)
+    ScenarioManager Copiar/aplicar escenarios oficiales, Chroma y .plat (con tests)
     MusicLibrary   Formatos, orden, buscador e índice de «Música» (con tests)
     lights/        Generador del show de luces
     preview/       Lectura del mapa y dibujo de la vista previa

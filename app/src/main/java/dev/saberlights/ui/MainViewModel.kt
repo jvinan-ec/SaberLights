@@ -11,11 +11,15 @@ import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.InstalledSong
 import dev.saberlights.android.SongFolderAccess
+import dev.saberlights.android.ScenarioStore
 import dev.saberlights.android.SongFolderRef
 import dev.saberlights.core.DifficultyManager
 import dev.saberlights.core.LightPipeline
 import dev.saberlights.core.LightResult
 import dev.saberlights.core.MapSummary
+import dev.saberlights.core.SavedScenario
+import dev.saberlights.core.ScenarioManager
+import dev.saberlights.core.withoutScenario
 import dev.saberlights.core.audio.AudioAnalyzer
 import dev.saberlights.core.audio.AudioFeatures
 import dev.saberlights.core.audio.TempoTracker
@@ -84,6 +88,10 @@ data class UiState(
     val backupPath: String? = null,
     /** Mensaje de guardado en la carpeta de la canción. */
     val folderSavedTo: String? = null,
+    /** Escenarios guardados por el usuario (lista propia persistida). */
+    val scenarios: List<SavedScenario> = emptyList(),
+    /** Borrador de escenario copiado de la canción abierta, pendiente de guardar. */
+    val scenarioDraft: SavedScenario? = null,
 ) {
     val canGenerate get() = summary != null && busy == null && selected.isNotEmpty()
 }
@@ -94,6 +102,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Último estado conocido de CustomLevels, para no perderlo al reiniciar la pestaña. */
     private var customLevelsState: CustomLevelsStatus = CustomLevelsStatus.NotChosen
+
+    /** Colección de escenarios guardados: sobrevive a abrir otro mapa. */
+    private var scenariosState: List<SavedScenario> = ScenarioStore.load(app)
 
     /** Biblioteca ya cargada y ficha abierta: sobreviven a abrir otro mapa. */
     private var libraryState: List<InstalledSong>? = null
@@ -109,6 +120,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         autoInstallCustomLevels = CustomLevelsInstaller.autoInstallEnabled(getApplication()),
         library = libraryState,
         ficha = fichaState,
+        scenarios = scenariosState,
     )
 
     private fun persist(st: UiState) {
@@ -301,6 +313,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         previewGenerated = false,
                         results = null,
                         folderSavedTo = null,
+                        // El escenario restaurado manda: que la próxima
+                        // generación de luces no lo revierta.
+                        environment = null,
                         notice = "Original restaurado desde $restoredFrom en la carpeta ${loaded.folderName}.",
                     )
                 }
@@ -430,12 +445,142 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 summary = summary, previews = previews, previewGenerated = false,
                 results = null, folderSavedTo = null,
                 selected = summary.difficulties.map { d -> d.ref.fileName }.toSet(),
+                environment = null,
                 backupPath = backupPath,
                 notice = notice,
                 library = null,
             )
         }
         loadLibrary(force = true)
+    }
+
+    // ---------------------------------------------------------------
+    // Escenarios: copiar de la canción instalada, guardar en la lista
+    // propia, aplicar a la carpeta y borrar de la lista.
+
+    /** Extrae el escenario de la canción instalada abierta como borrador editable. */
+    fun prepareCopyScenario() {
+        val files = originalFiles ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Leyendo el escenario…", error = null, notice = null) }
+            try {
+                val draft = withContext(Dispatchers.Default) {
+                    ScenarioManager.extract(
+                        MapPackage.fromFiles(files),
+                        id = java.util.UUID.randomUUID().toString(),
+                    )
+                }
+                _state.update { it.copy(busy = null, scenarioDraft = draft) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, error = e.message ?: "No se pudo copiar el escenario.")
+                }
+            }
+        }
+    }
+
+    fun dismissScenarioDraft() = _state.update { it.copy(scenarioDraft = null) }
+
+    /** Guarda el borrador copiado en la lista propia, con el nombre elegido. */
+    fun saveScenarioDraft(name: String) {
+        val draft = _state.value.scenarioDraft ?: return
+        val scenario = draft.copy(name = name.trim().ifBlank { draft.name })
+        persistScenarios(scenariosState + scenario)
+        _state.update {
+            it.copy(
+                scenarioDraft = null,
+                scenarios = scenariosState,
+                notice = "Escenario «${scenario.name}» guardado en tu lista " +
+                    "(${scenario.requirementLabel.lowercase()}).",
+            )
+        }
+    }
+
+    /** Guarda un entorno oficial como favorito en la lista propia. */
+    fun saveOfficialFavorite(environment: String, label: String) {
+        if (scenariosState.any {
+                it.kind == dev.saberlights.core.ScenarioKind.OFFICIAL &&
+                    it.baseEnvironment == environment && it.customEnvironment == null
+            }
+        ) {
+            _state.update { it.copy(notice = "«$label» ya está en tu lista de escenarios.") }
+            return
+        }
+        val scenario = SavedScenario.official(
+            environment, label,
+            id = java.util.UUID.randomUUID().toString(),
+        )
+        persistScenarios(scenariosState + scenario)
+        _state.update {
+            it.copy(scenarios = scenariosState, notice = "Escenario «$label» guardado en tu lista.")
+        }
+    }
+
+    fun deleteScenario(id: String) {
+        val scenario = scenariosState.firstOrNull { it.id == id } ?: return
+        persistScenarios(scenariosState.withoutScenario(id))
+        _state.update {
+            it.copy(
+                scenarios = scenariosState,
+                notice = "Escenario «${scenario.name}» borrado de tu lista.",
+            )
+        }
+    }
+
+    private fun persistScenarios(list: List<SavedScenario>) {
+        scenariosState = list
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { ScenarioStore.save(getApplication(), list) }
+        }
+    }
+
+    /**
+     * Aplica un escenario (oficial o guardado) a la canción instalada
+     * abierta: respaldo previo de todo lo tocado, escritura ordenada
+     * (dificultades y por último Info.dat) y ficha recargada.
+     */
+    fun applyScenario(scenario: SavedScenario) {
+        val ref = songFolderRef ?: return
+        val files = originalFiles ?: return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(busy = "Aplicando el escenario…", error = null, notice = null, folderSavedTo = null)
+            }
+            try {
+                val (modified, infoName, result) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(files)
+                    val result = ScenarioManager.apply(pkg, scenario)
+                    Triple(pkg.modifiedFiles(files), pkg.infoFileName, result)
+                }
+                if (modified.isEmpty()) {
+                    _state.update {
+                        it.copy(
+                            busy = null,
+                            notice = "La canción ya tiene el escenario «${scenario.name}»: no se ha tocado nada.",
+                        )
+                    }
+                    return@launch
+                }
+                val saved = withContext(Dispatchers.IO) {
+                    SongFolderAccess.applyDifficultyChanges(
+                        getApplication(), ref, files, modified, emptyList(), infoName,
+                    )
+                }
+                val warningsText = result.warnings
+                    .joinToString("") { "\n⚠ $it" }
+                reloadAfterDifficultyChange(
+                    ref,
+                    notice = "Escenario «${scenario.name}» aplicado en " +
+                        "CustomLevels/${saved.folderName}. Respaldo en ${saved.backupPath}." +
+                        warningsText,
+                    backupPath = saved.backupPath,
+                )
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, error = e.message ?: "No se pudo aplicar el escenario.")
+                }
+            }
+        }
     }
 
     fun toggleDifficulty(fileName: String) = _state.update {

@@ -227,6 +227,20 @@ object Json {
     }
 }
 
+/** Copia profunda: el subárbol copiado se puede mutar sin tocar el original. */
+fun JsonValue.deepCopy(): JsonValue = when (this) {
+    JsonNull -> JsonNull
+    is JsonBool -> JsonBool(value)
+    is JsonNumber -> JsonNumber(text)
+    is JsonString -> JsonString(value)
+    is JsonArray -> JsonArray(items.map { it.deepCopy() }.toMutableList())
+    is JsonObject -> JsonObject(
+        LinkedHashMap<String, JsonValue>().also { copy ->
+            for ((k, v) in fields) copy[k] = v.deepCopy()
+        }
+    )
+}
+
 /** Atajos para construir JSON a mano. */
 fun jsonObj(vararg pairs: Pair<String, Any?>): JsonObject {
     val o = JsonObject()
