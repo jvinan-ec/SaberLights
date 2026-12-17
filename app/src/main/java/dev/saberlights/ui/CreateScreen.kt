@@ -30,12 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.saberlights.android.CustomLevelsStatus
-import dev.saberlights.core.CustomLevelsPaths
 import dev.saberlights.core.mapping.MapDifficulty
 
-/** Pestaña "Crear mapa": mapa completo (notas + luces + colores) a partir de una canción. */
+/** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
 @Composable
-fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
+fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
     val style by styleVm.state.collectAsStateWithLifecycle()
     val busy = st.busy != null
@@ -53,6 +52,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
     }
     val quest = LocalQuestUi.current
 
+    SectionColumn {
     OutlinedButton(
         onClick = { openLauncher.launch(arrayOf("audio/*", "application/ogg")) },
         enabled = !busy,
@@ -69,22 +69,25 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
 
     st.error?.let { ErrorCard(it, vm::dismissError) }
 
-    CustomLevelsSection(
-        status = style.customLevels,
-        autoInstall = style.autoInstallCustomLevels,
-        enabled = !busy,
-        onPicked = styleVm::onCustomLevelsPicked,
-        onToggleAuto = styleVm::setAutoInstallCustomLevels,
-    )
-
-    if (!st.loaded && !busy) {
-        Hint(
-            if (quest) {
-                "Copia una canción a las Quest (por ejemplo a Descargas) y elígela aquí. La app detecta el ritmo, crea las notas de las 5 dificultades, el show de luces y los colores."
-            } else {
-                "Elige una canción del móvil. La app detecta el ritmo, crea las notas de las 5 dificultades, el show de luces y los colores, y te da el mapa listo para la Quest."
-            }
+    // Estado de la instalación automática, en una línea; el detalle está en Ajustes.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            when {
+                style.customLevels is CustomLevelsStatus.Accessible && style.autoInstallCustomLevels ->
+                    "Se instalará solo en CustomLevels."
+                style.customLevels is CustomLevelsStatus.Accessible ->
+                    "CustomLevels detectada; instalación automática desactivada."
+                else -> "Sin carpeta CustomLevels: guardarás el .zip a mano."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
         )
+        OutlinedButton(
+            onClick = onGoSettings,
+            enabled = !busy,
+            modifier = Modifier.questMinHeight(52.dp),
+        ) { Text("Ajustes") }
     }
 
     if (st.loaded) {
@@ -104,9 +107,20 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            st.sourceUri?.let { uri ->
+                Spacer(Modifier.height(8.dp))
+                AudioPlayerRow(
+                    uri,
+                    caption = "Escúchala antes de crear el mapa; desliza la barra para saltar a cualquier parte.",
+                )
+            }
         }
 
-        Section("Ritmo") {
+        Section(
+            "Ritmo",
+            help = "Si las notas van al doble o a la mitad de rápido que la música, usa ÷2 o ×2. " +
+                "Si conoces el BPM exacto, escríbelo.",
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = st.bpmText, onValueChange = vm::setBpmText, label = { Text("BPM") },
@@ -126,10 +140,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
                 ) { Text("×2") }
             }
             Spacer(Modifier.height(6.dp))
-            Hint(
-                "Detectado: ${st.detectedBpm?.let { fmtBpm(it) } ?: "?"} BPM. Si las notas van al doble o a la mitad " +
-                    "de rápido que la música, usa ÷2 o ×2. Si conoces el BPM exacto, escríbelo."
-            )
+            Hint("Detectado: ${st.detectedBpm?.let { fmtBpm(it) } ?: "?"} BPM")
         }
 
         Section("Dificultades") {
@@ -145,18 +156,27 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
             }
         }
 
-        Section("Extras") {
-            OptionRow(
-                checked = st.wallsAndBombs, enabled = !busy, onToggle = vm::setWallsAndBombs,
-                title = "Paredes y bombas",
-                detail = "Paredes a los lados en las partes fuertes y para agacharse o esquivar en las pausas. Bombas desde Difícil.",
+        Section(
+            "Extras",
+            help = "Paredes y bombas van por separado: solo paredes, solo bombas, ambas o ninguna. " +
+                "En Fácil no se añade nada de esto. Las bombas salen desde Difícil, los arcos desde " +
+                "Normal y las cadenas desde Difícil.",
+        ) {
+            SwitchRow(
+                checked = st.walls, enabled = !busy, onToggle = vm::setWalls,
+                title = "Paredes",
+                detail = "A los lados en las partes fuertes; agacharse o esquivar en las pausas.",
             )
-            OptionRow(
+            SwitchRow(
+                checked = st.bombs, enabled = !busy, onToggle = vm::setBombs,
+                title = "Bombas",
+                detail = "En celdas por las que no pasa ningún sable, desde Difícil.",
+            )
+            SwitchRow(
                 checked = st.arcsAndChains, enabled = !busy, onToggle = vm::setArcsAndChains,
                 title = "Arcos y cadenas",
-                detail = "Arcos que unen una nota con la siguiente desde Normal. Cadenas de varios eslabones desde Difícil.",
+                detail = "Arcos que unen una nota con la siguiente. Cadenas de varios eslabones.",
             )
-            Hint("En Fácil no se añade nada de esto.")
         }
 
         Section("Intensidad de luces") {
@@ -267,32 +287,17 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel) {
         st.previews?.let { MapPreviewSection(it, st.previewColors) }
         Hint(
             if (st.installedTo != null) {
-                "Ya está instalado: abre Beat Saber y busca la canción en los niveles personalizados."
-            } else if (quest) {
-                "Para jugarlo: guarda el .zip en Descargas y descomprímelo en una carpeta nueva dentro de CustomLevels (SongCore: " + CustomLevelsPaths.SONGCORE + "/; heredada SongLoader: " + CustomLevelsPaths.SONGLOADER + "/), o elige arriba la carpeta para que se instale solo."
+                "Ya está instalado: búscala en los niveles personalizados de Beat Saber."
             } else {
-                "Para jugarlo: descomprime el .zip en una carpeta nueva dentro de CustomLevels en la Quest 3 (SongCore: " + CustomLevelsPaths.SONGCORE + "/; heredada SongLoader: " + CustomLevelsPaths.SONGLOADER + "/)."
+                "Para jugarlo, descomprime el .zip en una carpeta nueva dentro de CustomLevels, " +
+                    "o elige la carpeta en Ajustes para que se instale solo."
             }
         )
+    }
     }
 }
 
 private fun fmtDuration(sec: Double): String {
     val s = sec.toInt()
     return "%d:%02d".format(s / 60, s % 60)
-}
-
-/** Casilla con título y explicación, para las opciones del mapa. */
-@Composable
-private fun OptionRow(checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit, title: String, detail: String) {
-    Row(
-        Modifier.fillMaxWidth().questMinHeight(72.dp).clickable(enabled = enabled) { onToggle(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = checked, onCheckedChange = onToggle, enabled = enabled)
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(title)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }

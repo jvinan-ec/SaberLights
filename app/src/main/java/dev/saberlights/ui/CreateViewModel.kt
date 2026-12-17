@@ -38,14 +38,17 @@ import kotlin.math.roundToInt
 
 data class CreateState(
     val sourceName: String? = null,
+    /** URI de la canción elegida, para escucharla antes de crear el mapa. */
+    val sourceUri: Uri? = null,
     val title: String = "",
     val artist: String = "",
     val durationSec: Double = 0.0,
     val detectedBpm: Double? = null,
     val bpmText: String = "",
     val difficulties: Set<MapDifficulty> = MapDifficulty.entries.toSet(),
-    /** Opcionales: paredes y bombas, y arcos y cadenas. */
-    val wallsAndBombs: Boolean = true,
+    /** Opcionales, cada uno con su interruptor: paredes, bombas, arcos y cadenas. */
+    val walls: Boolean = true,
+    val bombs: Boolean = true,
     val arcsAndChains: Boolean = true,
     val environment: String = "BigMirrorEnvironment",
     val busy: String? = null,
@@ -73,7 +76,15 @@ data class StyleSettings(val intensity: Intensity, val colors: MapColors?)
 
 class CreateViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val _state = MutableStateFlow(CreateState())
+    private val prefs = app.getSharedPreferences("saberlights", android.content.Context.MODE_PRIVATE)
+
+    private val _state = MutableStateFlow(
+        CreateState(
+            walls = prefs.getBoolean("extrasWalls", true),
+            bombs = prefs.getBoolean("extrasBombs", true),
+            arcsAndChains = prefs.getBoolean("extrasArcsChains", true),
+        )
+    )
     val state: StateFlow<CreateState> = _state
 
     private var pcm: PcmAudio? = null
@@ -81,12 +92,18 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     private var grid: BeatGrid? = null
     private var output: ByteArray? = null
 
-    fun pickAudio(uri: Uri) {
+    /**
+     * Elige la canción para crear el mapa. Desde la sección «Música» ya se
+     * conocen título y artista reales (metadatos leídos al mostrar la fila)
+     * y se pasan como pista; si vienen, mandan sobre los leídos aquí.
+     */
+    fun pickAudio(uri: Uri, titleHint: String? = null, artistHint: String? = null) {
         viewModelScope.launch {
             val keep = _state.value
             _state.value = CreateState(
                 busy = "Leyendo la canción…", progress = 0f,
-                wallsAndBombs = keep.wallsAndBombs, arcsAndChains = keep.arcsAndChains,
+                sourceUri = uri,
+                walls = keep.walls, bombs = keep.bombs, arcsAndChains = keep.arcsAndChains,
             )
             pcm = null; analysis = null; grid = null; output = null
             try {
@@ -117,11 +134,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 analysis = features
                 grid = beatGrid
                 _state.value = CreateState(
-                    wallsAndBombs = keep.wallsAndBombs,
+                    walls = keep.walls, bombs = keep.bombs,
                     arcsAndChains = keep.arcsAndChains,
                     sourceName = name,
-                    title = meta.title,
-                    artist = meta.artist,
+                    sourceUri = uri,
+                    title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
+                    artist = artistHint?.takeIf { it.isNotBlank() } ?: meta.artist,
                     durationSec = decoded.durationSec,
                     detectedBpm = beatGrid.bpm,
                     bpmText = fmtBpm(beatGrid.bpm),
@@ -129,7 +147,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 _state.value = CreateState(
                     error = t.message ?: "No se pudo abrir la canción.",
-                    wallsAndBombs = keep.wallsAndBombs, arcsAndChains = keep.arcsAndChains,
+                    walls = keep.walls, bombs = keep.bombs, arcsAndChains = keep.arcsAndChains,
                 )
             }
         }
@@ -150,8 +168,20 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(difficulties = if (d in it.difficulties) it.difficulties - d else it.difficulties + d, stats = null, savedTo = null, installedTo = null, installError = null)
     }
 
-    fun setWallsAndBombs(on: Boolean) = _state.update { it.copy(wallsAndBombs = on, stats = null, savedTo = null) }
-    fun setArcsAndChains(on: Boolean) = _state.update { it.copy(arcsAndChains = on, stats = null, savedTo = null) }
+    fun setWalls(on: Boolean) {
+        prefs.edit().putBoolean("extrasWalls", on).apply()
+        _state.update { it.copy(walls = on, stats = null, savedTo = null) }
+    }
+
+    fun setBombs(on: Boolean) {
+        prefs.edit().putBoolean("extrasBombs", on).apply()
+        _state.update { it.copy(bombs = on, stats = null, savedTo = null) }
+    }
+
+    fun setArcsAndChains(on: Boolean) {
+        prefs.edit().putBoolean("extrasArcsChains", on).apply()
+        _state.update { it.copy(arcsAndChains = on, stats = null, savedTo = null) }
+    }
 
     /**
      * Crea el mapa. Si [autoInstaller] no es null (carpeta CustomLevels
@@ -206,7 +236,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         lightOptions = LightOptions(style.intensity),
                         environment = st.environment,
                         colors = style.colors,
-                        extras = MapExtras(wallsAndBombs = st.wallsAndBombs, arcsAndChains = st.arcsAndChains),
+                        extras = MapExtras(walls = st.walls, bombs = st.bombs, arcsAndChains = st.arcsAndChains),
                     )
                     previews = MapPreviewReader.read(map.pkg)
                     Triple(map.pkg.toZip(), map.stats, g.bpm)

@@ -92,13 +92,17 @@ internal fun UpdateSection() {
         }
     }
 
-    Section("Actualizaciones") {
+    Section(
+        "Actualizaciones",
+        help = "Busca la última versión publicada en GitHub Releases y, si hay una nueva, la " +
+            "descarga, la verifica y abre el instalador del sistema. Nunca se instala en " +
+            "silencio: la primera vez hay que permitir a SaberLights instalar apps desconocidas " +
+            "y confirmar cada instalación. Tus datos y mapas no se borran.",
+    ) {
         Text("Versión instalada: $installed")
         Spacer(Modifier.height(6.dp))
         when (val st = state) {
             UpdateState.Idle -> {
-                Hint("Busca la última versión publicada en GitHub Releases y, si hay una nueva, la descarga y abre el instalador.")
-                Spacer(Modifier.height(8.dp))
                 Button(onClick = { check() }, modifier = Modifier.questMinHeight(64.dp)) {
                     Text("Buscar actualización")
                 }

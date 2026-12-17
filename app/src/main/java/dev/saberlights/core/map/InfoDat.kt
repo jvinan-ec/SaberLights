@@ -44,9 +44,12 @@ class InfoDat private constructor(val root: JsonObject) {
     }
 
     val songName: String get() = root.string("_songName") ?: "Sin título"
+    val songSubName: String get() = root.string("_songSubName") ?: ""
     val songAuthor: String get() = root.string("_songAuthorName") ?: ""
+    val levelAuthor: String get() = root.string("_levelAuthorName") ?: ""
     val bpm: Double get() = root.double("_beatsPerMinute") ?: 120.0
     val songFileName: String get() = root.string("_songFilename") ?: "song.egg"
+    val coverImageFileName: String get() = root.string("_coverImageFilename") ?: ""
 
     var environment: String
         get() = root.string("_environmentName") ?: "DefaultEnvironment"

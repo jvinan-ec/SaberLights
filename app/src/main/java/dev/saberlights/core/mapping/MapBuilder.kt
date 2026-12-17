@@ -22,8 +22,12 @@ data class DifficultyStats(
     val chains: Int = 0,
 )
 
-/** Elementos opcionales que el usuario puede activar o no. */
-data class MapExtras(val wallsAndBombs: Boolean = true, val arcsAndChains: Boolean = true)
+/** Elementos opcionales que el usuario puede activar o no, cada uno por separado. */
+data class MapExtras(
+    val walls: Boolean = true,
+    val bombs: Boolean = true,
+    val arcsAndChains: Boolean = true,
+)
 
 class GeneratedMap(val pkg: MapPackage, val stats: List<DifficultyStats>)
 
@@ -65,8 +69,13 @@ object MapBuilder {
             diff.setNotes(notes)
             // Primero arcos y cadenas: los eslabones ocupan celdas que paredes y bombas respetan
             val flow = if (extras.arcsAndChains) flowGen.generate(notes, bpm, features, d) else ArcsAndChains.NONE
-            val hazards = if (extras.wallsAndBombs) {
-                hazardGen.generate(notes, bpm, features, d, occupied = flow.chains.flatMap { it.links() })
+            val hazards = if (extras.walls || extras.bombs) {
+                hazardGen.generate(
+                    notes, bpm, features, d,
+                    occupied = flow.chains.flatMap { it.links() },
+                    includeWalls = extras.walls,
+                    includeBombs = extras.bombs,
+                )
             } else Hazards.NONE
             diff.setArcsAndChains(flow)
             diff.setHazards(hazards)

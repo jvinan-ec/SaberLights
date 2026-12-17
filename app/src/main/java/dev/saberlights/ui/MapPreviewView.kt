@@ -50,7 +50,14 @@ internal fun MapPreviewSection(previews: List<MapPreview>, colors: MapColors, su
     var selected by remember(previews) { mutableIntStateOf(previews.lastIndex) }
     val p = previews[selected.coerceIn(0, previews.lastIndex)]
 
-    Section("Vista previa") {
+    Section(
+        "Vista previa",
+        help = "Cada línea son varios compases; el número es el compás donde empieza. " +
+            "Arriba, la franja de luces.\n\n" +
+            "Los 4 carriles son las 4 columnas de la rejilla (arriba, la mano izquierda); " +
+            "la altura en el carril es la fila. Flecha: dirección del corte · círculo gris: " +
+            "bomba · bloque: pared (rayada: agacharse) · curva: arco · puntos: cadena.",
+    ) {
         subtitle?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
@@ -114,20 +121,7 @@ private fun PreviewImage(p: MapPreview, colors: MapColors) {
                     contentScale = ContentScale.FillBounds,
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Legend(PreviewRenderer.barsPerLine(widthPx / density))
         }
-    }
-}
-
-@Composable
-private fun Legend(barsPerLine: Int) {
-    val style = MaterialTheme.typography.bodySmall
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("Cada línea son $barsPerLine compases; el número es el compás donde empieza. Arriba, la franja de luces.", style = style, color = color)
-        Text("Los 4 carriles son las 4 columnas de la rejilla (arriba, la mano izquierda). La altura en el carril es la fila.", style = style, color = color)
-        Text("Flecha: dirección del corte · círculo gris: bomba · bloque: pared (rayada: agacharse) · curva: arco · puntos: cadena.", style = style, color = color)
     }
 }
 

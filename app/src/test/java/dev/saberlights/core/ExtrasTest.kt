@@ -92,10 +92,15 @@ class ExtrasTest {
             assertEquals(listOf(s.walls, s.bombs, s.arcs, s.chains), out.values.toList())
             return out
         }
-        val none = counts(MapExtras(wallsAndBombs = false, arcsAndChains = false))
+        val none = counts(MapExtras(walls = false, bombs = false, arcsAndChains = false))
         assertTrue("$none", none.values.all { it == 0 })
-        val walls = counts(MapExtras(wallsAndBombs = true, arcsAndChains = false))
-        assertTrue("$walls", walls["obstacles"]!! > 0 && walls["bombNotes"]!! > 0 && walls["sliders"] == 0 && walls["burstSliders"] == 0)
+        val wallsAndBombs = counts(MapExtras(walls = true, bombs = true, arcsAndChains = false))
+        assertTrue("$wallsAndBombs", wallsAndBombs["obstacles"]!! > 0 && wallsAndBombs["bombNotes"]!! > 0 && wallsAndBombs["sliders"] == 0 && wallsAndBombs["burstSliders"] == 0)
+        // Paredes y bombas por separado: solo paredes, y solo bombas.
+        val onlyWalls = counts(MapExtras(walls = true, bombs = false, arcsAndChains = false))
+        assertTrue("$onlyWalls", onlyWalls["obstacles"]!! > 0 && onlyWalls["bombNotes"] == 0)
+        val onlyBombs = counts(MapExtras(walls = false, bombs = true, arcsAndChains = false))
+        assertTrue("$onlyBombs", onlyBombs["obstacles"] == 0 && onlyBombs["bombNotes"]!! > 0)
         val all = counts(MapExtras())
         assertTrue("$all", all.values.all { it > 0 })
 
