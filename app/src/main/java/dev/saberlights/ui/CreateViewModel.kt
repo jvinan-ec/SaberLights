@@ -378,6 +378,10 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Mapa recién creado, listo para enviar por WiFi. */
+    fun outputZip(): Pair<String, ByteArray>? =
+        output?.let { (_state.value.outputName ?: "mapa.zip") to it }
+
     fun dismissError() = _state.update { it.copy(error = null) }
 
     // ---------------------------------------------------------------

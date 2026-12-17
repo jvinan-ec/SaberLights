@@ -129,6 +129,15 @@ internal enum class AppSection(val label: String, val glyph: String, val title: 
             "Toca una canción para abrir su ficha en Modificar: escuchar el audio, ver la vista " +
             "previa del mapa y cambiar sus luces.",
     ),
+    WIFI(
+        "WiFi", "⇅", "Enviar a mis Quest",
+        "Pasa mapas del móvil a las Quest por la WiFi de casa, sin cables y sin nube.\n\n" +
+            "En las Quest abre esta sección y pulsa «Recibir mapas»: verás un código " +
+            "de 6 dígitos. En el móvil elige el mapa, busca tus Quest y la primera " +
+            "vez escribe ese código; después el emparejamiento queda guardado.\n\n" +
+            "El mapa se instala solo en CustomLevels de las Quest. El receptor solo " +
+            "escucha mientras esta pantalla está abierta y el código caduca al salir.",
+    ),
     SETTINGS(
         "Ajustes", "⚙", "Ajustes",
         "La carpeta CustomLevels se elige una vez y la app la recuerda con permiso persistente. " +
@@ -149,7 +158,7 @@ internal enum class AppSection(val label: String, val glyph: String, val title: 
  * móvil va abajo.
  */
 @Composable
-fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel, tab: Int, onTab: (Int) -> Unit) {
+fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel, tab: Int, onTab: (Int) -> Unit) {
     val quest = isQuestDevice()
     val section = AppSection.entries.getOrElse(tab) { AppSection.CREATE }
     // Detectar si la carpeta CustomLevels recordada sigue accesible.
@@ -164,7 +173,14 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
             val wide = quest || maxWidth >= 840.dp
             val content: @Composable () -> Unit = {
                 when (section) {
-                    AppSection.CREATE -> CreateTab(createVm, vm, onGoSettings = { onTab(AppSection.SETTINGS.ordinal) })
+                    AppSection.CREATE -> CreateTab(
+                        createVm, vm,
+                        onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
+                        onSendWifi = { name, bytes ->
+                            wifiVm.setPendingMap(name, bytes)
+                            onTab(AppSection.WIFI.ordinal)
+                        },
+                    )
                     AppSection.MUSIC -> MusicTab(
                         musicVm,
                         onCreateMap = { track, details ->
@@ -177,7 +193,14 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                         },
                         onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
                     )
-                    AppSection.MODIFY -> ModifyTab(vm, onGoLibrary = { onTab(AppSection.LIBRARY.ordinal) })
+                    AppSection.MODIFY -> ModifyTab(
+                        vm,
+                        onGoLibrary = { onTab(AppSection.LIBRARY.ordinal) },
+                        onSendWifi = { name, bytes ->
+                            wifiVm.setPendingMap(name, bytes)
+                            onTab(AppSection.WIFI.ordinal)
+                        },
+                    )
                     AppSection.SCENARIOS -> ScenariosTab(vm)
                     AppSection.LIBRARY -> LibraryTab(
                         vm,
@@ -187,6 +210,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                         },
                         onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
                     )
+                    AppSection.WIFI -> WifiTab(wifiVm, onGoSettings = { onTab(AppSection.SETTINGS.ordinal) })
                     AppSection.SETTINGS -> SettingsTab(vm, createVm, musicVm)
                 }
             }
@@ -465,7 +489,7 @@ private fun DifficultySection(st: UiState, vm: MainViewModel) {
 
 /** Sección «Modificar música»: ficha de la canción y luces, desde carpeta o .zip. */
 @Composable
-private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit) {
+private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit, onSendWifi: (String, ByteArray) -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -513,6 +537,14 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit) {
         val summary = st.summary
         if (summary != null) {
             SongFicha(st)
+
+            OutlinedButton(
+                onClick = {
+                    vm.currentMapZip()?.let { (name, bytes) -> onSendWifi(name, bytes) }
+                },
+                enabled = st.busy == null,
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text("Enviar a mis Quest por WiFi") }
 
             if (st.sourceIsFolder) {
                 CoverSearchSection(

@@ -1,10 +1,10 @@
-# SaberLights — v0.12.0
+# SaberLights — v0.13.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
 
-La app se organiza en seis secciones —**Crear mapas**, **Música**,
-**Modificar música**, **Escenarios**, **Mis músicas** y **Ajustes**— con
+La app se organiza en siete secciones —**Crear mapas**, **Música**,
+**Modificar música**, **Escenarios**, **Mis músicas**, **WiFi** y **Ajustes**— con
 barra inferior en el móvil
 y barra lateral de objetivos grandes en el panel de Quest. Los textos largos de
 ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla limpia.
@@ -284,6 +284,42 @@ traen variantes distintas, se guarda la de la dificultad más alta y queda avisa
   requiere, la copia puede quedar incompleta o las luces clásicas pueden no encender
   igual; la app lo avisa al copiar y al aplicar.
 - Nunca se escribe un nombre no oficial en `_environmentName`.
+
+## Sección «WiFi»: enviar mapas a las Quest sin cables
+
+Pasa un mapa del móvil a las Quest por la WiFi de casa, directo a
+CustomLevels, sin cables, sin cuentas y sin nube: el mapa viaja de un
+dispositivo al otro dentro de tu red local.
+
+1. En las **Quest**, abre la sección **WiFi** y pulsa **«Recibir mapas»**.
+   Verás un código de 6 dígitos y la dirección del dispositivo. (Antes hay
+   que haber elegido la carpeta **CustomLevels** en Ajustes.)
+2. En el **móvil**, elige el mapa: el que acabas de crear (**«Enviar a mis
+   Quest por WiFi»** en Crear), uno de **Mis músicas** desde su ficha en
+   Modificar, o un **.zip** cualquiera desde la propia sección WiFi.
+3. Pulsa **«Buscar mis Quest»** y toca tu dispositivo en la lista. La
+   primera vez te pedirá el código de 6 dígitos que se ve en las Quest;
+   después el emparejamiento queda guardado y ya no hará falta.
+4. El envío muestra el progreso y, al terminar, las Quest confirman la
+   instalación con el título y el artista. El mapa queda instalado en una
+   carpeta nueva de CustomLevels, listo para jugar.
+
+Si tus Quest no aparecen en la lista (algunos routers bloquean el
+descubrimiento mDNS o aíslan los clientes WiFi), escribe a mano en el móvil
+la dirección que se ve en las Quest, por ejemplo `192.168.1.50:54321`.
+Ambos dispositivos tienen que estar en la **misma WiFi**.
+
+Seguridad: el receptor solo escucha mientras la pantalla «Recibir mapas»
+está abierta; el código caduca al salir de la sección y admite pocos
+intentos. Sin código válido la primera vez (o sin el emparejamiento
+guardado después) no se acepta ningún mapa. Cada .zip recibido pasa la
+misma validación que la instalación automática (Info.dat en la raíz,
+anti-zip-slip, límites de tamaño —máximo 100 MB por WiFi—, carpeta única
+sin sobrescribir) y nunca se ejecuta contenido recibido. El tráfico va en
+claro dentro de tu WiFi: el código/emparejamiento evita que otro
+dispositivo de la red instale mapas sin tu permiso, pero no cifra la
+conexión. Permisos nuevos: estado de la WiFi y bloqueo multicast, solo
+para descubrir/anunciar el dispositivo por mDNS; sin permiso de ubicación.
 
 ## Sección «Ajustes»
 
