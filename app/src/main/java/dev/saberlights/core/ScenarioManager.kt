@@ -35,6 +35,14 @@ data class ScenarioApplyResult(
  */
 object ScenarioManager {
 
+    private data class Variant(
+        val entry: Entry,
+        val format: MapFormat,
+        val environment: JsonValue?,
+        val materials: JsonValue?,
+        val key: String,
+    )
+
     private data class Entry(
         val characteristic: String,
         val difficulty: String,
@@ -99,14 +107,6 @@ object ScenarioManager {
         val warnings = mutableListOf<String>()
 
         // Datos Chroma por dificultad, deduplicados por su JSON exacto.
-        data class Variant(
-            val entry: Entry,
-            val format: MapFormat,
-            val environment: JsonValue?,
-            val materials: JsonValue?,
-            val key: String,
-        )
-
         val variants = mutableListOf<Variant>()
         var hasAnimationEvents = false
         for (entry in entries) {
