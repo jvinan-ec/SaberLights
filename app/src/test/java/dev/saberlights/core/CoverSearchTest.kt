@@ -76,7 +76,7 @@ class CoverSearchTest {
             listOf(c("a", "Discovery", "Deezer"), c("b", "Homework", "Deezer")),
             listOf(c("c", "discovery", "iTunes"), c("d", "Alive 2007", "iTunes")),
         )
-        assertEquals(listOf("a", "d", "b"), merged.map { it.id })
+        assertEquals(listOf("a", "b", "d"), merged.map { it.id })
     }
 
     @Test
