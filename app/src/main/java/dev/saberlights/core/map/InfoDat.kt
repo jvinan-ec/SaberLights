@@ -63,7 +63,9 @@ class InfoDat private constructor(val root: JsonObject) {
     /** Desplazamiento del audio respecto a los beats, en segundos. */
     val songTimeOffset: Double get() = root.double("_songTimeOffset") ?: 0.0
     val songFileName: String get() = root.string("_songFilename") ?: "song.egg"
-    val coverImageFileName: String get() = root.string("_coverImageFilename") ?: ""
+    var coverImageFileName: String
+        get() = root.string("_coverImageFilename") ?: ""
+        set(value) { root["_coverImageFilename"] = JsonString(value) }
 
     var environment: String
         get() = root.string("_environmentName") ?: "DefaultEnvironment"

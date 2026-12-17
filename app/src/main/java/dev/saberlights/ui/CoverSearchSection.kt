@@ -1,0 +1,323 @@
+package dev.saberlights.ui
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.saberlights.android.CoverSearchClient
+import dev.saberlights.core.CoverCandidate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Buscador de carátulas reutilizable (ficha instalada y Crear mapas):
+ * título/artista editables, mosaico de resultados de Deezer/iTunes, vista
+ * previa grande junto a la actual y botón para usarla. La imagen elegida
+ * se descarga y valida aquí; [onApply] recibe ya el JPEG 512×512, así que
+ * si la descarga falla no se toca nada.
+ */
+@Composable
+internal fun CoverSearchSection(
+    resetKey: String,
+    initialTitle: String,
+    initialArtist: String,
+    currentCover: ByteArray?,
+    applyLabel: String,
+    enabled: Boolean,
+    onApply: (ByteArray, CoverCandidate) -> Unit,
+) {
+    var open by remember(resetKey) { mutableStateOf(false) }
+    var title by remember(resetKey) { mutableStateOf(initialTitle) }
+    var artist by remember(resetKey) { mutableStateOf(initialArtist) }
+    var searching by remember(resetKey) { mutableStateOf(false) }
+    var searched by remember(resetKey) { mutableStateOf(false) }
+    var results by remember(resetKey) { mutableStateOf<List<CoverCandidate>>(emptyList()) }
+    var selected by remember(resetKey) { mutableStateOf<CoverCandidate?>(null) }
+    var applying by remember(resetKey) { mutableStateOf(false) }
+    var error by remember(resetKey) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val quest = LocalQuestUi.current
+
+    Section(
+        "Carátula",
+        help = "Busca la portada en los catálogos públicos de Deezer e iTunes " +
+            "por título y artista (puedes corregirlos antes de buscar), sin " +
+            "cuentas ni claves. Al elegir una se descarga, se recorta a " +
+            "cuadrado 512×512 sin deformarla y sustituye la portada del mapa " +
+            "con respaldo previo, para poder restaurar la anterior.",
+    ) {
+        if (!open) {
+            OutlinedButton(
+                onClick = { open = true },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text("Buscar carátula") }
+            return@Section
+        }
+
+        OutlinedTextField(
+            value = title, onValueChange = { title = it }, label = { Text("Título") },
+            singleLine = true, enabled = enabled && !searching && !applying,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = artist, onValueChange = { artist = it }, label = { Text("Artista") },
+            singleLine = true, enabled = enabled && !searching && !applying,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                searching = true
+                searched = false
+                error = null
+                selected = null
+                val t = title
+                val a = artist
+                scope.launch {
+                    try {
+                        results = withContext(Dispatchers.IO) { CoverSearchClient.search(t, a) }
+                        searched = true
+                    } catch (e: Exception) {
+                        results = emptyList()
+                        error = e.message ?: "No se pudo buscar la carátula."
+                    } finally {
+                        searching = false
+                    }
+                }
+            },
+            enabled = enabled && !searching && !applying &&
+                (title.isNotBlank() || artist.isNotBlank()),
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text(if (searching) "Buscando…" else "Buscar") }
+
+        if (searching) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(24.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Buscando en Deezer e iTunes…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        error?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = MaterialTheme.colorScheme.error)
+        }
+
+        if (searched && results.isEmpty() && !searching) {
+            Spacer(Modifier.height(8.dp))
+            Hint(
+                "Sin resultados para ese título y artista. Prueba a quitar " +
+                    "«(remix)», «feat.» o el nombre del álbum, o busca solo por artista."
+            )
+        }
+
+        if (results.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Toca una carátula para verla grande",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Spacer(Modifier.height(6.dp))
+            val columns = if (quest) 4 else 3
+            results.chunked(columns).forEach { rowItems ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowItems.forEach { candidate ->
+                        CoverCandidateCard(
+                            candidate = candidate,
+                            isSelected = candidate.id == selected?.id,
+                            modifier = Modifier.weight(1f),
+                            onClick = { selected = candidate; error = null },
+                        )
+                    }
+                    repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+
+        selected?.let { candidate ->
+            Spacer(Modifier.height(6.dp))
+            Text(
+                listOf(candidate.album, candidate.artist)
+                    .filter { it.isNotBlank() }.joinToString(" · ") +
+                    " · ${candidate.source}",
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CoverBytesImage(currentCover, Modifier.fillMaxWidth().aspectRatio(1f))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Actual", style = MaterialTheme.typography.bodySmall)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CandidateImage(candidate, large = true, Modifier.fillMaxWidth().aspectRatio(1f))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Nueva", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    applying = true
+                    error = null
+                    scope.launch {
+                        try {
+                            val jpeg = withContext(Dispatchers.IO) {
+                                CoverSearchClient.downloadAsCoverJpeg(candidate)
+                            }
+                            onApply(jpeg, candidate)
+                        } catch (e: Exception) {
+                            error = e.message ?: "No se pudo descargar la carátula elegida."
+                        } finally {
+                            applying = false
+                        }
+                    }
+                },
+                enabled = enabled && !applying && !searching,
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text(if (applying) "Descargando…" else applyLabel) }
+        }
+    }
+}
+
+@Composable
+private fun CoverCandidateCard(
+    candidate: CoverCandidate,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface
+            )
+            .clickable(onClick = onClick)
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CandidateImage(candidate, large = false, Modifier.fillMaxWidth().aspectRatio(1f))
+        Text(
+            candidate.album.ifBlank { candidate.title },
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOf(candidate.artist, candidate.source)
+                .filter { it.isNotBlank() }.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Imagen remota de un resultado (miniatura o grande), con marcador ♫. */
+@Composable
+private fun CandidateImage(candidate: CoverCandidate, large: Boolean, modifier: Modifier = Modifier) {
+    var bytes by remember(candidate.id, large) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(candidate.id, large) {
+        bytes = withContext(Dispatchers.IO) {
+            if (large) {
+                runCatching { CoverSearchClient.downloadAsCoverJpeg(candidate) }.getOrNull()
+                    ?: CoverSearchClient.thumbnail(candidate)
+            } else {
+                CoverSearchClient.thumbnail(candidate)
+            }
+        }
+    }
+    CoverBytesImage(bytes, modifier)
+}
+
+@Composable
+private fun CoverBytesImage(bytes: ByteArray?, modifier: Modifier = Modifier) {
+    val bitmap = remember(bytes) { decodeCoverBytes(bytes, 512) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "Carátula",
+            modifier = modifier.clip(RoundedCornerShape(10.dp)),
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        Box(
+            modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.linearGradient(listOf(SaberRed, SaberBlue))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("♫", fontSize = 36.sp, color = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
+}
+
+private fun decodeCoverBytes(bytes: ByteArray?, maxSize: Int): ImageBitmap? {
+    if (bytes == null || bytes.isEmpty()) return null
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxSize &&
+            bounds.outHeight / (sample * 2) >= maxSize
+        ) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    } catch (e: Exception) {
+        null
+    }
+}

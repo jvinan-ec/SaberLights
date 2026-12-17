@@ -116,6 +116,31 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             }
         }
 
+        CoverSearchSection(
+            resetKey = "create-${st.sourceName}-${st.durationSec}",
+            initialTitle = st.title,
+            initialArtist = st.artist,
+            currentCover = st.coverJpeg,
+            applyLabel = "Usar esta carátula en el mapa",
+            enabled = !busy,
+            onApply = vm::setCover,
+        )
+        st.coverLabel?.let { label ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Carátula elegida: $label",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = vm::clearCover,
+                    enabled = !busy,
+                    modifier = Modifier.questMinHeight(52.dp),
+                ) { Text("Usar portada generada") }
+            }
+        }
+
         Section(
             "Ritmo",
             help = "Si las notas van al doble o a la mitad de rápido que la música, usa ÷2 o ×2. " +

@@ -1,4 +1,4 @@
-# SaberLights — v0.11.0
+# SaberLights — v0.12.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -16,12 +16,14 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
    parte antes de crear el mapa.
 2. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
    mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
-3. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
+3. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
+   «Buscador de carátulas»); si no, se genera una con los colores del mapa.
+4. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
    bombas y arcos/cadenas, cada uno con su interruptor), intensidad de luces,
    entorno y colores.
-4. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
-   y una portada.
-5. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
+5. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
+   y la portada (la elegida en el buscador o la generada).
+6. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
    el .zip se descomprime automáticamente en una carpeta nueva dentro de CustomLevels
    y el zip temporal se borra. Si no, **Guardar .zip** y descomprímelo a mano.
 
@@ -187,6 +189,29 @@ puedes **quitar** dificultades que sobren, con confirmación; siempre debe queda
 menos una. Todo se guarda en la misma carpeta con respaldo previo en
 `SaberLights-backup/` y botón de restaurar. Solo funciona desde la carpeta instalada,
 no desde un .zip.
+
+### Buscador de carátulas
+
+En la ficha de una canción instalada («Modificar música») y en «Crear mapas», la
+sección **«Carátula»** busca la portada por título y artista —editables antes de
+buscar— en los catálogos públicos de **Deezer** (fuente principal, imagen de
+1000×1000) e **iTunes** (respaldo), sin cuentas ni claves API. Los resultados se
+muestran en mosaico con álbum, artista y fuente; al tocar uno se ve grande junto
+a la portada actual.
+
+Con **«Usar esta carátula»** la imagen se descarga y se valida antes de tocar
+nada, se recorta a cuadrado **512×512** sin deformarla y se guarda como JPEG
+sustituyendo el archivo de portada que declara `Info.dat`
+(`_coverImageFilename`); si el mapa no declaraba portada, se crea `cover.jpg` y
+se actualiza `Info.dat`. Antes se guarda respaldo de la portada anterior y de
+`Info.dat` en `SaberLights-backup/`, con **«Restaurar original (respaldo)»**
+disponible, y la ficha y «Mis músicas» muestran la nueva. Si no hay conexión, no
+hay resultados o la descarga falla, la app lo dice y la portada actual queda
+intacta. En «Crear mapas» la carátula elegida entra en el mapa nuevo como
+`cover.jpg`; con «Usar portada generada» vuelves a la de colores.
+
+La descarga de mapas de BeatSaver desde la app queda **descartada**: no forma
+parte de la hoja de ruta.
 
 ### Cómo se generan las luces
 
@@ -396,6 +421,7 @@ app/src/main/java/dev/saberlights/
     Scenarios      Escenarios guardados: modelo y codec de la lista propia (con tests)
     ScenarioManager Copiar/aplicar escenarios oficiales, Chroma y .plat (con tests)
     MusicLibrary   Formatos, orden, buscador e índice de «Música» (con tests)
+    CoverSearch    Consultas y parseo del buscador de carátulas Deezer/iTunes (con tests)
     lights/        Generador del show de luces
     preview/       Lectura del mapa y dibujo de la vista previa
   android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,

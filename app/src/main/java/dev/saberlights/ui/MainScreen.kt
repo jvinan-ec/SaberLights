@@ -515,6 +515,15 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit) {
             SongFicha(st)
 
             if (st.sourceIsFolder) {
+                CoverSearchSection(
+                    resetKey = "modify-${st.songFolderName}-${summary.songName}-${summary.songAuthor}",
+                    initialTitle = summary.songName,
+                    initialArtist = summary.songAuthor,
+                    currentCover = st.currentCover ?: st.ficha?.cover,
+                    applyLabel = "Usar esta carátula",
+                    enabled = st.busy == null,
+                    onApply = vm::applyCover,
+                )
                 DifficultySection(st, vm)
             }
 

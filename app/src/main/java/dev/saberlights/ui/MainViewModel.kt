@@ -13,6 +13,8 @@ import dev.saberlights.android.InstalledSong
 import dev.saberlights.android.SongFolderAccess
 import dev.saberlights.android.ScenarioStore
 import dev.saberlights.android.SongFolderRef
+import dev.saberlights.core.CoverCandidate
+import dev.saberlights.core.CoverSearchLogic
 import dev.saberlights.core.DifficultyManager
 import dev.saberlights.core.LightPipeline
 import dev.saberlights.core.LightResult
@@ -92,6 +94,8 @@ data class UiState(
     val scenarios: List<SavedScenario> = emptyList(),
     /** Borrador de escenario copiado de la canción abierta, pendiente de guardar. */
     val scenarioDraft: SavedScenario? = null,
+    /** Portada actual de la canción instalada abierta, para comparar al buscar. */
+    val currentCover: ByteArray? = null,
 ) {
     val canGenerate get() = summary != null && busy == null && selected.isNotEmpty()
 }
@@ -241,6 +245,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = remembered().copy(
                     summary = summary,
                     previews = previews,
+                    currentCover = coverBytesFrom(loaded.files),
                     audioUri = audioUri,
                     sourceName = loaded.folderName,
                     sourceIsFolder = true,
@@ -305,11 +310,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pendingModified = null
                 output = null
                 features = null
+                val restoredCover = coverBytesFrom(loaded.files)
+                fichaState = fichaState?.copy(cover = restoredCover)
+                libraryState = null
                 _state.update {
                     it.copy(
                         busy = null,
                         summary = summary,
                         previews = previews,
+                        currentCover = restoredCover,
+                        ficha = fichaState,
+                        library = null,
                         previewGenerated = false,
                         results = null,
                         folderSavedTo = null,
@@ -319,6 +330,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         notice = "Original restaurado desde $restoredFrom en la carpeta ${loaded.folderName}.",
                     )
                 }
+                loadLibrary(force = true)
             } catch (e: Exception) {
                 _state.update { it.copy(busy = null, error = e.message ?: "No se pudo restaurar el respaldo.") }
             }
@@ -581,6 +593,84 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /**
+     * Sustituye la portada de la canción instalada por la carátula elegida
+     * (JPEG 512×512 ya descargado y validado). Respaldo previo de la
+     * portada anterior e Info.dat; si Info.dat no declaraba portada, se
+     * crea cover.jpg y se actualiza Info.dat. Escritura ordenada:
+     * primero la imagen, después Info.dat y por último se borra la
+     * portada antigua si tenía otro nombre/extensión.
+     */
+    fun applyCover(jpeg: ByteArray, candidate: CoverCandidate) {
+        val ref = songFolderRef ?: return
+        val files = originalFiles ?: return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(busy = "Guardando la carátula…", error = null, notice = null, folderSavedTo = null)
+            }
+            try {
+                val plan = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(files)
+                    val info = pkg.readInfo()
+                    val declared = info.coverImageFileName
+                    val target = CoverSearchLogic.coverFileName(declared)
+                    pkg.put(target, jpeg)
+                    if (!declared.equals(target, ignoreCase = true)) {
+                        info.coverImageFileName = target
+                        pkg.putText(pkg.infoFileName, info.toJsonString())
+                    }
+                    val deleted = if (declared.isNotBlank() &&
+                        !declared.equals(target, ignoreCase = true) && pkg.has(declared)
+                    ) listOf(declared) else emptyList()
+                    CoverPlan(pkg.modifiedFiles(files), deleted, pkg.infoFileName, target)
+                }
+                val saved = withContext(Dispatchers.IO) {
+                    SongFolderAccess.applyDifficultyChanges(
+                        getApplication(), ref, files, plan.modified, plan.deleted, plan.infoName,
+                    )
+                }
+                fichaState = fichaState?.copy(cover = jpeg)
+                reloadAfterDifficultyChange(
+                    ref,
+                    notice = "Carátula actualizada en CustomLevels/${saved.folderName} " +
+                        "(${plan.target}, de ${candidate.source}" +
+                        (candidate.album.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "") +
+                        "). Respaldo de la anterior en ${saved.backupPath}.",
+                    backupPath = saved.backupPath,
+                )
+                _state.update { it.copy(currentCover = jpeg, ficha = fichaState) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, error = e.message ?: "No se pudo guardar la carátula.")
+                }
+            }
+        }
+    }
+
+    private data class CoverPlan(
+        val modified: Map<String, ByteArray>,
+        val deleted: List<String>,
+        val infoName: String,
+        val target: String,
+    )
+
+    /** Bytes de la portada declarada en Info.dat, o de un cover.* típico. */
+    private fun coverBytesFrom(files: Map<String, ByteArray>): ByteArray? {
+        val declared = try {
+            MapPackage.fromFiles(files).readInfo().coverImageFileName
+        } catch (e: Exception) {
+            ""
+        }
+        val entry = files.entries.firstOrNull {
+            declared.isNotBlank() && it.key.equals(declared, ignoreCase = true)
+        } ?: files.entries.firstOrNull {
+            val n = it.key.lowercase()
+            (n.startsWith("cover") || n.startsWith("folder")) &&
+                (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"))
+        }
+        return entry?.value?.takeIf { it.size <= 3 * 1024 * 1024 }
     }
 
     fun toggleDifficulty(fileName: String) = _state.update {

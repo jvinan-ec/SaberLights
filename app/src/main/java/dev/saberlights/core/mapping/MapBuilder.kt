@@ -61,6 +61,7 @@ object MapBuilder {
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
         scenario: SavedScenario? = null,
+        coverFileName: String = COVER_FILE,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
@@ -85,7 +86,7 @@ object MapBuilder {
             "_previewStartTime" to previewStart(features),
             "_previewDuration" to 10,
             "_songFilename" to SONG_FILE,
-            "_coverImageFilename" to if (coverPng != null) COVER_FILE else "",
+            "_coverImageFilename" to if (coverPng != null) coverFileName else "",
             "_environmentName" to (scenario?.baseEnvironment ?: environment),
             "_allDirectionsEnvironmentName" to "GlassDesertEnvironment",
             "_songTimeOffset" to 0,
@@ -119,7 +120,7 @@ object MapBuilder {
             pkg.putText("Info.dat", infoDat.toJsonString())
         }
         pkg.put(SONG_FILE, oggBytes)
-        if (coverPng != null) pkg.put(COVER_FILE, coverPng)
+        if (coverPng != null) pkg.put(coverFileName, coverPng)
         return GeneratedMap(pkg, stats, scenarioWarnings)
     }
 

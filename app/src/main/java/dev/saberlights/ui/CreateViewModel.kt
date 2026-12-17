@@ -11,6 +11,7 @@ import dev.saberlights.android.CoverArt
 import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.PcmAudio
 import dev.saberlights.android.VorbisEncoder
+import dev.saberlights.core.CoverCandidate
 import dev.saberlights.core.SavedScenario
 import dev.saberlights.core.audio.AudioAnalyzer
 import dev.saberlights.core.audio.AudioFeatures
@@ -56,6 +57,10 @@ data class CreateState(
     val scenarioId: String? = null,
     /** Avisos del escenario aplicado al crear (Chroma, .plat, formato…). */
     val notice: String? = null,
+    /** Carátula elegida con el buscador (JPEG 512×512); null = portada generada. */
+    val coverJpeg: ByteArray? = null,
+    /** Qué carátula se eligió (álbum · fuente), para mostrarlo en Crear. */
+    val coverLabel: String? = null,
     val busy: String? = null,
     val progress: Float? = null,
     val error: String? = null,
@@ -163,6 +168,21 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Guarda la carátula elegida en el buscador para el mapa nuevo. */
+    fun setCover(jpeg: ByteArray, candidate: CoverCandidate) = _state.update {
+        it.copy(
+            coverJpeg = jpeg,
+            coverLabel = listOf(candidate.album, candidate.artist, candidate.source)
+                .filter { part -> part.isNotBlank() }.joinToString(" · "),
+            stats = null, savedTo = null, installedTo = null, installError = null,
+        )
+    }
+
+    /** Vuelve a la portada generada con los colores del mapa. */
+    fun clearCover() = _state.update {
+        it.copy(coverJpeg = null, coverLabel = null, stats = null, savedTo = null)
+    }
+
     fun setTitle(v: String) = _state.update { it.copy(title = v, stats = null, savedTo = null, installedTo = null, installError = null) }
     fun setArtist(v: String) = _state.update { it.copy(artist = v, stats = null, savedTo = null, installedTo = null, installError = null) }
     fun setBpmText(v: String) = _state.update { it.copy(bpmText = v, stats = null, savedTo = null, installedTo = null, installError = null) }
@@ -258,13 +278,16 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     // 4. Notas, luces, colores y portada
                     _state.update { it.copy(busy = "Generando notas y luces…", progress = 0.95f) }
                     val palette = style.colors ?: MapColors.DEFAULT
-                    val cover = CoverArt.render(st.title, st.artist, palette.lightLeft, palette.lightRight)
+                    val chosenCover = st.coverJpeg
+                    val cover = chosenCover
+                        ?: CoverArt.render(st.title, st.artist, palette.lightLeft, palette.lightRight)
                     val map = MapBuilder.build(
                         meta = SongMeta(st.title.trim(), st.artist.trim()),
                         bpm = g.bpm,
                         features = features,
                         oggBytes = ogg.toByteArray(),
                         coverPng = cover,
+                        coverFileName = if (chosenCover != null) "cover.jpg" else "cover.png",
                         difficulties = st.difficulties,
                         lightOptions = LightOptions(style.intensity),
                         environment = st.environment,
