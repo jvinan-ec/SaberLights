@@ -92,7 +92,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     private var grid: BeatGrid? = null
     private var output: ByteArray? = null
 
-    fun pickAudio(uri: Uri) {
+    /**
+     * Elige la canción para crear el mapa. Desde la sección «Música» ya se
+     * conocen título y artista reales (metadatos leídos al mostrar la fila)
+     * y se pasan como pista; si vienen, mandan sobre los leídos aquí.
+     */
+    fun pickAudio(uri: Uri, titleHint: String? = null, artistHint: String? = null) {
         viewModelScope.launch {
             val keep = _state.value
             _state.value = CreateState(
@@ -133,8 +138,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     arcsAndChains = keep.arcsAndChains,
                     sourceName = name,
                     sourceUri = uri,
-                    title = meta.title,
-                    artist = meta.artist,
+                    title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
+                    artist = artistHint?.takeIf { it.isNotBlank() } ?: meta.artist,
                     durationSec = decoded.durationSec,
                     detectedBpm = beatGrid.bpm,
                     bpmText = fmtBpm(beatGrid.bpm),

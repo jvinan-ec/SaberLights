@@ -1,10 +1,11 @@
-# SaberLights — v0.8.0
+# SaberLights — v0.9.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
 
-La app se organiza en cinco secciones —**Crear mapas**, **Modificar música**,
-**Copiar escenario**, **Mis músicas** y **Ajustes**— con barra inferior en el móvil
+La app se organiza en seis secciones —**Crear mapas**, **Música**,
+**Modificar música**, **Copiar escenario**, **Mis músicas** y **Ajustes**— con
+barra inferior en el móvil
 y barra lateral de objetivos grandes en el panel de Quest. Los textos largos de
 ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla limpia.
 
@@ -110,6 +111,33 @@ dificultad (por defecto, la más alta). La leyenda completa está tras el ℹ️
 La imagen la dibuja el núcleo en Kotlin puro (`core/preview`), así que se prueba en el PC
 igual que el resto. Lee mapas v2 (BeatSage) y v3.
 
+## Sección «Música» (biblioteca del dispositivo)
+
+Las canciones de tu dispositivo, estilo Poweramp: lista con carátula, título,
+artista/álbum, duración y formato, buscador (sin importar acentos) e índice
+alfabético lateral para saltar por letra en listas largas. Orden alfabético por
+título.
+
+Las carpetas se eligen en **Ajustes → Biblioteca** con el selector del sistema
+(SAF, permiso persistente; puedes elegir varias, por ejemplo tu carpeta «Musica»
+en el móvil o «Descargas» en las Quest). **Guardar y escanear** recorre también
+las subcarpetas buscando audio que la app sabe decodificar (**mp3, ogg, egg,
+opus, m4a, aac, wav y flac**). El escaneo solo lee nombre, formato y carpeta de
+cada archivo —nunca abre los audios—, así que miles de canciones se escanean en
+segundos, con progreso y botón de cancelar, y la lista queda **guardada en la
+app**: al abrir no se reescanea. **Volver a escanear** actualiza la lista cuando
+añadas canciones nuevas. La duración, el artista/álbum reales y la carátula se
+leen bajo demanda solo de las filas visibles, con caché, para que la primera
+lista aparezca al instante.
+
+Al tocar una canción se despliega su **reproductor** (play/pausa y barra
+deslizable) y el botón **«Crear mapa con esta canción»**, que la lleva a «Crear
+mapas» ya seleccionada, con su título y artista y la detección de BPM de
+siempre. Solo suena una canción a la vez.
+
+Ojo con los nombres: **«Música»** es la música de tu dispositivo; **«Mis
+músicas»** son los mapas ya instalados en CustomLevels.
+
 ## Sección «Mis músicas»
 
 Las canciones instaladas en la carpeta **CustomLevels**, en mosaico de carátulas con
@@ -184,8 +212,11 @@ y aplicarlos a otros mapas es la siguiente fase. La explicación está tras su �
 ## Sección «Ajustes»
 
 Carpeta **CustomLevels** (elegir o cambiar, con su estado) e instalación automática,
-estilo por defecto (intensidad de luces y colores), extras al crear mapas (paredes,
-bombas y arcos/cadenas) y **Actualizaciones**. Todo se recuerda entre sesiones.
+**Biblioteca** (carpetas de música del dispositivo para la sección «Música»:
+añadir, quitar, **Guardar y escanear** y **Volver a escanear**, con el conteo de
+carpetas y canciones escaneadas), estilo por defecto (intensidad de luces y
+colores), extras al crear mapas (paredes, bombas y arcos/cadenas) y
+**Actualizaciones**. Todo se recuerda entre sesiones.
 
 ## Colores
 
@@ -311,11 +342,13 @@ app/src/main/java/dev/saberlights/
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
     Library        Buscador, filtros, duplicadas y orden de «Mis músicas» (con tests)
+    MusicLibrary   Formatos, orden, buscador e índice de «Música» (con tests)
     lights/        Generador del show de luces
     preview/       Lectura del mapa y dibujo de la vista previa
   android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,
-                   guardado en Descargas, instalación en CustomLevels (SAF) y
-                   actualización desde GitHub Releases
+                   guardado en Descargas, instalación en CustomLevels (SAF),
+                   biblioteca de música del dispositivo (SAF) y actualización
+                   desde GitHub Releases
   ui/              Pantallas (Compose) y ViewModels
 app/src/main/cpp/  Codificador Ogg Vorbis en C
 app/src/test/      Tests del núcleo

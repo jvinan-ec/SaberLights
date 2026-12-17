@@ -86,6 +86,19 @@ internal enum class AppSection(val label: String, val glyph: String, val title: 
             "activada, el mapa se instala solo en las Quest y el .zip temporal se borra. Si no, " +
             "guarda el .zip y descomprímelo a mano en una carpeta nueva dentro de CustomLevels.",
     ),
+    MUSIC(
+        "Música", "♪", "Música",
+        "Las canciones de tu dispositivo, de las carpetas que elijas en " +
+            "Ajustes → Biblioteca (por ejemplo tu carpeta «Musica» o «Descargas» " +
+            "en las Quest), con sus subcarpetas.\n\n" +
+            "Busca por título, artista o carpeta, o salta con el índice de letras " +
+            "de la derecha. Toca una canción para escucharla con la barra " +
+            "deslizable y pulsa «Crear mapa» para llevarla a Crear mapas ya " +
+            "seleccionada, con su título y artista.\n\n" +
+            "La lista se escanea una vez y queda guardada; si añades canciones " +
+            "nuevas a tus carpetas, pulsa «Volver a escanear». No confundir con " +
+            "«Mis músicas», que son los mapas ya instalados en CustomLevels.",
+    ),
     MODIFY(
         "Modificar", "✎", "Modificar música",
         "Añade o sustituye el show de luces de un mapa que ya tengas, sin tocar sus notas.\n\n" +
@@ -117,20 +130,22 @@ internal enum class AppSection(val label: String, val glyph: String, val title: 
         "La carpeta CustomLevels se elige una vez y la app la recuerda con permiso persistente. " +
             "Con la instalación automática activada, al crear un mapa el .zip se descomprime solo " +
             "dentro de ella y el zip temporal se borra.\n\n" +
-            "El estilo por defecto (intensidad y colores) y los extras de Crear mapas se recuerdan " +
+            "En Biblioteca eliges las carpetas de música de tu dispositivo para la " +
+            "sección «Música» y las escaneas. El estilo por defecto (intensidad y " +
+            "colores) y los extras de Crear mapas se recuerdan " +
             "entre sesiones. En Actualizaciones puedes buscar e instalar la última versión " +
             "publicada en GitHub Releases.",
     ),
 }
 
 /**
- * Pantalla principal: navegación por secciones (Crear · Modificar ·
+ * Pantalla principal: navegación por secciones (Crear · Música · Modificar ·
  * Escenarios · Mis músicas · Ajustes). En pantallas anchas y en el panel de
  * Quest la barra va a la izquierda con objetivos grandes para el láser; en el
  * móvil va abajo.
  */
 @Composable
-fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (Int) -> Unit) {
+fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel, tab: Int, onTab: (Int) -> Unit) {
     val quest = isQuestDevice()
     val section = AppSection.entries.getOrElse(tab) { AppSection.CREATE }
     // Detectar si la carpeta CustomLevels recordada sigue accesible.
@@ -146,6 +161,18 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
             val content: @Composable () -> Unit = {
                 when (section) {
                     AppSection.CREATE -> CreateTab(createVm, vm, onGoSettings = { onTab(AppSection.SETTINGS.ordinal) })
+                    AppSection.MUSIC -> MusicTab(
+                        musicVm,
+                        onCreateMap = { track, details ->
+                            createVm.pickAudio(
+                                Uri.parse(track.uri),
+                                titleHint = details?.title,
+                                artistHint = details?.artist,
+                            )
+                            onTab(AppSection.CREATE.ordinal)
+                        },
+                        onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
+                    )
                     AppSection.MODIFY -> ModifyTab(vm, onGoLibrary = { onTab(AppSection.LIBRARY.ordinal) })
                     AppSection.SCENARIOS -> ScenariosTab()
                     AppSection.LIBRARY -> LibraryTab(
@@ -156,7 +183,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
                         },
                         onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
                     )
-                    AppSection.SETTINGS -> SettingsTab(vm, createVm)
+                    AppSection.SETTINGS -> SettingsTab(vm, createVm, musicVm)
                 }
             }
             if (wide) {
@@ -205,12 +232,12 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (I
                             NavigationBarItem(
                                 selected = s == section,
                                 onClick = { onTab(s.ordinal) },
-                                icon = { Text(s.glyph, fontSize = 20.sp) },
+                                icon = { Text(s.glyph, fontSize = 19.sp) },
                                 label = {
                                     Text(
                                         s.label,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
+                                        fontSize = 9.sp,
+                                        lineHeight = 11.sp,
                                         maxLines = 2,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     )
