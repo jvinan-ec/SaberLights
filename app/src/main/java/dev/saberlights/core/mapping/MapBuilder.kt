@@ -58,9 +58,9 @@ object MapBuilder {
         lightOptions: LightOptions,
         environment: String,
         colors: MapColors?,
-        scenario: SavedScenario? = null,
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
+        scenario: SavedScenario? = null,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
