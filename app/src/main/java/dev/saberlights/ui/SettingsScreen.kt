@@ -15,11 +15,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.saberlights.android.TransferNotifier
 import java.text.DateFormat
 import java.util.Date
 
@@ -233,10 +238,8 @@ private fun MusicLibrarySection(musicVm: MusicViewModel) {
 @Composable
 private fun NotificationsSection(wifiVm: WifiViewModel) {
     val st by wifiVm.state.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var askedPermission by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
+    val context = LocalContext.current
+    var askedPermission by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -258,7 +261,7 @@ private fun NotificationsSection(wifiVm: WifiViewModel) {
             onToggle = { enabled ->
                 wifiVm.setNotificationsEnabled(enabled)
                 if (enabled && !askedPermission &&
-                    dev.saberlights.android.TransferNotifier.shouldRequestPermission(context, false)
+                    TransferNotifier.shouldRequestPermission(context, false)
                 ) {
                     askedPermission = true
                     permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
