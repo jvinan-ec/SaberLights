@@ -211,7 +211,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                         onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
                     )
                     AppSection.WIFI -> WifiTab(wifiVm, onGoSettings = { onTab(AppSection.SETTINGS.ordinal) })
-                    AppSection.SETTINGS -> SettingsTab(vm, createVm, musicVm)
+                    AppSection.SETTINGS -> SettingsTab(vm, createVm, musicVm, wifiVm)
                 }
             }
             if (wide) {

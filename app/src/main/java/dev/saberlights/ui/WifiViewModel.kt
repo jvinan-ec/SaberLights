@@ -12,7 +12,9 @@ import dev.saberlights.android.WifiDiscovery
 import dev.saberlights.android.WifiPairingStore
 import dev.saberlights.android.WifiPeer
 import dev.saberlights.android.WifiReceiverServer
+import dev.saberlights.android.TransferNotifier
 import dev.saberlights.android.WifiSender
+import dev.saberlights.core.TransferAlerts
 import dev.saberlights.core.WifiProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +49,8 @@ data class WifiState(
     val progress: Float? = null,
     val error: String? = null,
     val notice: String? = null,
+    // Avisos (notificación + sonido) al enviar/recibir
+    val alertSettings: TransferAlerts.Settings = TransferAlerts.Settings(),
 )
 
 /**
@@ -58,7 +62,10 @@ data class WifiState(
 class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _state = MutableStateFlow(
-        WifiState(pairedNames = WifiPairingStore.pairedPeerNames(app))
+        WifiState(
+            pairedNames = WifiPairingStore.pairedPeerNames(app),
+            alertSettings = TransferNotifier.settings(app),
+        )
     )
     val state: StateFlow<WifiState> = _state
 
@@ -82,6 +89,14 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         val receiver = WifiReceiverServer(
             context = app,
             onReceived = { received ->
+                TransferNotifier.alert(
+                    app,
+                    TransferAlerts.decide(
+                        TransferAlerts.Side.RECEIVED, TransferAlerts.Outcome.SUCCESS,
+                        TransferNotifier.settings(app),
+                        songTitle = received.title, artist = received.artist,
+                    ),
+                )
                 _state.update {
                     it.copy(
                         lastReceived = "Recibido e instalado: «${received.title}»" +
@@ -91,7 +106,16 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             },
-            onError = { message -> _state.update { it.copy(error = message) } },
+            onError = { message ->
+                TransferNotifier.alert(
+                    app,
+                    TransferAlerts.decide(
+                        TransferAlerts.Side.RECEIVED, TransferAlerts.Outcome.FAILURE,
+                        TransferNotifier.settings(app), errorMessage = message,
+                    ),
+                )
+                _state.update { it.copy(error = message) }
+            },
         )
         try {
             val port = receiver.start()
@@ -257,6 +281,14 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                         _state.update { st -> st.copy(progress = p) }
                     }
                 }
+                TransferNotifier.alert(
+                    app,
+                    TransferAlerts.decide(
+                        TransferAlerts.Side.SENT, TransferAlerts.Outcome.SUCCESS,
+                        TransferNotifier.settings(app),
+                        songTitle = result.title, artist = result.artist,
+                    ),
+                )
                 _state.update {
                     it.copy(
                         busy = null,
@@ -273,8 +305,16 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(busy = null, progress = null, needsCodeFor = peer, error = e.message)
                 }
             } catch (e: Exception) {
+                val message = e.message ?: "No se pudo enviar el mapa."
+                TransferNotifier.alert(
+                    app,
+                    TransferAlerts.decide(
+                        TransferAlerts.Side.SENT, TransferAlerts.Outcome.FAILURE,
+                        TransferNotifier.settings(app), errorMessage = message,
+                    ),
+                )
                 _state.update {
-                    it.copy(busy = null, progress = null, error = e.message ?: "No se pudo enviar el mapa.")
+                    it.copy(busy = null, progress = null, error = message)
                 }
             }
         }
@@ -286,6 +326,18 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelCode() = _state.update { it.copy(needsCodeFor = null) }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        TransferNotifier.setNotificationsEnabled(app, enabled)
+        _state.update { it.copy(alertSettings = TransferNotifier.settings(app)) }
+    }
+
+    fun setNotificationSoundEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        TransferNotifier.setSoundEnabled(app, enabled)
+        _state.update { it.copy(alertSettings = TransferNotifier.settings(app)) }
+    }
 
     fun dismissError() = _state.update { it.copy(error = null) }
     fun dismissNotice() = _state.update { it.copy(notice = null) }
