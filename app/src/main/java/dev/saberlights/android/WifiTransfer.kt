@@ -376,8 +376,8 @@ object WifiSender {
 
     /** Empareja con el código de 6 dígitos y devuelve el token a guardar. */
     fun pair(peer: WifiPeer, code: String): String {
-        val payload = "{\"code\":${WifiHttp.jsonString(code)}," +
-            "\"device\":${WifiHttp.jsonString(WifiDeviceInfo.displayName())}}"
+        val payload = ("{\"code\":${WifiHttp.jsonString(code)}," +
+            "\"device\":${WifiHttp.jsonString(WifiDeviceInfo.displayName())}}")
             .toByteArray(Charsets.UTF_8)
         val (status, body) = request(
             peer, "POST", WifiProtocol.PATH_PAIR, payload,
