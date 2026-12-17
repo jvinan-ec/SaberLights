@@ -1,10 +1,10 @@
-# SaberLights — v0.9.0
+# SaberLights — v0.12.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
 
 La app se organiza en seis secciones —**Crear mapas**, **Música**,
-**Modificar música**, **Copiar escenario**, **Mis músicas** y **Ajustes**— con
+**Modificar música**, **Escenarios**, **Mis músicas** y **Ajustes**— con
 barra inferior en el móvil
 y barra lateral de objetivos grandes en el panel de Quest. Los textos largos de
 ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla limpia.
@@ -16,12 +16,14 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
    parte antes de crear el mapa.
 2. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
    mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
-3. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
+3. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
+   «Buscador de carátulas»); si no, se genera una con los colores del mapa.
+4. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
    bombas y arcos/cadenas, cada uno con su interruptor), intensidad de luces,
    entorno y colores.
-4. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
-   y una portada.
-5. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
+5. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
+   y la portada (la elegida en el buscador o la generada).
+6. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
    el .zip se descomprime automáticamente en una carpeta nueva dentro de CustomLevels
    y el zip temporal se borra. Si no, **Guardar .zip** y descomprímelo a mano.
 
@@ -175,6 +177,42 @@ que SongCore no interpreta como mapa). Si el respaldo falla, no se escribe nada.
 flujo .zip de siempre sigue disponible para mapas que aún no tengas instalados, y
 guardar como .zip queda como opción secundaria también desde una carpeta.
 
+### Añadir o quitar dificultades
+
+En la ficha de una canción instalada, la sección **«Dificultades»** muestra las cinco
+estándar (Fácil, Normal, Difícil, Experto, Experto+) y cuáles faltan. Puedes **añadir
+las seleccionadas** o **todas las que faltan**: se generan con el generador propio usando
+el audio de la carpeta y el BPM del mapa, con la fase detectada en la canción para que
+queden sincronizadas, tus extras de paredes/bombas/arcos y luces. Las dificultades que
+ya tienes no se tocan, y los conjuntos especiales (360, 90, Lawless…) tampoco. También
+puedes **quitar** dificultades que sobren, con confirmación; siempre debe quedar al
+menos una. Todo se guarda en la misma carpeta con respaldo previo en
+`SaberLights-backup/` y botón de restaurar. Solo funciona desde la carpeta instalada,
+no desde un .zip.
+
+### Buscador de carátulas
+
+En la ficha de una canción instalada («Modificar música») y en «Crear mapas», la
+sección **«Carátula»** busca la portada por título y artista —editables antes de
+buscar— en los catálogos públicos de **Deezer** (fuente principal, imagen de
+1000×1000) e **iTunes** (respaldo), sin cuentas ni claves API. Los resultados se
+muestran en mosaico con álbum, artista y fuente; al tocar uno se ve grande junto
+a la portada actual.
+
+Con **«Usar esta carátula»** la imagen se descarga y se valida antes de tocar
+nada, se recorta a cuadrado **512×512** sin deformarla y se guarda como JPEG
+sustituyendo el archivo de portada que declara `Info.dat`
+(`_coverImageFilename`); si el mapa no declaraba portada, se crea `cover.jpg` y
+se actualiza `Info.dat`. Antes se guarda respaldo de la portada anterior y de
+`Info.dat` en `SaberLights-backup/`, con **«Restaurar original (respaldo)»**
+disponible, y la ficha y «Mis músicas» muestran la nueva. Si no hay conexión, no
+hay resultados o la descarga falla, la app lo dice y la portada actual queda
+intacta. En «Crear mapas» la carátula elegida entra en el mapa nuevo como
+`cover.jpg`; con «Usar portada generada» vuelves a la de colores.
+
+La descarga de mapas de BeatSaver desde la app queda **descartada**: no forma
+parte de la hoja de ruta.
+
 ### Cómo se generan las luces
 
 - **Secciones**: cada compás se puntúa por volumen, graves y densidad de notas. Los niveles
@@ -205,10 +243,47 @@ guardar como .zip queda como opción secundaria también desde una carpeta.
 Intenso tiene estrobos rápidos; si molestan, el juego tiene su propia opción para reducir
 los destellos.
 
-## Sección «Copiar escenario»
+## Sección «Escenarios»
 
-Presente en la navegación, todavía sin funcionalidad: guardar escenarios de la comunidad
-y aplicarlos a otros mapas es la siguiente fase. La explicación está tras su ℹ️.
+Tu **lista propia de escenarios**: los oficiales que guardes como favoritos y los que
+copies de canciones de la comunidad. La lista se guarda en la app y sobrevive entre
+sesiones; cada escenario muestra su tipo, su entorno base, la canción de la que salió
+y sus avisos, y se puede borrar con confirmación.
+
+### Copiar un escenario
+
+Abre una canción instalada en «Modificar música» y, en la sección **«Escenario»** de su
+ficha, pulsa **«Copiar este escenario»**. Se guarda con el nombre que elijas (por defecto
+el de la canción, o el del entorno si es oficial). Un escenario de comunidad hecho con
+**Chroma** no es un nombre: es un entorno oficial base más los comandos que lo remodelan
+dentro de cada archivo de dificultad, y eso es lo que se copia. Si las dificultades
+traen variantes distintas, se guarda la de la dificultad más alta y queda avisado. Las
+**animaciones** del escenario (track/customEvents) no se copian: se verá quieto.
+
+### Aplicar un escenario
+
+- **Al modificar**: en la ficha de una canción instalada, elige un escenario de tu lista
+  (u oficial) y pulsa **«Aplicar escenario»**. Antes se guarda respaldo de todo lo que se
+  toca en `SaberLights-backup/` y puedes restaurar el original. Notas y luces no se tocan.
+- **Al crear**: el selector de entorno de «Crear mapas» incluye tu lista junto a los
+  oficiales, y la elección se recuerda entre canciones y sesiones. Si además usas colores
+  propios, pisan el esquema de colores del mapa y pueden cambiar el aspecto del escenario
+  (la app lo avisa).
+
+### Avisos importantes
+
+- **Chroma**: un escenario de comunidad solo se ve si tienes el mod **Chroma** activo en
+  las Quest. Al aplicarlo, SaberLights declara «Chroma» en `_suggestions` (no en
+  requisitos), así que sin el mod el mapa se juega con el entorno base oficial.
+- **Formato v2/v3**: los datos Chroma solo se escriben en dificultades del mismo formato
+  del que se copiaron (la conversión v2↔v3 no está verificada). En las demás solo cambia
+  el entorno base, con aviso. Los mapas que crea la app son v3.
+- **Plataformas .plat**: son de PC (CustomPlatforms). Se copian solo como referencia;
+  en Quest no tienen efecto y se verá el entorno base oficial.
+- **Vivify/NoodleExtensions y Group Lighting (Weave/GLS)**: si el mapa de origen los
+  requiere, la copia puede quedar incompleta o las luces clásicas pueden no encender
+  igual; la app lo avisa al copiar y al aplicar.
+- Nunca se escribe un nombre no oficial en `_environmentName`.
 
 ## Sección «Ajustes»
 
@@ -343,7 +418,10 @@ app/src/main/java/dev/saberlights/
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
     Library        Buscador, filtros, duplicadas y orden de «Mis músicas» (con tests)
+    Scenarios      Escenarios guardados: modelo y codec de la lista propia (con tests)
+    ScenarioManager Copiar/aplicar escenarios oficiales, Chroma y .plat (con tests)
     MusicLibrary   Formatos, orden, buscador e índice de «Música» (con tests)
+    CoverSearch    Consultas y parseo del buscador de carátulas Deezer/iTunes (con tests)
     lights/        Generador del show de luces
     preview/       Lectura del mapa y dibujo de la vista previa
   android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,

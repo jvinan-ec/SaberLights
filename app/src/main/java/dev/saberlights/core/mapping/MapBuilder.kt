@@ -1,5 +1,7 @@
 package dev.saberlights.core.mapping
 
+import dev.saberlights.core.SavedScenario
+import dev.saberlights.core.ScenarioManager
 import dev.saberlights.core.audio.AudioFeatures
 import dev.saberlights.core.json.Json
 import dev.saberlights.core.json.jsonObj
@@ -29,7 +31,12 @@ data class MapExtras(
     val arcsAndChains: Boolean = true,
 )
 
-class GeneratedMap(val pkg: MapPackage, val stats: List<DifficultyStats>)
+class GeneratedMap(
+    val pkg: MapPackage,
+    val stats: List<DifficultyStats>,
+    /** Avisos del escenario aplicado al crear (Chroma, .plat, formato…). */
+    val scenarioWarnings: List<String> = emptyList(),
+)
 
 data class SongMeta(val title: String, val artist: String)
 
@@ -53,40 +60,18 @@ object MapBuilder {
         colors: MapColors?,
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
+        scenario: SavedScenario? = null,
+        coverFileName: String = COVER_FILE,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
-        val notesGen = NoteGenerator(seed)
-        val lightsGen = LightShowGenerator(lightOptions)
-        val flowGen = ArcChainGenerator(seed + 1)
-        val hazardGen = ObstacleGenerator(seed + 2)
         val stats = ArrayList<DifficultyStats>()
         val ordered = difficulties.sortedBy { it.rank }
 
         for (d in ordered) {
-            val notes = notesGen.generate(features, bpm, d)
-            val diff = DifficultyFile.empty(MapFormat.V3)
-            diff.setNotes(notes)
-            // Primero arcos y cadenas: los eslabones ocupan celdas que paredes y bombas respetan
-            val flow = if (extras.arcsAndChains) flowGen.generate(notes, bpm, features, d) else ArcsAndChains.NONE
-            val hazards = if (extras.walls || extras.bombs) {
-                hazardGen.generate(
-                    notes, bpm, features, d,
-                    occupied = flow.chains.flatMap { it.links() },
-                    includeWalls = extras.walls,
-                    includeBombs = extras.bombs,
-                )
-            } else Hazards.NONE
-            diff.setArcsAndChains(flow)
-            diff.setHazards(hazards)
-            val show = lightsGen.generate(notes.map { NoteRef(it.beat, it.color) }, bpm, features, features.durationSec)
-            diff.replaceLights(show)
-            pkg.putText(d.fileName, diff.toJsonString())
-            stats += DifficultyStats(
-                d, notes.size, NoteGenerator.nps(notes, bpm),
-                walls = hazards.obstacles.size, bombs = hazards.bombs.size,
-                arcs = flow.arcs.size, chains = flow.chains.size,
-            )
+            val (text, stat) = generateDifficulty(features, bpm, d, lightOptions, extras, seed)
+            pkg.putText(d.fileName, text)
+            stats += stat
         }
 
         val info = jsonObj(
@@ -101,8 +86,8 @@ object MapBuilder {
             "_previewStartTime" to previewStart(features),
             "_previewDuration" to 10,
             "_songFilename" to SONG_FILE,
-            "_coverImageFilename" to if (coverPng != null) COVER_FILE else "",
-            "_environmentName" to environment,
+            "_coverImageFilename" to if (coverPng != null) coverFileName else "",
+            "_environmentName" to (scenario?.baseEnvironment ?: environment),
             "_allDirectionsEnvironmentName" to "GlassDesertEnvironment",
             "_songTimeOffset" to 0,
             "_difficultyBeatmapSets" to listOf(
@@ -120,12 +105,64 @@ object MapBuilder {
                 )
             ),
         )
-        val infoDat = InfoDat.parse(Json.write(info))
-        if (colors != null) infoDat.applyColors(colors)
-        pkg.putText("Info.dat", infoDat.toJsonString())
+        pkg.putText("Info.dat", Json.write(info))
+        // Escenario guardado: base + datos Chroma en las dificultades v3
+        // recién generadas (si el escenario es v2, solo la base, con aviso).
+        // Los colores propios se aplican después: pisan el esquema de
+        // colores del mapa, así que pueden cambiar el aspecto del
+        // escenario; la pantalla de Crear lo avisa antes.
+        val scenarioWarnings = if (scenario != null) {
+            ScenarioManager.apply(pkg, scenario).warnings
+        } else emptyList()
+        if (colors != null) {
+            val infoDat = pkg.readInfo()
+            infoDat.applyColors(colors)
+            pkg.putText("Info.dat", infoDat.toJsonString())
+        }
         pkg.put(SONG_FILE, oggBytes)
-        if (coverPng != null) pkg.put(COVER_FILE, coverPng)
-        return GeneratedMap(pkg, stats)
+        if (coverPng != null) pkg.put(coverFileName, coverPng)
+        return GeneratedMap(pkg, stats, scenarioWarnings)
+    }
+
+    /**
+     * Genera una sola dificultad (notas, extras y luces) sobre audio ya
+     * alineado con la rejilla de beats. Lo usan Crear mapas y añadir
+     * dificultades a un mapa instalado.
+     */
+    fun generateDifficulty(
+        features: AudioFeatures,
+        bpm: Double,
+        d: MapDifficulty,
+        lightOptions: LightOptions,
+        extras: MapExtras = MapExtras(),
+        seed: Long = 11L,
+    ): Pair<String, DifficultyStats> {
+        val notes = NoteGenerator(seed).generate(features, bpm, d)
+        val diff = DifficultyFile.empty(MapFormat.V3)
+        diff.setNotes(notes)
+        // Primero arcos y cadenas: los eslabones ocupan celdas que paredes y bombas respetan
+        val flow = if (extras.arcsAndChains) {
+            ArcChainGenerator(seed + 1).generate(notes, bpm, features, d)
+        } else ArcsAndChains.NONE
+        val hazards = if (extras.walls || extras.bombs) {
+            ObstacleGenerator(seed + 2).generate(
+                notes, bpm, features, d,
+                occupied = flow.chains.flatMap { it.links() },
+                includeWalls = extras.walls,
+                includeBombs = extras.bombs,
+            )
+        } else Hazards.NONE
+        diff.setArcsAndChains(flow)
+        diff.setHazards(hazards)
+        val show = LightShowGenerator(lightOptions)
+            .generate(notes.map { NoteRef(it.beat, it.color) }, bpm, features, features.durationSec)
+        diff.replaceLights(show)
+        val stats = DifficultyStats(
+            d, notes.size, NoteGenerator.nps(notes, bpm),
+            walls = hazards.obstacles.size, bombs = hazards.bombs.size,
+            arcs = flow.arcs.size, chains = flow.chains.size,
+        )
+        return diff.toJsonString() to stats
     }
 
     /** Vista previa en el menú: empieza en la parte con más energía. */

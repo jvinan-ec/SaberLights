@@ -98,6 +98,13 @@ class MapPackage private constructor(
 
     fun putText(name: String, text: String) = put(name, text.toByteArray(Charsets.UTF_8))
 
+    /** Quita un archivo del paquete (p. ej. una dificultad eliminada). */
+    fun remove(name: String): Boolean {
+        val key = resolve(name) ?: return false
+        files.remove(key)
+        return true
+    }
+
     val infoFileName: String
         get() = files.keys.first { it.equals("info.dat", ignoreCase = true) }
 

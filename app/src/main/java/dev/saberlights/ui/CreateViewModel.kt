@@ -11,6 +11,8 @@ import dev.saberlights.android.CoverArt
 import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.PcmAudio
 import dev.saberlights.android.VorbisEncoder
+import dev.saberlights.core.CoverCandidate
+import dev.saberlights.core.SavedScenario
 import dev.saberlights.core.audio.AudioAnalyzer
 import dev.saberlights.core.audio.AudioFeatures
 import dev.saberlights.core.audio.BeatGrid
@@ -51,6 +53,14 @@ data class CreateState(
     val bombs: Boolean = true,
     val arcsAndChains: Boolean = true,
     val environment: String = "BigMirrorEnvironment",
+    /** Escenario guardado elegido (manda sobre [environment], que guarda su base). */
+    val scenarioId: String? = null,
+    /** Avisos del escenario aplicado al crear (Chroma, .plat, formato…). */
+    val notice: String? = null,
+    /** Carátula elegida con el buscador (JPEG 512×512); null = portada generada. */
+    val coverJpeg: ByteArray? = null,
+    /** Qué carátula se eligió (álbum · fuente), para mostrarlo en Crear. */
+    val coverLabel: String? = null,
     val busy: String? = null,
     val progress: Float? = null,
     val error: String? = null,
@@ -80,6 +90,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _state = MutableStateFlow(
         CreateState(
+            environment = prefs.getString("createEnvironment", null) ?: "BigMirrorEnvironment",
+            scenarioId = prefs.getString("createScenarioId", null),
             walls = prefs.getBoolean("extrasWalls", true),
             bombs = prefs.getBoolean("extrasBombs", true),
             arcsAndChains = prefs.getBoolean("extrasArcsChains", true),
@@ -104,6 +116,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 busy = "Leyendo la canción…", progress = 0f,
                 sourceUri = uri,
                 walls = keep.walls, bombs = keep.bombs, arcsAndChains = keep.arcsAndChains,
+                environment = keep.environment, scenarioId = keep.scenarioId,
             )
             pcm = null; analysis = null; grid = null; output = null
             try {
@@ -136,6 +149,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = CreateState(
                     walls = keep.walls, bombs = keep.bombs,
                     arcsAndChains = keep.arcsAndChains,
+                    environment = keep.environment, scenarioId = keep.scenarioId,
                     sourceName = name,
                     sourceUri = uri,
                     title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
@@ -148,15 +162,50 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = CreateState(
                     error = t.message ?: "No se pudo abrir la canción.",
                     walls = keep.walls, bombs = keep.bombs, arcsAndChains = keep.arcsAndChains,
+                    environment = keep.environment, scenarioId = keep.scenarioId,
                 )
             }
         }
     }
 
+    /** Guarda la carátula elegida en el buscador para el mapa nuevo. */
+    fun setCover(jpeg: ByteArray, candidate: CoverCandidate) = _state.update {
+        it.copy(
+            coverJpeg = jpeg,
+            coverLabel = listOf(candidate.album, candidate.artist, candidate.source)
+                .filter { part -> part.isNotBlank() }.joinToString(" · "),
+            stats = null, savedTo = null, installedTo = null, installError = null,
+        )
+    }
+
+    /** Vuelve a la portada generada con los colores del mapa. */
+    fun clearCover() = _state.update {
+        it.copy(coverJpeg = null, coverLabel = null, stats = null, savedTo = null)
+    }
+
     fun setTitle(v: String) = _state.update { it.copy(title = v, stats = null, savedTo = null, installedTo = null, installError = null) }
     fun setArtist(v: String) = _state.update { it.copy(artist = v, stats = null, savedTo = null, installedTo = null, installError = null) }
     fun setBpmText(v: String) = _state.update { it.copy(bpmText = v, stats = null, savedTo = null, installedTo = null, installError = null) }
-    fun setEnvironment(v: String) = _state.update { it.copy(environment = v, stats = null, savedTo = null, installedTo = null, installError = null) }
+    fun setEnvironment(v: String) {
+        prefs.edit().putString("createEnvironment", v).remove("createScenarioId").apply()
+        _state.update {
+            it.copy(environment = v, scenarioId = null, notice = null, stats = null, savedTo = null, installedTo = null, installError = null)
+        }
+    }
+
+    /** Elige un escenario guardado de la lista propia para el mapa nuevo. */
+    fun setScenario(scenario: SavedScenario) {
+        prefs.edit()
+            .putString("createEnvironment", scenario.baseEnvironment)
+            .putString("createScenarioId", scenario.id)
+            .apply()
+        _state.update {
+            it.copy(
+                environment = scenario.baseEnvironment, scenarioId = scenario.id,
+                notice = null, stats = null, savedTo = null, installedTo = null, installError = null,
+            )
+        }
+    }
 
     /** Duplica o divide el BPM: atajo para cuando el detector se equivoca de octava. */
     fun scaleBpm(factor: Double) = _state.update { st ->
@@ -189,7 +238,11 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
      * descomprime automáticamente en CustomLevels y el zip temporal se
      * borra; si la instalación falla, el mapa queda listo para guardar a mano.
      */
-    fun create(style: StyleSettings, autoInstaller: (suspend (ByteArray) -> String)? = null) {
+    fun create(
+        style: StyleSettings,
+        scenario: SavedScenario? = null,
+        autoInstaller: (suspend (ByteArray) -> String)? = null,
+    ) {
         val audio = pcm ?: return
         val features0 = analysis ?: return
         val st = _state.value
@@ -225,26 +278,32 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     // 4. Notas, luces, colores y portada
                     _state.update { it.copy(busy = "Generando notas y luces…", progress = 0.95f) }
                     val palette = style.colors ?: MapColors.DEFAULT
-                    val cover = CoverArt.render(st.title, st.artist, palette.lightLeft, palette.lightRight)
+                    val chosenCover = st.coverJpeg
+                    val cover = chosenCover
+                        ?: CoverArt.render(st.title, st.artist, palette.lightLeft, palette.lightRight)
                     val map = MapBuilder.build(
                         meta = SongMeta(st.title.trim(), st.artist.trim()),
                         bpm = g.bpm,
                         features = features,
                         oggBytes = ogg.toByteArray(),
                         coverPng = cover,
+                        coverFileName = if (chosenCover != null) "cover.jpg" else "cover.png",
                         difficulties = st.difficulties,
                         lightOptions = LightOptions(style.intensity),
                         environment = st.environment,
                         colors = style.colors,
+                        scenario = scenario,
                         extras = MapExtras(walls = st.walls, bombs = st.bombs, arcsAndChains = st.arcsAndChains),
                     )
                     previews = MapPreviewReader.read(map.pkg)
-                    Triple(map.pkg.toZip(), map.stats, g.bpm)
+                    Triple(map.pkg.toZip(), map.stats, g.bpm to map.scenarioWarnings)
                 }
                 output = result.first
                 _state.update {
                     it.copy(
-                        busy = null, progress = null, stats = result.second, finalBpm = result.third,
+                        busy = null, progress = null, stats = result.second, finalBpm = result.third.first,
+                        notice = result.third.second.takeIf { it.isNotEmpty() }
+                            ?.joinToString("\n") { "⚠ $it" },
                         previews = previews, previewColors = style.colors ?: MapColors.DEFAULT,
                         outputName = "${safeName(st.title)}.zip",
                     )

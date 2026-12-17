@@ -116,6 +116,31 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             }
         }
 
+        CoverSearchSection(
+            resetKey = "create-${st.sourceName}-${st.durationSec}",
+            initialTitle = st.title,
+            initialArtist = st.artist,
+            currentCover = st.coverJpeg,
+            applyLabel = "Usar esta carátula en el mapa",
+            enabled = !busy,
+            onApply = vm::setCover,
+        )
+        st.coverLabel?.let { label ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Carátula elegida: $label",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = vm::clearCover,
+                    enabled = !busy,
+                    modifier = Modifier.questMinHeight(52.dp),
+                ) { Text("Usar portada generada") }
+            }
+        }
+
         Section(
             "Ritmo",
             help = "Si las notas van al doble o a la mitad de rápido que la música, usa ÷2 o ×2. " +
@@ -183,11 +208,64 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             IntensityPicker(style.intensity, enabled = !busy && !styleBusy, onPick = styleVm::setIntensity)
         }
 
-        Section("Entorno") {
+        Section(
+            "Entorno",
+            help = "El escenario del mapa nuevo: un entorno oficial o uno guardado " +
+                "en tu lista (sección Escenarios). Si es de la comunidad (Chroma), " +
+                "necesitas el mod Chroma para verlo; sin él se juega con su base " +
+                "oficial. Los datos Chroma solo entran si se copiaron de " +
+                "dificultades v3, que es el formato que genera la app.\n\n" +
+                "Si además usas colores propios, pisan el esquema de colores del " +
+                "mapa y pueden cambiar el aspecto del escenario.",
+        ) {
+            val selectedScenario = style.scenarios.firstOrNull { it.id == st.scenarioId }
+            val options = CLASSIC_ENVIRONMENT_OPTIONS +
+                style.scenarios.map { "scenario:${it.id}" to "${it.name} · ${it.requirementLabel}" }
             EnvironmentPicker(
-                CLASSIC_ENVIRONMENT_OPTIONS, st.environment, enabled = !busy,
-                onPick = { id -> if (id != null) vm.setEnvironment(id) },
+                options,
+                if (selectedScenario != null) "scenario:${selectedScenario.id}" else st.environment,
+                enabled = !busy,
+                onPick = { id ->
+                    when {
+                        id == null -> Unit
+                        id.startsWith("scenario:") ->
+                            style.scenarios.firstOrNull { it.id == id.removePrefix("scenario:") }
+                                ?.let { vm.setScenario(it) }
+                        else -> vm.setEnvironment(id)
+                    }
+                },
             )
+            if (selectedScenario != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    scenarioDetail(selectedScenario),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                createScenarioWarnings(selectedScenario).forEach { w ->
+                    Text(
+                        "⚠ $w",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (style.useCustomColors) {
+                    Text(
+                        "⚠ Tienes colores propios activados: pisarán el esquema de " +
+                            "colores y pueden cambiar el aspecto del escenario.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            } else if (style.scenarios.isEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Hint(
+                    "Puedes copiar escenarios de canciones de la comunidad en " +
+                        "Modificar y elegirlos aquí."
+                )
+            }
         }
 
         Section("Colores") {
@@ -209,7 +287,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     } else null
                 vm.create(
                     StyleSettings(style.intensity, if (style.useCustomColors) style.colors else null),
-                    autoInstaller,
+                    scenario = style.scenarios.firstOrNull { it.id == st.scenarioId },
+                    autoInstaller = autoInstaller,
                 )
             },
             enabled = st.canCreate,
@@ -225,6 +304,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
+
+    st.notice?.let { Hint(it) }
 
     val stats = st.stats
     if (stats != null) {
