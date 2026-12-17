@@ -29,14 +29,30 @@ import kotlinx.coroutines.delay
 /**
  * Reproductor de audio sencillo con play/pausa y barra de progreso
  * deslizable para saltar a cualquier parte de la canción. Se usa en Crear
- * mapas (escuchar la canción elegida antes de crear) y en la ficha de
- * «Mis músicas». El reproductor se libera al cambiar de archivo o al salir
- * de la sección, así nunca suenan dos audios a la vez.
+ * mapas (escuchar la canción elegida antes de crear), en la ficha de
+ * «Mis músicas» y en la lista de «Música». El reproductor se libera al
+ * cambiar de archivo o al salir de la sección, así nunca suenan dos audios
+ * a la vez.
+ *
+ * Con [autoPlay] la canción empieza a sonar en cuanto está preparada, sin
+ * pulsar ningún botón: es el comportamiento de la lista de «Música» al
+ * tocar una canción. En Crear y en la ficha no se usa, para que el audio
+ * no arranque por sorpresa al elegir un archivo o abrir una canción a
+ * modificar. [toggleSignal] permite pausar/reanudar desde fuera (tocar de
+ * nuevo la canción ya seleccionada en la lista) sin reiniciarla.
  */
 @Composable
-internal fun AudioPlayerRow(uri: Uri, caption: String? = null) {
+internal fun AudioPlayerRow(
+    uri: Uri,
+    caption: String? = null,
+    autoPlay: Boolean = false,
+    toggleSignal: Int = 0,
+) {
     val context = LocalContext.current
     var playing by remember(uri) { mutableStateOf(false) }
+    // Intención de reproducción: con autoplay nace en true y el audio
+    // arranca solo al prepararse; pausar/reanudar la cambia.
+    var wantPlaying by remember(uri) { mutableStateOf(autoPlay) }
     var prepared by remember(uri) { mutableStateOf(false) }
     var failed by remember(uri) { mutableStateOf(false) }
     var durationMs by remember(uri) { mutableIntStateOf(0) }
@@ -51,13 +67,23 @@ internal fun AudioPlayerRow(uri: Uri, caption: String? = null) {
             player.setOnPreparedListener {
                 prepared = true
                 durationMs = it.duration.coerceAtLeast(0)
+                if (wantPlaying) {
+                    try {
+                        it.start()
+                        playing = true
+                    } catch (e: Exception) {
+                        failed = true
+                        playing = false
+                    }
+                }
             }
             player.setOnCompletionListener {
                 playing = false
+                wantPlaying = false
                 positionMs = 0
                 try { it.seekTo(0) } catch (e: Exception) { /* se reinicia al dar play */ }
             }
-            player.setOnErrorListener { _, _, _ -> failed = true; playing = false; true }
+            player.setOnErrorListener { _, _, _ -> failed = true; playing = false; wantPlaying = false; true }
             player.prepareAsync()
         } catch (e: Exception) {
             failed = true
@@ -69,6 +95,28 @@ internal fun AudioPlayerRow(uri: Uri, caption: String? = null) {
                 // Ya estaba parado o sin preparar: se libera igual.
             }
             player.release()
+        }
+    }
+
+    // Tocar de nuevo la canción seleccionada pausa/reanuda sin reiniciar.
+    var handledToggle by remember(uri) { mutableIntStateOf(toggleSignal) }
+    LaunchedEffect(toggleSignal) {
+        if (toggleSignal == handledToggle) return@LaunchedEffect
+        handledToggle = toggleSignal
+        wantPlaying = !wantPlaying
+        if (prepared && !failed) {
+            try {
+                if (wantPlaying) {
+                    player.start()
+                    playing = true
+                } else {
+                    player.pause()
+                    playing = false
+                }
+            } catch (e: Exception) {
+                failed = true
+                playing = false
+            }
         }
     }
 
@@ -97,9 +145,11 @@ internal fun AudioPlayerRow(uri: Uri, caption: String? = null) {
                         if (playing) {
                             player.pause()
                             playing = false
+                            wantPlaying = false
                         } else if (prepared) {
                             player.start()
                             playing = true
+                            wantPlaying = true
                         }
                     } catch (e: Exception) {
                         failed = true

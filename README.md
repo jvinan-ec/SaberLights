@@ -130,10 +130,11 @@ añadas canciones nuevas. La duración, el artista/álbum reales y la carátula 
 leen bajo demanda solo de las filas visibles, con caché, para que la primera
 lista aparezca al instante.
 
-Al tocar una canción se despliega su **reproductor** (play/pausa y barra
-deslizable) y el botón **«Crear mapa con esta canción»**, que la lleva a «Crear
-mapas» ya seleccionada, con su título y artista y la detección de BPM de
-siempre. Solo suena una canción a la vez.
+Al tocar una canción **empieza a sonar automáticamente** y se despliega su
+**reproductor** (play/pausa y barra deslizable; tocar de nuevo la misma
+canción pausa/reanuda sin reiniciarla) y el botón **«Crear mapa con esta
+canción»**, que la lleva a «Crear mapas» ya seleccionada, con su título y
+artista y la detección de BPM de siempre. Solo suena una canción a la vez.
 
 Ojo con los nombres: **«Música»** es la música de tu dispositivo; **«Mis
 músicas»** son los mapas ya instalados en CustomLevels.

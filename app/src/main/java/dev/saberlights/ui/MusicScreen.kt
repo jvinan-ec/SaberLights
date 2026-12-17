@@ -58,8 +58,10 @@ import kotlinx.coroutines.launch
 /**
  * «Música»: las canciones del dispositivo de las carpetas elegidas en
  * Ajustes → Biblioteca, en lista con carátula, buscador e índice alfabético
- * lateral. Al tocar una canción se despliega su reproductor y el botón
- * «Crear mapa», que la lleva a Crear mapas ya seleccionada.
+ * lateral. Al tocar una canción empieza a sonar automáticamente y se
+ * despliega su reproductor con el botón «Crear mapa», que la lleva a Crear
+ * mapas ya seleccionada. Tocar de nuevo la misma canción pausa/reanuda sin
+ * reiniciarla ni plegar la fila.
  *
  * No confundir con «Mis músicas», que son los mapas instalados en
  * CustomLevels.
@@ -75,6 +77,8 @@ fun MusicTab(
 
     var query by remember { mutableStateOf("") }
     var selectedUri by remember { mutableStateOf<String?>(null) }
+    // Cada toque sobre la canción ya seleccionada pausa/reanuda su audio.
+    var toggleSignal by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -197,8 +201,15 @@ fun MusicTab(
                             details = st.details[track.uri],
                             cover = if (track.uri in st.details) vm.coverFor(track) else null,
                             expanded = selectedUri == track.uri,
+                            toggleSignal = toggleSignal,
                             onToggle = {
-                                selectedUri = if (selectedUri == track.uri) null else track.uri
+                                if (selectedUri == track.uri) {
+                                    // Misma canción: pausa/reanuda, sin reiniciar.
+                                    toggleSignal++
+                                } else {
+                                    // Canción nueva: se selecciona y suena sola.
+                                    selectedUri = track.uri
+                                }
                             },
                             onVisible = { vm.loadDetails(track) },
                             onCreateMap = { onCreateMap(track, st.details[track.uri]) },
@@ -244,8 +255,9 @@ fun MusicTab(
 
 /**
  * Fila de canción estilo Poweramp: carátula, título, artista/álbum,
- * duración y formato. Desplegada muestra el reproductor con barra
- * deslizable y el botón «Crear mapa».
+ * duración y formato. Al tocarla empieza a sonar automáticamente;
+ * desplegada muestra el reproductor con barra deslizable y el botón
+ * «Crear mapa».
  */
 @Composable
 private fun MusicTrackRow(
@@ -253,6 +265,7 @@ private fun MusicTrackRow(
     details: MusicTrackDetails?,
     cover: android.graphics.Bitmap?,
     expanded: Boolean,
+    toggleSignal: Int,
     onToggle: () -> Unit,
     onVisible: () -> Unit,
     onCreateMap: () -> Unit,
@@ -317,11 +330,14 @@ private fun MusicTrackRow(
             }
             if (expanded) {
                 Spacer(Modifier.height(10.dp))
-                // Solo suena esta canción: al desplegar otra o salir de la
-                // sección, este reproductor se libera.
+                // Suena automáticamente al seleccionarla. Solo suena esta
+                // canción: al elegir otra o salir de la sección, este
+                // reproductor se libera.
                 AudioPlayerRow(
                     Uri.parse(track.uri),
                     caption = track.fileName,
+                    autoPlay = true,
+                    toggleSignal = toggleSignal,
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
