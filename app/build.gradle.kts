@@ -12,8 +12,8 @@ android {
         applicationId = "dev.saberlights"
         minSdk = 29
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.13.0"
+        versionCode = 16
+        versionName = "0.14.0"
 
         // El S24 Ultra (y casi todos los móviles actuales) son arm64
         ndk {

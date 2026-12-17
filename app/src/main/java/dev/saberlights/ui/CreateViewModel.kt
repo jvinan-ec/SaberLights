@@ -12,6 +12,8 @@ import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.PcmAudio
 import dev.saberlights.android.VorbisEncoder
 import dev.saberlights.core.CoverCandidate
+import dev.saberlights.core.Trim
+import dev.saberlights.core.TrimSpec
 import dev.saberlights.core.SavedScenario
 import dev.saberlights.core.audio.AudioAnalyzer
 import dev.saberlights.core.audio.AudioFeatures
@@ -61,6 +63,12 @@ data class CreateState(
     val coverJpeg: ByteArray? = null,
     /** Qué carátula se eligió (álbum · fuente), para mostrarlo en Crear. */
     val coverLabel: String? = null,
+    /** Recorte de la música para el mapa: solo entra el trozo elegido. */
+    val trimEnabled: Boolean = false,
+    val trimStartSec: Double = 0.0,
+    val trimEndSec: Double = 0.0,
+    /** Fundido de entrada y salida del trozo, en segundos (0, 1 o 2). */
+    val trimFadeSec: Double = 0.0,
     val busy: String? = null,
     val progress: Float? = null,
     val error: String? = null,
@@ -78,7 +86,10 @@ data class CreateState(
 ) {
     val loaded get() = detectedBpm != null
     val parsedBpm: Double? get() = bpmText.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it in 40.0..400.0 }
-    val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null
+    val trimSpec get() = TrimSpec(trimStartSec, trimEndSec, trimFadeSec)
+    /** Error del recorte si está activado y no vale; null si vale o está apagado. */
+    val trimError: String? get() = if (trimEnabled) Trim.validate(trimSpec, durationSec) else null
+    val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null && trimError == null
 }
 
 /** Estilo que se comparte con la pestaña de luces. */
@@ -155,6 +166,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
                     artist = artistHint?.takeIf { it.isNotBlank() } ?: meta.artist,
                     durationSec = decoded.durationSec,
+                    trimEndSec = decoded.durationSec,
                     detectedBpm = beatGrid.bpm,
                     bpmText = fmtBpm(beatGrid.bpm),
                 )
@@ -181,6 +193,22 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     /** Vuelve a la portada generada con los colores del mapa. */
     fun clearCover() = _state.update {
         it.copy(coverJpeg = null, coverLabel = null, stats = null, savedTo = null)
+    }
+
+    fun setTrimEnabled(on: Boolean) = _state.update {
+        it.copy(trimEnabled = on, stats = null, savedTo = null, installedTo = null, installError = null)
+    }
+
+    fun setTrimRange(startSec: Double, endSec: Double) = _state.update { st ->
+        st.copy(
+            trimStartSec = startSec.coerceIn(0.0, st.durationSec),
+            trimEndSec = endSec.coerceIn(0.0, st.durationSec),
+            stats = null, savedTo = null, installedTo = null, installError = null,
+        )
+    }
+
+    fun setTrimFade(sec: Double) = _state.update {
+        it.copy(trimFadeSec = sec, stats = null, savedTo = null, installedTo = null, installError = null)
     }
 
     fun setTitle(v: String) = _state.update { it.copy(title = v, stats = null, savedTo = null, installedTo = null, installError = null) }
@@ -243,8 +271,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         scenario: SavedScenario? = null,
         autoInstaller: (suspend (ByteArray) -> String)? = null,
     ) {
-        val audio = pcm ?: return
-        val features0 = analysis ?: return
+        val fullAudio = pcm ?: return
+        val featuresFull = analysis ?: return
         val st = _state.value
         val bpm = st.parsedBpm ?: return
         viewModelScope.launch {
@@ -252,10 +280,33 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 var previews: List<MapPreview> = emptyList()
                 val result = withContext(Dispatchers.Default) {
-                    // 1. Rejilla: la detectada, o la fase para el BPM que haya escrito el usuario
+                    // 0. Recorte: si está activado, el mapa se crea solo con el
+                    // trozo elegido (con sus fundidos). El archivo original no
+                    // se toca: se recorta el PCM ya decodificado en memoria.
+                    val trimming = st.trimEnabled && st.trimSpec.isActive(fullAudio.durationSec)
+                    val audio = if (trimming) {
+                        _state.update { it.copy(busy = "Recortando la música…") }
+                        PcmAudio(
+                            Trim.apply(fullAudio.samples, fullAudio.channels, fullAudio.sampleRate, st.trimSpec),
+                            fullAudio.channels, fullAudio.sampleRate,
+                        )
+                    } else fullAudio
+                    val features0 = if (trimming) {
+                        val mono0 = audio.toAnalysisMono()
+                        AudioAnalyzer.analyze(mono0.samples, mono0.sampleRate)
+                    } else featuresFull
+
+                    // 1. Rejilla: la detectada, o la fase para el BPM que haya escrito el usuario.
+                    // Con recorte la fase se busca sobre el trozo, para que las
+                    // notas caigan sincronizadas desde su primer segundo.
                     val detected = grid
-                    val g = if (detected != null && abs(detected.bpm - bpm) < 0.005) detected
-                    else TempoTracker.track(features0, bpm, exact = true)
+                    val bpmEdited = st.detectedBpm == null || abs(st.detectedBpm - bpm) >= 0.005
+                    val g = when {
+                        trimming && bpmEdited -> TempoTracker.track(features0, bpm, exact = true)
+                        trimming -> TempoTracker.track(features0, bpm)
+                        detected != null && abs(detected.bpm - bpm) < 0.005 -> detected
+                        else -> TempoTracker.track(features0, bpm, exact = true)
+                    }
 
                     // 2. Silencio inicial para que los beats caigan en beats enteros del mapa
                     val padFrames = (g.paddingSec * audio.sampleRate).roundToInt()

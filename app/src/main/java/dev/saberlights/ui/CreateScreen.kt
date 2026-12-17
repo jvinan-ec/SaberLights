@@ -22,6 +22,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +54,9 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         if (uri != null) vm.pickAudio(uri)
     }
     val quest = LocalQuestUi.current
+    // Posición del reproductor y petición de escuchar solo el recorte.
+    var playerPositionMs by remember(st.sourceUri) { mutableIntStateOf(0) }
+    var segmentSignal by remember(st.sourceUri) { mutableIntStateOf(0) }
 
     SectionColumn {
     OutlinedButton(
@@ -112,9 +118,23 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 AudioPlayerRow(
                     uri,
                     caption = "Escúchala antes de crear el mapa; desliza la barra para saltar a cualquier parte.",
+                    onPositionChanged = { playerPositionMs = it },
+                    segmentStartMs = (st.trimStartSec * 1000).toInt(),
+                    segmentEndMs = (st.trimEndSec * 1000).toInt(),
+                    segmentSignal = segmentSignal,
                 )
             }
         }
+
+        TrimSection(
+            st = st,
+            enabled = !busy,
+            playerPositionMs = playerPositionMs,
+            onEnabled = vm::setTrimEnabled,
+            onRange = vm::setTrimRange,
+            onFade = vm::setTrimFade,
+            onListenTrim = { segmentSignal++ },
+        )
 
         CoverSearchSection(
             resetKey = "create-${st.sourceName}-${st.durationSec}",
