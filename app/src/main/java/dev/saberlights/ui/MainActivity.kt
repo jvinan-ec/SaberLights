@@ -17,8 +17,9 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val createVm: CreateViewModel by viewModels()
     private val musicVm: MusicViewModel by viewModels()
+    private val wifiVm: WifiViewModel by viewModels()
 
-    /** Sección visible: 0 Crear, 1 Música, 2 Modificar, 3 Escenarios, 4 Mis músicas, 5 Ajustes. */
+    /** Sección visible: 0 Crear, 1 Música, 2 Modificar, 3 Escenarios, 4 Mis músicas, 5 WiFi, 6 Ajustes. */
     private var tab by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,7 +27,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState != null) tab = savedInstanceState.getInt("tab", 0)
         else handleIntent(intent)
-        setContent { SaberLightsTheme { MainScreen(vm, createVm, musicVm, tab, onTab = { tab = it }) } }
+        setContent { SaberLightsTheme { MainScreen(vm, createVm, musicVm, wifiVm, tab, onTab = { tab = it }) } }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

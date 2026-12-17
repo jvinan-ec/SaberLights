@@ -750,6 +750,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Mapa abierto listo para enviar por WiFi: el generado con luces si ya
+     * se generó; si no, la canción instalada tal cual (sin su respaldo).
+     */
+    fun currentMapZip(): Pair<String, ByteArray>? {
+        val summary = _state.value.summary ?: return null
+        output?.let { return (_state.value.outputName ?: "${safeName(summary.songName)}.zip") to it }
+        val files = originalFiles
+        if (files != null) {
+            val clean = files.filterKeys { !it.startsWith("SaberLights-backup/") }
+            return "${safeName(summary.songName)}.zip" to MapPackage.fromFiles(clean).toZip()
+        }
+        return originalZip?.let { "${safeName(summary.songName)}.zip" to it }
+    }
+
     /** Instala el mapa ya generado en CustomLevels (reintento o carpeta elegida después). */
     fun installNow() {
         val bytes = output ?: return

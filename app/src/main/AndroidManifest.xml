@@ -9,6 +9,13 @@
       apps desconocidas y confirmar cada instalación.
     -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!--
+      Enviar mapas por WiFi en la red local: estado de la WiFi y bloqueo
+      multicast para descubrir/anunciar SaberLights por mDNS (NSD). Sin
+      permiso de ubicación: no se lee el nombre de la red ni se escanea.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!--
       La misma app funciona en móvil y en Meta Quest 3 como app 2D en panel.

@@ -34,7 +34,7 @@ import dev.saberlights.core.mapping.MapDifficulty
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
 @Composable
-fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> Unit) {
+fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> Unit, onSendWifi: (String, ByteArray) -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
     val style by styleVm.state.collectAsStateWithLifecycle()
     val busy = st.busy != null
@@ -331,6 +331,11 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     )
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { vm.outputZip()?.let { (name, bytes) -> onSendWifi(name, bytes) } },
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text("Enviar a mis Quest por WiFi") }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { saveLauncher.launch(st.outputName ?: "mapa.zip") },
