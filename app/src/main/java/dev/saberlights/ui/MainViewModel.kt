@@ -66,8 +66,16 @@ data class UiState(
     val sourceIsFolder: Boolean = false,
     /** Nombre de la carpeta de la canción cuando el origen es una carpeta. */
     val songFolderName: String? = null,
-    /** Canciones instaladas en CustomLevels, cuando se pide la lista. */
-    val installedSongs: List<InstalledSong>? = null,
+    /** Canciones instaladas en CustomLevels («Mis músicas»), ya cargadas. */
+    val library: List<InstalledSong>? = null,
+    /** Cargando el mosaico de «Mis músicas». */
+    val libraryLoading: Boolean = false,
+    /** Fallo al leer CustomLevels para «Mis músicas». */
+    val libraryError: String? = null,
+    /** Canción de «Mis músicas» abierta en Modificar (su ficha), si la hay. */
+    val ficha: InstalledSong? = null,
+    /** Audio del mapa abierto desde carpeta, para escucharlo en la ficha. */
+    val audioUri: Uri? = null,
     /** Respaldo creado al guardar en la carpeta, para poder restaurar. */
     val backupPath: String? = null,
     /** Mensaje de guardado en la carpeta de la canción. */
@@ -83,6 +91,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Último estado conocido de CustomLevels, para no perderlo al reiniciar la pestaña. */
     private var customLevelsState: CustomLevelsStatus = CustomLevelsStatus.NotChosen
 
+    /** Biblioteca ya cargada y ficha abierta: sobreviven a abrir otro mapa. */
+    private var libraryState: List<InstalledSong>? = null
+    private var fichaState: InstalledSong? = null
+
     /** Preferencias que se conservan entre mapas y entre sesiones. */
     private fun remembered(): UiState = UiState(
         intensity = prefs.getString("intensity", null)
@@ -91,6 +103,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         colors = MapColors.deserialize(prefs.getString("colors", null)) ?: MapColors.DEFAULT,
         customLevels = customLevelsState,
         autoInstallCustomLevels = CustomLevelsInstaller.autoInstallEnabled(getApplication()),
+        library = libraryState,
+        ficha = fichaState,
     )
 
     private fun persist(st: UiState) {
@@ -134,6 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pendingModified = null
                 features = null
                 output = null
+                fichaState = null
                 _state.value = remembered().copy(
                     summary = summary,
                     previews = previews,
@@ -148,26 +163,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Lista las canciones instaladas en CustomLevels para elegir una. */
-    fun toggleInstalledSongs() {
-        if (_state.value.installedSongs != null) {
-            _state.update { it.copy(installedSongs = null) }
-            return
-        }
+    /**
+     * Carga «Mis músicas» (Info.dat + carátula de cada carpeta instalada).
+     * Con la biblioteca ya cargada no se relee salvo que se pida actualizar.
+     */
+    fun loadLibrary(force: Boolean = false) {
+        if (_state.value.libraryLoading) return
+        if (!force && libraryState != null) return
         viewModelScope.launch {
-            _state.update { it.copy(busy = "Buscando canciones instaladas…", error = null) }
+            _state.update { it.copy(libraryLoading = true, libraryError = null) }
             try {
                 val songs = withContext(Dispatchers.IO) {
                     SongFolderAccess.listInstalledSongs(getApplication())
                 }
-                _state.update { it.copy(busy = null, installedSongs = songs) }
-                if (songs.isEmpty()) {
-                    _state.update {
-                        it.copy(notice = "No hay canciones con Info.dat en la carpeta CustomLevels elegida.")
-                    }
-                }
+                libraryState = songs
+                _state.update { it.copy(libraryLoading = false, library = songs) }
             } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "No se pudo leer CustomLevels.") }
+                _state.update {
+                    it.copy(
+                        libraryLoading = false,
+                        libraryError = e.message ?: "No se pudo leer CustomLevels.",
+                    )
+                }
             }
         }
     }
@@ -176,19 +193,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openPickedSongFolder(treeUri: Uri) =
         openSongFolder(SongFolderAccess.refForPickedTree(treeUri), takePermission = true)
 
-    /** Abre la carpeta de una canción instalada (de la lista o elegida suelta). */
-    fun openSongFolder(ref: SongFolderRef, takePermission: Boolean = false) {
+    /** Abre la carpeta de una canción instalada (de «Mis músicas» o elegida suelta). */
+    fun openSongFolder(
+        ref: SongFolderRef,
+        takePermission: Boolean = false,
+        ficha: InstalledSong? = null,
+    ) {
         viewModelScope.launch {
             _state.update { it.copy(busy = "Leyendo la carpeta de la canción…", error = null) }
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     SongFolderAccess.readSongFolder(getApplication(), ref, takePermission)
                 }
-                val summary = withContext(Dispatchers.Default) {
-                    LightPipeline.inspect(MapPackage.fromFiles(loaded.files))
+                val (summary, previews) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(loaded.files)
+                    LightPipeline.inspect(pkg) to MapPreviewReader.read(pkg)
                 }
                 val backup = withContext(Dispatchers.IO) {
                     SongFolderAccess.latestBackup(getApplication(), ref)
+                }
+                val audioUri = withContext(Dispatchers.IO) {
+                    SongFolderAccess.songAudioUri(getApplication(), ref)
                 }
                 originalZip = null
                 originalFiles = loaded.files
@@ -196,8 +221,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pendingModified = null
                 features = null
                 output = null
+                fichaState = ficha ?: libraryState?.firstOrNull { it.ref == ref }
                 _state.value = remembered().copy(
                     summary = summary,
+                    previews = previews,
+                    audioUri = audioUri,
                     sourceName = loaded.folderName,
                     sourceIsFolder = true,
                     songFolderName = loaded.folderName,
@@ -253,8 +281,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val loaded = withContext(Dispatchers.IO) {
                     SongFolderAccess.readSongFolder(getApplication(), ref)
                 }
-                val summary = withContext(Dispatchers.Default) {
-                    LightPipeline.inspect(MapPackage.fromFiles(loaded.files))
+                val (summary, previews) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(loaded.files)
+                    LightPipeline.inspect(pkg) to MapPreviewReader.read(pkg)
                 }
                 originalFiles = loaded.files
                 pendingModified = null
@@ -264,6 +293,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         busy = null,
                         summary = summary,
+                        previews = previews,
+                        previewGenerated = false,
                         results = null,
                         folderSavedTo = null,
                         notice = "Original restaurado desde $restoredFrom en la carpeta ${loaded.folderName}.",
@@ -410,7 +441,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 CustomLevelsInstaller.rememberFolder(getApplication(), uri)
             }
             customLevelsState = status
-            _state.update { it.copy(customLevels = status, installError = null) }
+            // Otra carpeta: la biblioteca anterior ya no vale.
+            libraryState = null
+            fichaState = null
+            _state.update {
+                it.copy(customLevels = status, installError = null, library = null, ficha = null)
+            }
         }
     }
 

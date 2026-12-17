@@ -1,14 +1,20 @@
-# SaberLights — v0.7.1
+# SaberLights — v0.8.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
 
-## Pestaña «Crear mapa»
+La app se organiza en cinco secciones —**Crear mapas**, **Modificar música**,
+**Copiar escenario**, **Mis músicas** y **Ajustes**— con barra inferior en el móvil
+y barra lateral de objetivos grandes en el panel de Quest. Los textos largos de
+ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla limpia.
+
+## Sección «Crear mapas»
 
 1. Elige una canción del móvil (mp3, ogg, m4a, wav…).
 2. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
    mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
-3. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), intensidad de luces,
+3. Elige dificultades (Fácil, Normal, Difícil, Experto, Experto+), extras (paredes,
+   bombas y arcos/cadenas, cada uno con su interruptor), intensidad de luces,
    entorno y colores.
 4. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y una portada.
@@ -49,16 +55,19 @@ App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el m
 
 ### Extras opcionales
 
-En la sección **Extras** de «Crear mapa» hay dos casillas, activadas por defecto. En Fácil
-no se añade nada de esto.
+En la sección **Extras** de «Crear mapas» hay tres interruptores, activados por defecto:
+**Paredes**, **Bombas** y **Arcos y cadenas**, cada uno por separado (solo paredes, solo
+bombas, ambas o ninguna). La elección se recuerda entre sesiones. En Fácil no se añade
+nada de esto.
 
-**Paredes y bombas**
+**Paredes**
 - **Paredes laterales** en las columnas exteriores durante las partes con energía: pilares
   cortos al ritmo o raíles continuos que forman un pasillo en los drops. Nunca tapan una nota
   de esa columna (0.15 s de margen). Los sables las atraviesan; solo son visuales.
 - **Paredes de agacharse** (desde Difícil) y **de esquivar** (columna central, desde Experto)
   solo en pausas sin notas, como el corte antes de un drop, con 0.3 s libres antes y después.
   En una pausa larga van al final, justo antes de que vuelva la música.
+**Bombas**
 - **Bombas** (desde Difícil) en celdas por las que no pasa ningún sable: se calcula el
   recorrido de cada mano entre su nota anterior y la siguiente, y nunca en el centro de la vista.
 
@@ -83,9 +92,9 @@ Los arcos y cadenas solo existen en el formato v3, que es el que usa la app.
 
 ## Vista previa del mapa
 
-Al crear un mapa (debajo de «Mapa listo») y en la pestaña «Luces» (al abrir un mapa y
+Al crear un mapa (debajo de «Mapa listo») y en «Modificar música» (al abrir un mapa y
 después de generar las luces) aparece una **imagen de todo el mapa**, con un selector de
-dificultad (por defecto, la más alta):
+dificultad (por defecto, la más alta). La leyenda completa está tras el ℹ️ de la sección:
 
 - La canción se parte en líneas de varios compases (8 en el móvil, más en el panel ancho de
   la Quest); el número a la izquierda es el compás donde empieza cada línea.
@@ -99,19 +108,31 @@ dificultad (por defecto, la más alta):
 La imagen la dibuja el núcleo en Kotlin puro (`core/preview`), así que se prueba en el PC
 igual que el resto. Lee mapas v2 (BeatSage) y v3.
 
-## Pestaña «Luces»
+## Sección «Mis músicas»
+
+Las canciones instaladas en la carpeta **CustomLevels**, en mosaico de carátulas con
+título, artista y dificultades presentes. Solo se lee el `Info.dat` y la carátula de cada
+carpeta, nunca el audio ni los mapas completos. Hay buscador por título o artista (sin
+importar acentos), filtro por dificultad, orden por título, artista o recientes, y
+detección de **duplicadas** (mismo título y artista en varias carpetas, con marca en la
+carátula y filtro «Solo duplicadas»).
+
+Al tocar una canción se abre su **ficha** en «Modificar música»: carátula, datos,
+dificultades, botón para escuchar el audio del mapa y la vista previa, antes de tocar
+nada.
+
+## Sección «Modificar música»
 
 Añade un show de luces (y, si quieres, tus colores) a un mapa existente, por ejemplo de
-BeatSage. Solo se sustituyen las luces clásicas (tipos 0-13): notas, obstáculos y datos de
+BeatSage. Se puede abrir desde «Mis músicas», eligiendo la carpeta de una canción
+instalada o abriendo un mapa .zip. Solo se sustituyen las luces clásicas (tipos 0-13): notas, obstáculos y datos de
 mods se conservan. Los mapas v2 anteriores a la 2.5.0 se marcan como 2.6.0 para que el
 juego entienda las transiciones de brillo.
 
 ### Desde la carpeta de una canción instalada (sin .zip)
 
-Con **«Abrir carpeta de canción instalada»** no hace falta cargar ningún .zip: si ya
-elegiste tu carpeta CustomLevels, la app lista las canciones instaladas (las que tienen
-`Info.dat`, con buscador si hay muchas) y eliges una; también puedes elegir cualquier
-carpeta de canción suelta con el selector del sistema. Al generar las luces, el botón
+No hace falta cargar ningún .zip: eliges la canción en «Mis músicas» (o cualquier
+carpeta de canción suelta con el selector del sistema) y se abre su ficha. Al generar las luces, el botón
 **«Guardar en la carpeta»** reescribe solo los archivos modificados (los `.dat` de
 dificultades y `Info.dat` si cambian colores o entorno) dentro de la misma carpeta: ni
 se crea un .zip ni aparece una carpeta duplicada. El audio y la carátula no se tocan.
@@ -153,6 +174,17 @@ guardar como .zip queda como opción secundaria también desde una carpeta.
 Intenso tiene estrobos rápidos; si molestan, el juego tiene su propia opción para reducir
 los destellos.
 
+## Sección «Copiar escenario»
+
+Presente en la navegación, todavía sin funcionalidad: guardar escenarios de la comunidad
+y aplicarlos a otros mapas es la siguiente fase. La explicación está tras su ℹ️.
+
+## Sección «Ajustes»
+
+Carpeta **CustomLevels** (elegir o cambiar, con su estado) e instalación automática,
+estilo por defecto (intensidad de luces y colores), extras al crear mapas (paredes,
+bombas y arcos/cadenas) y **Actualizaciones**. Todo se recuerda entre sesiones.
+
 ## Colores
 
 Se escriben en el Info.dat de dos formas, para que funcionen con y sin mods: el esquema
@@ -192,7 +224,7 @@ La misma app funciona en los dos sitios; no hay una versión «solo Quest».
 Android y Horizon OS no dejan escribir libremente en las carpetas de otra app,
 así que la app usa el selector del sistema (SAF):
 
-1. En la sección **«Carpeta CustomLevels»** (en las dos pestañas), pulsa
+1. En **Ajustes → «Carpeta CustomLevels»**, pulsa
    **«Seleccionar CustomLevels (SongCore, actual)»** —la ruta principal por
    defecto— o, solo si tu mod es el heredado,
    **«Seleccionar CustomLevels (SongLoader, heredada)»**. El selector se abre
@@ -227,9 +259,8 @@ en una carpeta nueva dentro de CustomLevels.
 
 ## Actualizaciones
 
-La app se actualiza desde **GitHub Releases** del repo público, sin tokens: en la
-sección **«Actualizaciones»** (al final de las dos pestañas) pulsa
-**«Buscar actualización»**. Si hay una versión más nueva publicada, la app descarga
+La app se actualiza desde **GitHub Releases** del repo público, sin tokens: en
+**Ajustes → «Actualizaciones»** pulsa **«Buscar actualización»**. Si hay una versión más nueva publicada, la app descarga
 su `.apk`, lo verifica (tamaño y sha256 si GitHub lo publica) y abre el instalador
 del sistema. Nunca se instala en silencio: la primera vez hay que permitir a
 SaberLights **instalar apps desconocidas** (la propia app te lleva a ese ajuste;
@@ -277,6 +308,7 @@ app/src/main/java/dev/saberlights/
     DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)
+    Library        Buscador, filtros, duplicadas y orden de «Mis músicas» (con tests)
     lights/        Generador del show de luces
     preview/       Lectura del mapa y dibujo de la vista previa
   android/         Decodificación (MediaCodec), codificador OGG (JNI), portada,

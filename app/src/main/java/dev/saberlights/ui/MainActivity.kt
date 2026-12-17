@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val createVm: CreateViewModel by viewModels()
 
-    /** Pestaña visible: 0 = Crear mapa, 1 = Luces. */
+    /** Sección visible: 0 Crear, 1 Modificar, 2 Escenarios, 3 Mis músicas, 4 Ajustes. */
     private var tab by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {

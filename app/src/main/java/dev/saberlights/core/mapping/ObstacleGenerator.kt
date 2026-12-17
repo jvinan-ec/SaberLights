@@ -71,6 +71,8 @@ class ObstacleGenerator(private val seed: Long = 23L) {
     /**
      * @param occupied otras cosas que ocupan celdas además de las notas (los eslabones de las
      *   cadenas): paredes y bombas las respetan, pero no se ponen bombas en su instante.
+     * @param includeWalls false = sin paredes (las bombas se generan igual, sin paredes que evitar).
+     * @param includeBombs false = sin bombas (las paredes se generan igual).
      */
     fun generate(
         notes: List<ColorNote>,
@@ -78,9 +80,13 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         features: AudioFeatures?,
         d: MapDifficulty,
         occupied: List<ColorNote> = emptyList(),
+        includeWalls: Boolean = true,
+        includeBombs: Boolean = true,
     ): Hazards {
         val p = plan(d)
-        if (notes.isEmpty() || (p.pillarsFrom == null && p.crouch == 0.0 && p.dodge == 0.0 && p.bombShare == 0.0)) {
+        if (notes.isEmpty() || (!includeWalls && !includeBombs) ||
+            (p.pillarsFrom == null && p.crouch == 0.0 && p.dodge == 0.0 && p.bombShare == 0.0)
+        ) {
             return Hazards.NONE
         }
         val rng = Random(seed + d.ordinal * 31)
@@ -92,9 +98,11 @@ class ObstacleGenerator(private val seed: Long = 23L) {
         val ctx = Context(notes.sortedBy { it.beat }, (notes + occupied).sortedBy { it.beat }, period)
 
         val walls = ArrayList<Obstacle>()
-        gapWalls(ctx, p, rng, walls)
-        sideWalls(ctx, p, sections, rng, walls)
-        val bombs = bombs(ctx, p, sections, rng, walls, d)
+        if (includeWalls) {
+            gapWalls(ctx, p, rng, walls)
+            sideWalls(ctx, p, sections, rng, walls)
+        }
+        val bombs = if (includeBombs) bombs(ctx, p, sections, rng, walls, d) else emptyList()
         return Hazards(walls.sortedWith(compareBy({ it.beat }, { it.x })), bombs.sortedBy { it.beat })
     }
 

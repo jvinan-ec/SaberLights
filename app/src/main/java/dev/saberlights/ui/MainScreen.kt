@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,15 +35,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,74 +76,228 @@ internal val CLASSIC_ENVIRONMENT_OPTIONS: List<Pair<String?, String>> = listOf(
 
 private val ENVIRONMENTS: List<Pair<String?, String>> = listOf<Pair<String?, String>>(null to "Mantener el del mapa") + CLASSIC_ENVIRONMENT_OPTIONS
 
-/** Pantalla principal: cabecera y dos pestañas. */
+/** Secciones de la app. El orden es el de la barra de navegación. */
+internal enum class AppSection(val label: String, val glyph: String, val title: String, val help: String) {
+    CREATE(
+        "Crear", "＋", "Crear mapas",
+        "Elige una canción (mp3, ogg, m4a, wav…) y la app detecta el ritmo y crea el mapa " +
+            "completo: notas de las dificultades que elijas, show de luces, colores y portada.\n\n" +
+            "Si has elegido la carpeta CustomLevels en Ajustes y la instalación automática está " +
+            "activada, el mapa se instala solo en las Quest y el .zip temporal se borra. Si no, " +
+            "guarda el .zip y descomprímelo a mano en una carpeta nueva dentro de CustomLevels.",
+    ),
+    MODIFY(
+        "Modificar", "✎", "Modificar música",
+        "Añade o sustituye el show de luces de un mapa que ya tengas, sin tocar sus notas.\n\n" +
+            "Puedes abrir una canción de «Mis músicas», elegir la carpeta de una canción instalada " +
+            "o abrir un mapa .zip (por ejemplo de BeatSage). Desde una carpeta, las luces se guardan " +
+            "en el sitio, sin crear ningún .zip, y antes se guarda un respaldo de los originales " +
+            "que puedes restaurar si no te gusta el resultado.\n\n" +
+            "Solo se sustituyen las luces clásicas: notas, paredes, bombas y datos de mods se conservan.",
+    ),
+    SCENARIOS(
+        "Escenarios", "◈", "Copiar escenario",
+        "Aquí podrás guardar el escenario (entorno y luces) de una canción de la comunidad en tu " +
+            "lista propia y aplicarlo al modificar otra canción o al crear un mapa desde cero.\n\n" +
+            "Todavía no está disponible: es la siguiente fase de mejoras. Antes hay que comprobar en " +
+            "mapas reales cómo referencia cada uno su escenario, para avisar si depende de un mod " +
+            "como Chroma y no romper el mapa al aplicarlo.",
+    ),
+    LIBRARY(
+        "Mis músicas", "♫", "Mis músicas",
+        "Las canciones instaladas en tu carpeta CustomLevels, en mosaico con su carátula. " +
+            "Busca por título o artista, filtra por dificultad o deja solo las duplicadas, " +
+            "y ordena por título, artista o recientes.\n\n" +
+            "Las que llevan la marca «Duplicada» comparten título y artista con otra carpeta. " +
+            "Toca una canción para abrir su ficha en Modificar: escuchar el audio, ver la vista " +
+            "previa del mapa y cambiar sus luces.",
+    ),
+    SETTINGS(
+        "Ajustes", "⚙", "Ajustes",
+        "La carpeta CustomLevels se elige una vez y la app la recuerda con permiso persistente. " +
+            "Con la instalación automática activada, al crear un mapa el .zip se descomprime solo " +
+            "dentro de ella y el zip temporal se borra.\n\n" +
+            "El estilo por defecto (intensidad y colores) y los extras de Crear mapas se recuerdan " +
+            "entre sesiones. En Actualizaciones puedes buscar e instalar la última versión " +
+            "publicada en GitHub Releases.",
+    ),
+}
+
+/**
+ * Pantalla principal: navegación por secciones (Crear · Modificar ·
+ * Escenarios · Mis músicas · Ajustes). En pantallas anchas y en el panel de
+ * Quest la barra va a la izquierda con objetivos grandes para el láser; en el
+ * móvil va abajo.
+ */
 @Composable
 fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, tab: Int, onTab: (Int) -> Unit) {
-    // En Quest la app se ve en un panel 2D ancho: contenido centrado y con un
-    // ancho máximo legible, y objetivos más grandes para el láser. En móvil
-    // quest=false y todo queda como estaba.
     val quest = isQuestDevice()
+    val section = AppSection.entries.getOrElse(tab) { AppSection.CREATE }
     // Detectar si la carpeta CustomLevels recordada sigue accesible.
     LaunchedEffect(tab) { vm.refreshCustomLevels() }
     CompositionLocalProvider(LocalQuestUi provides quest) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding()
-    ) {
-        Column(
-            if (quest) {
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxHeight()
-                    .widthIn(max = 980.dp)
-                    .fillMaxWidth()
-            } else {
-                Modifier.fillMaxSize()
-            }
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding()
         ) {
-            Column(
-                Modifier.padding(
-                    start = if (quest) 28.dp else 16.dp,
-                    end = if (quest) 28.dp else 16.dp,
-                    top = 12.dp,
-                )
-            ) { Header() }
-            TabRow(
-                selectedTabIndex = tab,
-                containerColor = MaterialTheme.colorScheme.background,
-                modifier = Modifier.padding(top = 8.dp),
-            ) {
-                Tab(
-                    selected = tab == 0, onClick = { onTab(0) },
-                    modifier = Modifier.questMinHeight(64.dp),
-                    text = { Text("Crear mapa") },
-                )
-                Tab(
-                    selected = tab == 1, onClick = { onTab(1) },
-                    modifier = Modifier.questMinHeight(64.dp),
-                    text = { Text("Luces") },
-                )
+            val wide = quest || maxWidth >= 840.dp
+            val content: @Composable () -> Unit = {
+                when (section) {
+                    AppSection.CREATE -> CreateTab(createVm, vm, onGoSettings = { onTab(AppSection.SETTINGS.ordinal) })
+                    AppSection.MODIFY -> ModifyTab(vm, onGoLibrary = { onTab(AppSection.LIBRARY.ordinal) })
+                    AppSection.SCENARIOS -> ScenariosTab()
+                    AppSection.LIBRARY -> LibraryTab(
+                        vm,
+                        onSong = { song ->
+                            vm.openSongFolder(song.ref, ficha = song)
+                            onTab(AppSection.MODIFY.ordinal)
+                        },
+                        onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
+                    )
+                    AppSection.SETTINGS -> SettingsTab(vm, createVm)
+                }
             }
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (quest) 28.dp else 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(if (quest) 20.dp else 14.dp),
-            ) {
-                if (tab == 0) CreateTab(createVm, vm) else LightsTab(vm)
-                UpdateSection()
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxHeight().width(if (quest) 112.dp else 88.dp),
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+                        AppSection.entries.forEach { s ->
+                            NavigationRailItem(
+                                selected = s == section,
+                                onClick = { onTab(s.ordinal) },
+                                modifier = Modifier.questMinHeight(76.dp),
+                                icon = { Text(s.glyph, fontSize = if (quest) 26.sp else 22.sp) },
+                                label = { Text(s.label, fontSize = if (quest) 15.sp else 12.sp) },
+                            )
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                        Column(
+                            Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = 980.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = if (quest) 28.dp else 20.dp)
+                        ) {
+                            Header(section)
+                            Box(Modifier.weight(1f)) { content() }
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(horizontal = 16.dp)) { Header(section) }
+                    Box(Modifier.weight(1f).padding(horizontal = 16.dp)) { content() }
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        AppSection.entries.forEach { s ->
+                            NavigationBarItem(
+                                selected = s == section,
+                                onClick = { onTab(s.ordinal) },
+                                icon = { Text(s.glyph, fontSize = 20.sp) },
+                                label = { Text(s.label, fontSize = 11.sp, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+/** Cabecera compacta: marca, título de la sección y su ayuda tras ℹ️. */
+@Composable
+private fun Header(section: AppSection) {
+    Column(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .background(Brush.horizontalGradient(listOf(SaberRed, SaberBlue)), RoundedCornerShape(2.dp))
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("SaberLights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    section.title,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            HelpButton(section.title, section.help)
+        }
     }
 }
 
-/** Pestaña "Luces": añade un show de luces a un mapa existente. */
+/** Icono ℹ️ que abre la ayuda en un diálogo, para mantener la pantalla limpia. */
 @Composable
-private fun LightsTab(vm: MainViewModel) {
+internal fun HelpButton(title: String, text: String) {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        Modifier
+            .size(if (LocalQuestUi.current) 56.dp else 44.dp)
+            .clickable { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("ℹ️", fontSize = if (LocalQuestUi.current) 26.sp else 20.sp)
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(text)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { open = false }, modifier = Modifier.questMinHeight(56.dp)) {
+                    Text("Entendido")
+                }
+            },
+        )
+    }
+}
+
+/** Sección «Copiar escenario»: presente, honesta, todavía sin funcionalidad. */
+@Composable
+private fun ScenariosTab() {
+    SectionColumn {
+        Section("Copiar escenario") {
+            Text(
+                "Próximamente.",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Guardar escenarios de la comunidad y aplicarlos a tus mapas llegará en la siguiente fase.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Columna con scroll para las secciones que no son el mosaico. */
+@Composable
+internal fun SectionColumn(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (LocalQuestUi.current) 20.dp else 14.dp),
+    ) { content() }
+}
+
+/** Sección «Modificar música»: ficha de la canción y luces, desde carpeta o .zip. */
+@Composable
+private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -158,334 +315,227 @@ private fun LightsTab(vm: MainViewModel) {
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> if (uri != null) vm.openPickedSongFolder(uri) }
     val quest = LocalQuestUi.current
-    var songSearch by remember { mutableStateOf("") }
 
-            Button(
-                onClick = {
-                    if (st.customLevels is CustomLevelsStatus.Accessible) vm.toggleInstalledSongs()
-                    else songFolderLauncher.launch(null)
-                },
-                enabled = st.busy == null,
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) {
-                Text(
-                    when {
-                        st.installedSongs != null -> "Ocultar canciones instaladas"
-                        st.sourceIsFolder -> "Abrir otra carpeta de canción"
-                        else -> "Abrir carpeta de canción instalada"
-                    }
-                )
-            }
-            Hint(
-                if (st.customLevels is CustomLevelsStatus.Accessible) {
-                    "Elige una canción ya instalada en CustomLevels y las luces se guardan " +
-                        "en su misma carpeta, sin crear ningún .zip."
-                } else {
-                    "Elige la carpeta de una canción instalada y las luces se guardan en " +
-                        "su misma carpeta, sin crear ningún .zip."
-                }
-            )
-
-            val installed = st.installedSongs
-            if (installed != null) {
-                Section("Canciones instaladas") {
-                    if (installed.size > 8) {
-                        OutlinedTextField(
-                            value = songSearch,
-                            onValueChange = { songSearch = it },
-                            label = { Text("Buscar canción") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    val filtered = installed.filter { song ->
-                        val q = songSearch.trim().lowercase()
-                        q.isEmpty() ||
-                            song.folderName.lowercase().contains(q) ||
-                            (song.title?.lowercase()?.contains(q) == true) ||
-                            (song.author?.lowercase()?.contains(q) == true)
-                    }
-                    if (filtered.isEmpty()) {
-                        Text(
-                            "Ninguna canción coincide con la búsqueda.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Column(
-                        Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        filtered.take(80).forEach { song ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .questMinHeight(64.dp)
-                                    .clickable(enabled = st.busy == null) { vm.openSongFolder(song.ref) }
-                                    .padding(vertical = 6.dp),
-                            ) {
-                                Text(song.title ?: song.folderName, fontWeight = FontWeight.SemiBold)
-                                val detail = listOfNotNull(
-                                    song.author?.takeIf { it.isNotBlank() },
-                                    song.folderName.takeIf { song.title != null },
-                                ).joinToString(" · ")
-                                if (detail.isNotBlank()) {
-                                    Text(
-                                        detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (filtered.size > 80) {
-                        Spacer(Modifier.height(6.dp))
-                        Hint("Se muestran 80 de ${filtered.size}. Usa el buscador para afinar.")
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { songFolderLauncher.launch(null) },
-                        enabled = st.busy == null,
-                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                    ) { Text("Elegir otra carpeta…") }
-                }
-            }
-
+    SectionColumn {
+        Button(
+            onClick = onGoLibrary,
+            enabled = st.busy == null,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Elegir de Mis músicas") }
+        OutlinedButton(
+            onClick = { songFolderLauncher.launch(null) },
+            enabled = st.busy == null,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Abrir carpeta de canción…") }
+        OutlinedButton(
+            onClick = { openLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+            enabled = st.busy == null,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text(if (st.summary == null) "Abrir mapa (.zip)" else "Abrir otro mapa (.zip)") }
+        if (quest) {
             OutlinedButton(
-                onClick = { openLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                onClick = { openAltLauncher.launch("application/zip") },
                 enabled = st.busy == null,
                 modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text(if (st.summary == null) "Abrir mapa (.zip de BeatSage)" else "Abrir otro mapa") }
+            ) { Text("Abrir con otro selector") }
+        }
 
-            if (quest) {
-                OutlinedButton(
-                    onClick = { openAltLauncher.launch("application/zip") },
-                    enabled = st.busy == null,
-                    modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                ) { Text("Abrir con otro selector") }
-            }
+        st.error?.let { ErrorCard(it, vm::dismissError) }
 
-            st.error?.let { ErrorCard(it, vm::dismissError) }
+        val summary = st.summary
+        if (summary != null) {
+            SongFicha(st)
 
-            CustomLevelsSection(
-                status = st.customLevels,
-                autoInstall = st.autoInstallCustomLevels,
-                enabled = st.busy == null,
-                onPicked = vm::onCustomLevelsPicked,
-                onToggleAuto = vm::setAutoInstallCustomLevels,
-            )
-
-            val summary = st.summary
-            if (summary == null && st.busy == null) {
-                Hint("Abre la carpeta de una canción instalada para modificarla en el sitio, o descarga un mapa en BeatSage (o cualquier mapa .zip) y la app le añade un show de luces sincronizado con la música.")
-            }
-
-            if (summary != null) {
-                Section("Canción") {
-                    Text(summary.songName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (summary.songAuthor.isNotBlank()) Text(summary.songAuthor, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(4.dp))
+            if (st.sourceIsFolder && st.backupPath != null && st.results == null) {
+                Section("Respaldo") {
                     Text(
-                        if (st.sourceIsFolder) {
-                            "Origen: carpeta ${st.songFolderName ?: ""} (se guarda en el sitio, sin .zip)"
-                        } else {
-                            "Origen: archivo .zip${st.sourceName?.let { " $it" } ?: ""}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        "${fmtBpm(summary.bpm)} BPM · entorno ${prettyEnv(summary.environment)}",
+                        "Hay un respaldo de los originales en ${st.backupPath}.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-
-                if (st.sourceIsFolder && st.backupPath != null && st.results == null) {
-                    Section("Respaldo") {
-                        Text(
-                            "Hay un respaldo de los originales en ${st.backupPath}.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = vm::restoreSongFolderBackup,
-                            enabled = st.busy == null,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        ) { Text("Restaurar original (respaldo)") }
-                    }
-                }
-
-                Section("Dificultades") {
-                    summary.difficulties.forEach { d ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .questMinHeight(64.dp)
-                                .clickable(enabled = st.busy == null) { vm.toggleDifficulty(d.ref.fileName) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = d.ref.fileName in st.selected,
-                                onCheckedChange = { vm.toggleDifficulty(d.ref.fileName) },
-                                enabled = st.busy == null,
-                            )
-                            Column {
-                                Text(d.ref.label)
-                                val lights = if (d.existingLights == 0) "sin luces" else "${d.existingLights} luces (se sustituyen)"
-                                Text(
-                                    "${d.noteCount} notas · $lights · ${d.format.name.lowercase()}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Section("Intensidad de luces") {
-                    IntensityPicker(st.intensity, enabled = st.busy == null, onPick = vm::setIntensity)
-                }
-
-                Section("Entorno") {
-                    if (!summary.classicEnvironment) {
-                        Text(
-                            "El entorno de este mapa (${prettyEnv(summary.environment)}) puede no mostrar estas luces. Te propongo uno clásico.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    EnvironmentPicker(ENVIRONMENTS, st.environment, enabled = st.busy == null, onPick = vm::setEnvironment)
-                }
-
-                Section("Colores") {
-                    ColorSection(
-                        useCustom = st.useCustomColors,
-                        colors = st.colors,
-                        enabled = st.busy == null,
-                        onUseCustom = vm::setUseCustomColors,
-                        onPreset = vm::applyPreset,
-                        onColor = vm::setColor,
-                    )
-                }
-
-                Button(
-                    onClick = vm::generate,
-                    enabled = st.canGenerate,
-                    modifier = Modifier.fillMaxWidth().height(if (quest) 64.dp else 52.dp),
-                ) { Text("Generar luces", fontSize = 16.sp) }
-            }
-
-            st.busy?.let { msg ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(msg)
-                    val p = st.progress
-                    if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-            }
-
-            st.notice?.let { Hint(it) }
-
-            val results = st.results
-            if (results != null) {
-                Section("Listo") {
-                    results.forEach { r ->
-                        Text("${r.difficulty.label}: ${r.eventCount} eventos de luz")
-                    }
                     Spacer(Modifier.height(8.dp))
-                    if (st.sourceIsFolder) {
-                        Button(
-                            onClick = vm::saveToSongFolder,
-                            enabled = st.busy == null && st.folderSavedTo == null,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        ) { Text("Guardar en la carpeta") }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { saveLauncher.launch(st.outputName ?: "mapa (luces).zip") },
+                    OutlinedButton(
+                        onClick = vm::restoreSongFolderBackup,
+                        enabled = st.busy == null,
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Restaurar original (respaldo)") }
+                }
+            }
+
+            Section(
+                "Luces",
+                help = "Elige las dificultades a las que se les genera el show de luces. " +
+                    "Las luces que ya tenga cada una se sustituyen; las notas no se tocan.",
+            ) {
+                summary.difficulties.forEach { d ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .questMinHeight(64.dp)
+                            .clickable(enabled = st.busy == null) { vm.toggleDifficulty(d.ref.fileName) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = d.ref.fileName in st.selected,
+                            onCheckedChange = { vm.toggleDifficulty(d.ref.fileName) },
                             enabled = st.busy == null,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        ) { Text("Guardar también como .zip") }
-                    } else {
-                        Button(
-                            onClick = { saveLauncher.launch(st.outputName ?: "mapa (luces).zip") },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        ) { Text("Guardar .zip") }
-                    }
-                    if (!st.sourceIsFolder && st.customLevels is CustomLevelsStatus.Accessible && st.installedTo == null) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = vm::installNow,
-                            enabled = st.busy == null,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        ) { Text("Instalar en CustomLevels") }
-                    }
-                    if (quest) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = vm::saveToDownloads,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        ) { Text("Guardar en Descargas de las Quest") }
-                    }
-                    st.folderSavedTo?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text(it, color = MaterialTheme.colorScheme.primary)
-                    }
-                    if (st.sourceIsFolder && st.backupPath != null) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = vm::restoreSongFolderBackup,
-                            enabled = st.busy == null,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        ) { Text("Restaurar original (respaldo)") }
-                    }
-                    st.savedTo?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Guardado como $it", color = MaterialTheme.colorScheme.primary)
-                    }
-                    st.installedTo?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text(it, color = MaterialTheme.colorScheme.primary)
-                    }
-                    st.installError?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text(it, color = MaterialTheme.colorScheme.error)
+                        )
+                        Column {
+                            Text(d.ref.label)
+                            val lights = if (d.existingLights == 0) "sin luces" else "${d.existingLights} luces (se sustituyen)"
+                            Text(
+                                "${d.noteCount} notas · $lights · ${d.format.name.lowercase()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-                Hint(
-                    if (st.sourceIsFolder) {
-                        if (st.folderSavedTo != null) {
-                            "Ya está guardado en la carpeta de la canción: abre Beat Saber y " +
-                                "búscala en los niveles personalizados. Si no te gusta, restaura el respaldo."
-                        } else {
-                            "Al guardar, solo se reescriben los archivos de luces en la carpeta " +
-                                "de la canción, con respaldo previo de los originales."
-                        }
-                    } else if (st.installedTo != null) {
-                        "Ya está instalado: abre Beat Saber y busca la canción en los niveles personalizados."
-                    } else {
-                        "Para jugarlo: copia el .zip a la Quest 3 y descomprímelo en la carpeta de canciones personalizadas de SongCore (Beat Saber modeado con ModsBeforeFriday o QuestPatcher), o elige arriba la carpeta CustomLevels para que se instale solo."
-                    }
+                Spacer(Modifier.height(10.dp))
+                Text("Intensidad", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(6.dp))
+                IntensityPicker(st.intensity, enabled = st.busy == null, onPick = vm::setIntensity)
+            }
+
+            Section(
+                "Entorno",
+                help = "El entorno es el escenario del mapa. Las luces clásicas que genera la app " +
+                    "se ven en los entornos clásicos; en algunos modernos pueden no mostrarse, " +
+                    "y por eso a veces se propone cambiarlo.",
+            ) {
+                if (!summary.classicEnvironment) {
+                    Text(
+                        "El entorno de este mapa (${prettyEnv(summary.environment)}) puede no mostrar estas luces. Te propongo uno clásico.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                EnvironmentPicker(ENVIRONMENTS, st.environment, enabled = st.busy == null, onPick = vm::setEnvironment)
+            }
+
+            Section("Colores") {
+                ColorSection(
+                    useCustom = st.useCustomColors,
+                    colors = st.colors,
+                    enabled = st.busy == null,
+                    onUseCustom = vm::setUseCustomColors,
+                    onPreset = vm::applyPreset,
+                    onColor = vm::setColor,
                 )
             }
 
-            st.previews?.let {
-                MapPreviewSection(
-                    it, st.previewColors,
-                    subtitle = if (st.previewGenerated) "Con las luces generadas." else "El mapa tal como lo has abierto, antes de generar las luces.",
-                )
+            Button(
+                onClick = vm::generate,
+                enabled = st.canGenerate,
+                modifier = Modifier.fillMaxWidth().height(if (quest) 64.dp else 52.dp),
+            ) { Text("Generar luces", fontSize = 16.sp) }
+        }
+
+        st.busy?.let { msg ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(msg)
+                val p = st.progress
+                if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
+        }
+
+        st.notice?.let { Hint(it) }
+
+        val results = st.results
+        if (results != null) {
+            Section("Listo") {
+                results.forEach { r ->
+                    Text("${r.difficulty.label}: ${r.eventCount} eventos de luz")
+                }
+                Spacer(Modifier.height(8.dp))
+                if (st.sourceIsFolder) {
+                    Button(
+                        onClick = vm::saveToSongFolder,
+                        enabled = st.busy == null && st.folderSavedTo == null,
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Guardar en la carpeta") }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { saveLauncher.launch(st.outputName ?: "mapa (luces).zip") },
+                        enabled = st.busy == null,
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Guardar también como .zip") }
+                } else {
+                    Button(
+                        onClick = { saveLauncher.launch(st.outputName ?: "mapa (luces).zip") },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Guardar .zip") }
+                }
+                if (!st.sourceIsFolder && st.customLevels is CustomLevelsStatus.Accessible && st.installedTo == null) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = vm::installNow,
+                        enabled = st.busy == null,
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Instalar en CustomLevels") }
+                }
+                if (quest) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = vm::saveToDownloads,
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Guardar en Descargas de las Quest") }
+                }
+                st.folderSavedTo?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.primary)
+                }
+                if (st.sourceIsFolder && st.backupPath != null) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = vm::restoreSongFolderBackup,
+                        enabled = st.busy == null,
+                        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                    ) { Text("Restaurar original (respaldo)") }
+                }
+                st.savedTo?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Guardado como $it", color = MaterialTheme.colorScheme.primary)
+                }
+                st.installedTo?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.primary)
+                }
+                st.installError?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            Hint(
+                when {
+                    st.folderSavedTo != null ->
+                        "Ya está guardado en la carpeta: búscala en los niveles personalizados de Beat Saber."
+                    st.sourceIsFolder ->
+                        "Al guardar solo se reescriben los archivos de luces, con respaldo previo."
+                    st.installedTo != null ->
+                        "Ya está instalado: búscala en los niveles personalizados de Beat Saber."
+                    else ->
+                        "Para jugarlo, descomprime el .zip en una carpeta nueva dentro de CustomLevels, " +
+                            "o elige la carpeta en Ajustes para que se instale solo."
+                }
+            )
+        }
+
+        st.previews?.let {
+            MapPreviewSection(
+                it, st.previewColors,
+                subtitle = if (st.previewGenerated) "Con las luces generadas." else "El mapa tal como está ahora, antes de generar las luces.",
+            )
+        }
+    }
 }
 
 /**
  * Carpeta CustomLevels: se elige una vez con el selector del sistema (SAF) y
- * la app la recuerda con permiso persistente. Con la instalación automática
- * activada, al crear un mapa el .zip se descomprime solo dentro de ella y el
- * zip temporal se borra. Sin carpeta elegida, todo sigue como antes.
+ * la app la recuerda con permiso persistente. Vive en Ajustes.
  */
 @Composable
 internal fun CustomLevelsSection(
@@ -499,45 +549,41 @@ internal fun CustomLevelsSection(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> if (uri != null) onPicked(uri) }
 
-    Section("Carpeta CustomLevels") {
+    Section(
+        "Carpeta CustomLevels",
+        help = "Ruta principal por defecto, la actual (ModsBeforeFriday / SongCore):\n" +
+            CustomLevelsPaths.SONGCORE + "/\n\n" +
+            "Solo si tu mod es el heredado (BMBF / SongLoader):\n" +
+            CustomLevelsPaths.SONGLOADER + "/\n\n" +
+            "El selector se abre en la ruta elegida si existe; si no, navega hasta ella a mano " +
+            "y confirma el acceso. Con la instalación automática activada, al crear un mapa el " +
+            ".zip se descomprime solo dentro de esta carpeta y el zip temporal se borra. " +
+            "Nunca se sobrescribe una carpeta existente.",
+    ) {
         when (status) {
             is CustomLevelsStatus.Accessible -> Text(
-                "Detectada: ${status.folderName}. Al crear un mapa se instalará " +
-                    "automáticamente en una carpeta nueva y el zip temporal se borrará.",
+                "Detectada: ${status.folderName}",
                 color = MaterialTheme.colorScheme.primary,
             )
             is CustomLevelsStatus.Inaccessible -> Text(
-                "La carpeta recordada${status.folderName?.let { " ($it)" } ?: ""} ya no está " +
-                    "accesible. Elígela de nuevo para reactivar la instalación automática.",
+                "La carpeta recordada${status.folderName?.let { " ($it)" } ?: ""} ya no está accesible. Elígela de nuevo.",
                 color = MaterialTheme.colorScheme.error,
             )
             CustomLevelsStatus.NotChosen -> Text(
-                "Sin elegir. Elige la carpeta CustomLevels una vez y los mapas " +
-                    "se instalarán automáticamente al crearlos.",
+                "Sin elegir todavía.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(6.dp))
         if (status is CustomLevelsStatus.Accessible &&
             !status.folderName.equals("CustomLevels", ignoreCase = true)
         ) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "Ojo: la carpeta elegida no se llama CustomLevels. Si no es la de " +
-                    "canciones personalizadas de Beat Saber, cámbiala abajo.",
+                "Ojo: la carpeta elegida no se llama CustomLevels. Si no es la de canciones personalizadas, cámbiala abajo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Hint(
-            "Ruta principal por defecto, la actual (ModsBeforeFriday / SongCore):\n" +
-                CustomLevelsPaths.SONGCORE + "/\n" +
-                "Solo si tu mod es el heredado (BMBF / SongLoader):\n" +
-                CustomLevelsPaths.SONGLOADER + "/\n" +
-                "El selector se abre en la ruta elegida si existe; si no, navega " +
-                "hasta ella a mano y confirma el acceso."
-        )
         Spacer(Modifier.height(8.dp))
         // Ruta principal por defecto: SongCore (ModsBeforeFriday).
         Button(
@@ -556,21 +602,41 @@ internal fun CustomLevelsSection(
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
         ) { Text("Seleccionar CustomLevels (SongLoader, heredada)") }
-        Row(
-            Modifier.fillMaxWidth().questMinHeight(64.dp)
-                .clickable(enabled = enabled) { onToggleAuto(!autoInstall) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Instalar automáticamente en CustomLevels")
+        SwitchRow(
+            checked = autoInstall,
+            enabled = enabled,
+            onToggle = onToggleAuto,
+            title = "Instalar automáticamente en CustomLevels",
+            detail = "Si está desactivado, solo se crea el .zip para guardarlo a mano.",
+        )
+    }
+}
+
+/** Fila con interruptor: título, detalle corto y Switch. */
+@Composable
+internal fun SwitchRow(
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    title: String,
+    detail: String? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().questMinHeight(64.dp)
+            .clickable(enabled = enabled) { onToggle(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(title)
+            if (detail != null) {
                 Text(
-                    "Si está desactivado, solo se crea el .zip para guardarlo a mano.",
+                    detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = autoInstall, onCheckedChange = onToggleAuto, enabled = enabled)
         }
+        Switch(checked = checked, onCheckedChange = onToggle, enabled = enabled)
     }
 }
 
@@ -599,37 +665,24 @@ internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Inte
     )
 }
 
+/** Tarjeta de sección; la ayuda larga va tras el ℹ️ del título. */
 @Composable
-private fun Header() {
-    Column {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(Brush.horizontalGradient(listOf(SaberRed, SaberBlue)), RoundedCornerShape(2.dp))
-        )
-        Spacer(Modifier.height(12.dp))
-        Text("SaberLights", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(
-            "Mapas y shows de luces para Beat Saber",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-internal fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, help: String? = null, content: @Composable () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(if (LocalQuestUi.current) 20.dp else 14.dp)) {
-            Text(
-                title.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (help != null) HelpButton(title, help)
+            }
             Spacer(Modifier.height(8.dp))
             content()
         }
