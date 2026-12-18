@@ -604,7 +604,7 @@ internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) 
         Text("Arcos", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         Switch(
             checked = st.arcMode != ArcMode.NONE,
-            onCheckedChange = { vm.setArcMode(if (it) ArcMode.NORMAL else ArcMode.NONE) },
+            onCheckedChange = { vm.setArcMode(if (it) ArcMode.CURVED else ArcMode.NONE) },
             enabled = !busy,
             colors = glassSwitchColors(),
             modifier = Modifier.questMinHeight(52.dp),
