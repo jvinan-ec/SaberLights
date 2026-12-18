@@ -47,7 +47,10 @@ data class Hazards(val obstacles: List<Obstacle>, val bombs: List<Bomb>) {
 class ObstacleGenerator(
     private val seed: Long = 23L,
     /** Estilo de baile: agacharse/esquivar, paredes laterales y bombas. */
-    private val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+    private val danceStyle: DanceStyle = DanceStyle.NONE,
+    /** Cuántas paredes y cuántas bombas, por separado. */
+    private val wallAmount: ExtraAmount = ExtraAmount.NORMAL,
+    private val bombAmount: ExtraAmount = ExtraAmount.NORMAL,
 ) {
     private val dance = DanceParams.of(danceStyle)
 
@@ -78,13 +81,17 @@ class ObstacleGenerator(
         return Plan(
             pillarsFrom = base.pillarsFrom,
             rails = base.rails,
+            // Con pocas paredes no se inventan donde la dificultad no las
+            // pone: suaves de verdad para ritmos tranquilos.
             crouch = ((if (base.crouch > 0) base.crouch
-                else if (d == MapDifficulty.NORMAL && dance.crouchWalls > 1.4) 0.18 else 0.0)
-                * dance.crouchWalls).coerceAtMost(0.8),
+                else if (d == MapDifficulty.NORMAL && dance.crouchWalls > 1.4 &&
+                    wallAmount != ExtraAmount.FEW) 0.18 else 0.0)
+                * dance.crouchWalls * wallAmount.factor).coerceAtMost(0.85),
             dodge = ((if (base.dodge > 0) base.dodge
-                else if (d == MapDifficulty.HARD && dance.dodgeWalls > 1.4) 0.15 else 0.0)
-                * dance.dodgeWalls).coerceAtMost(0.85),
-            bombShare = (base.bombShare * dance.bombs).coerceAtMost(0.16),
+                else if (d == MapDifficulty.HARD && dance.dodgeWalls > 1.4 &&
+                    wallAmount != ExtraAmount.FEW) 0.15 else 0.0)
+                * dance.dodgeWalls * wallAmount.factor).coerceAtMost(0.9),
+            bombShare = (base.bombShare * dance.bombs * bombAmount.factor).coerceAtMost(0.22),
         )
     }
 
@@ -211,15 +218,22 @@ class ObstacleGenerator(
                 if (b - a < 4 - 1e-6 || s.level < from) continue
 
                 val style = when {
-                    s.level == 3 && p.rails && prevStyle != SideStyle.RAILS && rng.nextDouble() < (0.45 * dance.sideWalls).coerceAtMost(0.85) -> SideStyle.RAILS
-                    s.level == 3 || rng.nextDouble() < (0.6 * dance.sideWalls).coerceAtMost(0.95) -> SideStyle.PILLARS
+                    s.level == 3 && p.rails && wallAmount != ExtraAmount.FEW && prevStyle != SideStyle.RAILS &&
+                        rng.nextDouble() < (0.45 * dance.sideWalls * wallAmount.factor).coerceAtMost(0.9) -> SideStyle.RAILS
+                    s.level == 3 && wallAmount != ExtraAmount.FEW ||
+                        rng.nextDouble() < (0.6 * dance.sideWalls * wallAmount.factor).coerceAtMost(0.97) -> SideStyle.PILLARS
                     else -> SideStyle.NONE
                 }
                 prevStyle = style
                 when (style) {
                     SideStyle.PILLARS -> {
                         // Subidón: en los beats 1 y 3; medio: uno por compás. Alternan de lado.
-                        val step = if (s.level == 3 && from < 3) 2.0 else 4.0
+                        val baseStep = if (s.level == 3 && from < 3) 2.0 else 4.0
+                        val step = when (wallAmount) {
+                            ExtraAmount.FEW -> baseStep * 2
+                            ExtraAmount.MANY -> max(1.0, baseStep / 2)
+                            else -> baseStep
+                        }
                         val dur = max(0.5, ceil(MIN_WALL_SEC / ctx.period * 2) / 2)
                         var beat = ceil(a / step) * step
                         var left = rng.nextBoolean()
@@ -271,7 +285,7 @@ class ObstacleGenerator(
         val out = ArrayList<Bomb>()
         for (b in beats.shuffled(rng)) {
             if (out.size >= target) break
-            if (out.any { abs(it.beat - b) < max(2.0, BOMB_SPACING_SEC / ctx.period) }) continue
+            if (out.any { abs(it.beat - b) < max(2.0, BOMB_SPACING_SEC / ctx.period) * if (bombAmount == ExtraAmount.FEW) 1.8 else 1.0 }) continue
             val cells = safeCells(ctx, b, walls, d)
             if (cells.isEmpty()) continue
             val (x, y) = cells[rng.nextInt(cells.size)]
@@ -318,6 +332,7 @@ class ObstacleGenerator(
 
     /** Recorrido de un corte: de dónde viene la mano, la nota y a dónde llega. */
     private fun stroke(n: ColorNote): List<Pair<Double, Double>> {
+        if (Cut.isAny(n.dir)) return listOf(n.x.toDouble() to n.y.toDouble())
         val dx = Cut.dx(n.dir).toDouble()
         val dy = Cut.dy(n.dir).toDouble()
         return listOf((n.x - dx) to (n.y - dy), n.x.toDouble() to n.y.toDouble(), (n.x + dx) to (n.y + dy))

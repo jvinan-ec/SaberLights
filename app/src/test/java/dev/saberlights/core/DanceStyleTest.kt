@@ -4,9 +4,7 @@ import dev.saberlights.core.audio.AudioAnalyzer
 import dev.saberlights.core.lights.LightOptions
 import dev.saberlights.core.mapping.Cut
 import dev.saberlights.core.mapping.DanceParams
-import dev.saberlights.core.mapping.DanceSongProfile
 import dev.saberlights.core.mapping.DanceStyle
-import dev.saberlights.core.mapping.DanceStyleRecommender
 import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.mapping.NoteGenerator
@@ -21,79 +19,16 @@ import kotlin.math.sin
 
 class DanceStyleTest {
 
-    // ---------- Recomendación al seleccionar la música ----------
+    // ---------- Sin recomendación automática: elección manual ----------
 
     @Test
-    fun genreWinsOverBpm() {
-        val cumbia = DanceStyleRecommender.recommend(
-            DanceSongProfile(bpm = 150.0, energy = 0.8, genre = "Cumbia"),
-        )
-        assertEquals(DanceStyle.LATIN, cumbia.style)
-        assertTrue(cumbia.message.contains("género"))
-
-        val metal = DanceStyleRecommender.recommend(
-            DanceSongProfile(bpm = 90.0, energy = 0.3, genre = "Heavy Metal"),
-        )
-        assertEquals(DanceStyle.AGGRESSIVE, metal.style)
-
-        val balada = DanceStyleRecommender.recommend(
-            DanceSongProfile(bpm = 140.0, energy = 0.8, title = "Balada para ti"),
-        )
-        assertEquals(DanceStyle.FLUID, balada.style)
-    }
-
-    @Test
-    fun bpmAndEnergyRecommend() {
-        // Ritmo medio con pulso marcado: latino.
-        assertEquals(
-            DanceStyle.LATIN,
-            DanceStyleRecommender.recommend(
-                DanceSongProfile(bpm = 96.0, energy = 0.55, onsetDensity = 0.5),
-            ).style,
-        )
-        // Rápida y con energía: agresivo.
-        assertEquals(
-            DanceStyle.AGGRESSIVE,
-            DanceStyleRecommender.recommend(
-                DanceSongProfile(bpm = 160.0, energy = 0.7, onsetDensity = 0.6),
-            ).style,
-        )
-        // Golpes marcados a ritmo alto sin llegar a extremo: boxeo.
-        assertEquals(
-            DanceStyle.BOXING,
-            DanceStyleRecommender.recommend(
-                DanceSongProfile(bpm = 135.0, energy = 0.55, onsetDensity = 0.55),
-            ).style,
-        )
-        // Tranquila: fluido.
-        assertEquals(
-            DanceStyle.FLUID,
-            DanceStyleRecommender.recommend(
-                DanceSongProfile(bpm = 100.0, energy = 0.15, onsetDensity = 0.2),
-            ).style,
-        )
-    }
-
-    @Test
-    fun withoutDataFallsBackWithoutInventingGenre() {
-        val none = DanceStyleRecommender.recommend(DanceSongProfile(bpm = null))
-        assertEquals(DanceStyle.FLUID, none.style)
-        assertTrue(none.reason.contains("no hay datos"))
-
-        val last = DanceStyleRecommender.recommend(
-            DanceSongProfile(bpm = null), lastUsed = DanceStyle.BOXING,
-        )
-        assertEquals(DanceStyle.BOXING, last.style)
-        assertTrue(last.reason.contains("último estilo"))
-    }
-
-    @Test
-    fun automaticResolvesToRecommended() {
-        assertEquals(DanceStyle.LATIN, DanceStyle.AUTOMATIC.resolve(DanceStyle.LATIN))
-        assertEquals(DanceStyle.FLUID, DanceStyle.AUTOMATIC.resolve(null))
-        assertEquals(DanceStyle.BOXING, DanceStyle.BOXING.resolve(DanceStyle.LATIN))
-        assertEquals(DanceStyle.AUTOMATIC, DanceStyle.fromName("no-existe"))
+    fun savedAutomaticMigratesToNone() {
+        // «AUTOMATIC» guardado por la v0.15.0/0.15.5 pasa a Sin estilo.
+        assertEquals(DanceStyle.NONE, DanceStyle.fromName("AUTOMATIC"))
+        assertEquals(DanceStyle.NONE, DanceStyle.fromName(null))
+        assertEquals(DanceStyle.NONE, DanceStyle.fromName("no-existe"))
         assertEquals(DanceStyle.LATIN, DanceStyle.fromName("LATIN"))
+        assertEquals(DanceStyle.NONE, DanceStyle.fromName("NONE"))
     }
 
     // ---------- Cada estilo cambia la generación ----------
@@ -112,7 +47,7 @@ class DanceStyleTest {
         assertTrue(aggressive.density > fluid.density)
         assertTrue(aggressive.doubles > fluid.doubles)
         assertTrue(aggressive.stacks > boxing.stacks)
-        assertEquals(DanceParams(), DanceParams.of(DanceStyle.AUTOMATIC))
+        assertEquals(DanceParams(), DanceParams.of(DanceStyle.NONE))
     }
 
     @Test
@@ -123,14 +58,14 @@ class DanceStyleTest {
         val d = MapDifficulty.EXPERT
 
         fun notes(style: DanceStyle) = NoteGenerator(11L, style).generate(f, bpm, d)
-        val automatic = notes(DanceStyle.AUTOMATIC)
+        val none = notes(DanceStyle.NONE)
         val fluid = notes(DanceStyle.FLUID)
         val latin = notes(DanceStyle.LATIN)
         val boxing = notes(DanceStyle.BOXING)
         val aggressive = notes(DanceStyle.AGGRESSIVE)
 
         for ((style, ns) in listOf(
-            DanceStyle.AUTOMATIC to automatic, DanceStyle.FLUID to fluid,
+            DanceStyle.NONE to none, DanceStyle.FLUID to fluid,
             DanceStyle.LATIN to latin, DanceStyle.BOXING to boxing,
             DanceStyle.AGGRESSIVE to aggressive,
         )) {
@@ -175,7 +110,7 @@ class DanceStyleTest {
         val bpm = 128.0
         val f = AudioAnalyzer.analyze(drumLoop(bpm, sr, 120.0), sr)
         val d = MapDifficulty.EXPERT_PLUS
-        val notes = NoteGenerator(11L, DanceStyle.AUTOMATIC).generate(f, bpm, d)
+        val notes = NoteGenerator(11L, DanceStyle.NONE).generate(f, bpm, d)
 
         fun hazards(style: DanceStyle) =
             ObstacleGenerator(23L, style).generate(notes, bpm, f, d)

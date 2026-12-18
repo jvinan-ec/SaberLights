@@ -1,4 +1,4 @@
-# SaberLights — v0.15.5
+# SaberLights — v0.15.6
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -25,8 +25,8 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
 4. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
    «Buscador de carátulas»); si no, se genera una con los colores del mapa.
 5. Elige el **estilo de baile** (ver abajo), dificultades (Fácil, Normal, Difícil,
-   Experto, Experto+), extras (paredes, bombas y arcos/cadenas, cada uno con su
-   interruptor), intensidad de luces, entorno y colores.
+   Experto, Experto+), extras (cuánto de notas de punto, paredes, bombas, arcos
+   y cadenas), intensidad de luces, entorno y colores.
 6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
@@ -35,21 +35,14 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
 
 ### Estilos de baile
 
-En **«Estilo de baile»** eliges cómo te hace moverte el mapa, en tarjetas:
-**Automático**, **Fluido**, **Latino**, **Boxeo** y **Agresivo**. La elección se
-recuerda entre sesiones.
-
-Al seleccionar la canción, la app **recomienda un estilo** y dice el porqué
-(«Recomendado: Latino, por el ritmo marcado a 96 BPM»), marcándolo con ★ en su
-tarjeta. La recomendación usa el género de los metadatos si la canción lo trae
-(cumbia, salsa o reguetón → Latino; metal o dubstep → Agresivo; balada o jazz →
-Fluido; hip hop o dance → Boxeo) y, si no hay género, el BPM detectado y la
-energía/dinámica del análisis de audio: ritmo medio con pulso marcado → Latino,
-rápida y con energía → Agresivo, golpes marcados a ritmo alto → Boxeo, tranquila
-→ Fluido. Si no hay datos suficientes, recomienda tu último estilo (o Fluido) y
-lo dice, sin inventar un género. Con **Automático** el mapa se crea con el
-recomendado; tocar otro estilo lo cambia con un toque. Si corriges el BPM con
-÷2/×2, la recomendación se recalcula.
+En **«Estilo de baile»** eliges a mano cómo te hace moverte el mapa, en
+tarjetas: **Sin estilo** (el mapa de siempre, sin ritmo impuesto; es la
+opción por defecto), **Fluido**, **Latino**, **Boxeo** y **Agresivo**. La
+elección se recuerda entre sesiones. La app **no recomienda estilo** al
+seleccionar la canción: en la v0.15.0/0.15.5 lo hacía («Automático» con
+recomendación según género/BPM/energía), pero al probarlo en las Quest no
+combinaba bien al jugar, así que desde la v0.15.6 el estilo solo se aplica
+si lo eliges tú. Si tenías «Automático» guardado, pasa solo a «Sin estilo».
 
 Cada estilo cambia de verdad la generación, sobre el generador de siempre y
 respetando dificultades, extras y recorte:
@@ -104,10 +97,21 @@ generado con él.
 
 ### Extras opcionales
 
-En la sección **Extras** de «Crear mapas» hay tres interruptores, activados por defecto:
-**Paredes**, **Bombas** y **Arcos y cadenas**, cada uno por separado (solo paredes, solo
-bombas, ambas o ninguna). La elección se recuerda entre sesiones. En Fácil no se añade
-nada de esto.
+En la sección **Extras** de «Crear mapas» (y en Ajustes) eliges cuánto de cada
+cosa lleva el mapa, por separado: **Nada**, **Pocas**, **Normales** (por defecto)
+o **Muchas**, para **notas de punto**, **paredes**, **bombas**, **arcos** y
+**cadenas**. **Pocas** es suave, pensado para ritmos tranquilos: casi no impone
+extras (sin raíles, sin inventar paredes donde la dificultad no las pone, cadenas
+cortas y espaciadas). **Muchas** carga las partes fuertes sin pasar de lo jugable.
+La elección se recuerda entre sesiones y migra los interruptores antiguos
+(apagado = Nada, encendido = Normales). En Fácil no hay paredes, bombas, arcos
+ni cadenas.
+
+**Notas de punto**
+- Notas con punto que se pueden **cortar en cualquier dirección**, como en el
+  juego. Nacen sobre todo tras pausas o en huecos, para que sean suaves, y nunca
+  en dobles ni torres. En Fácil y Normal salen menos, para aprender primero la
+  dirección. En la vista previa se ven sin flecha.
 
 **Paredes**
 - **Paredes laterales** en las columnas exteriores durante las partes con energía: pilares
@@ -122,10 +126,13 @@ nada de esto.
 
 **Arcos y cadenas**
 - **Arcos** (desde Normal): unen una nota con la siguiente de la misma mano cuando hay de 1 a
-  4 beats entre ellas. Salen más en las partes tranquilas.
+  4 beats entre ellas. Salen más en las partes tranquilas. Su forma se elige aparte:
+  **Sin arcos**, **Normales** (curvos, como siempre) o **Lineales** (casi rectos
+  entre las dos notas), y su cantidad se regula como el resto de extras.
 - **Cadenas** (desde Difícil): una nota cabeza y 2 a 4 eslabones en la dirección del corte,
   en las partes con energía, solo donde la mano tiene tiempo y los eslabones caen en celdas
-  libres. Nunca en dobles ni torres.
+  libres. Nunca en dobles, torres ni notas de punto. Su cantidad se regula aparte
+  de los arcos.
 
 Cada cosa tiene su validador y los tests comprueban cientos de mapas generados.
 
@@ -527,7 +534,7 @@ app/src/main/java/dev/saberlights/
     map/           Info.dat, dificultades v2/v3, luces, colores, zip
     audio/         FFT, golpes, energía, BPM y rejilla de beats
     mapping/       Notas, arcos y cadenas, paredes y bombas, estilos de baile
-                   (con recomendación al seleccionar la canción) y el constructor del mapa
+                   (elección manual, sin recomendación) y el constructor del mapa
     DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)

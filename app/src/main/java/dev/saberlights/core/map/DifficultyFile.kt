@@ -197,8 +197,11 @@ class DifficultyFile private constructor(val root: JsonObject, val format: MapFo
         if (format != MapFormat.V3) return
         root["sliders"] = JsonArray(ac.arcs.sortedBy { it.beat }.map {
             jsonObj(
-                "b" to it.beat, "c" to it.color, "x" to it.x, "y" to it.y, "d" to it.dir, "mu" to 1.0,
-                "tb" to it.tailBeat, "tx" to it.tailX, "ty" to it.tailY, "tc" to it.tailDir, "tmu" to 1.0, "m" to 0,
+                // Arco lineal: multiplicadores casi a cero, la curva va recta.
+                "b" to it.beat, "c" to it.color, "x" to it.x, "y" to it.y, "d" to it.dir,
+                "mu" to if (it.linear) 0.15 else 1.0,
+                "tb" to it.tailBeat, "tx" to it.tailX, "ty" to it.tailY, "tc" to it.tailDir,
+                "tmu" to if (it.linear) 0.15 else 1.0, "m" to 0,
             )
         }.toMutableList<JsonValue>())
         root["burstSliders"] = JsonArray(ac.chains.sortedBy { it.beat }.map {

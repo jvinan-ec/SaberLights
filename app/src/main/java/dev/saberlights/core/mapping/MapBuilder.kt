@@ -20,15 +20,23 @@ data class DifficultyStats(
     val nps: Double,
     val walls: Int = 0,
     val bombs: Int = 0,
+    val dotNotes: Int = 0,
     val arcs: Int = 0,
     val chains: Int = 0,
 )
 
-/** Elementos opcionales que el usuario puede activar o no, cada uno por separado. */
+/**
+ * Elementos opcionales y cuánto de cada uno, por separado: notas de punto,
+ * paredes, bombas, arcos (cantidad y forma) y cadenas. «Pocas» es suave
+ * para ritmos tranquilos; «Muchas» carga las partes fuertes.
+ */
 data class MapExtras(
-    val walls: Boolean = true,
-    val bombs: Boolean = true,
-    val arcsAndChains: Boolean = true,
+    val dotNotes: ExtraAmount = ExtraAmount.NORMAL,
+    val walls: ExtraAmount = ExtraAmount.NORMAL,
+    val bombs: ExtraAmount = ExtraAmount.NORMAL,
+    val arcMode: ArcMode = ArcMode.CURVED,
+    val arcs: ExtraAmount = ExtraAmount.NORMAL,
+    val chains: ExtraAmount = ExtraAmount.NORMAL,
 )
 
 class GeneratedMap(
@@ -38,7 +46,7 @@ class GeneratedMap(
     val scenarioWarnings: List<String> = emptyList(),
 )
 
-data class SongMeta(val title: String, val artist: String, val genre: String = "")
+data class SongMeta(val title: String, val artist: String)
 
 /**
  * Monta un mapa completo a partir de audio ya alineado (el beat k suena en k * 60 / bpm).
@@ -62,7 +70,7 @@ object MapBuilder {
         seed: Long = 11L,
         scenario: SavedScenario? = null,
         coverFileName: String = COVER_FILE,
-        danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+        danceStyle: DanceStyle = DanceStyle.NONE,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
@@ -137,21 +145,20 @@ object MapBuilder {
         lightOptions: LightOptions,
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
-        danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+        danceStyle: DanceStyle = DanceStyle.NONE,
     ): Pair<String, DifficultyStats> {
-        val notes = NoteGenerator(seed, danceStyle).generate(features, bpm, d)
+        val notes = NoteGenerator(seed, danceStyle, extras.dotNotes).generate(features, bpm, d)
         val diff = DifficultyFile.empty(MapFormat.V3)
         diff.setNotes(notes)
         // Primero arcos y cadenas: los eslabones ocupan celdas que paredes y bombas respetan
-        val flow = if (extras.arcsAndChains) {
-            ArcChainGenerator(seed + 1, danceStyle).generate(notes, bpm, features, d)
-        } else ArcsAndChains.NONE
-        val hazards = if (extras.walls || extras.bombs) {
-            ObstacleGenerator(seed + 2, danceStyle).generate(
+        val flow = ArcChainGenerator(seed + 1, danceStyle, extras.arcMode, extras.arcs, extras.chains)
+            .generate(notes, bpm, features, d)
+        val hazards = if (extras.walls != ExtraAmount.NONE || extras.bombs != ExtraAmount.NONE) {
+            ObstacleGenerator(seed + 2, danceStyle, extras.walls, extras.bombs).generate(
                 notes, bpm, features, d,
                 occupied = flow.chains.flatMap { it.links() },
-                includeWalls = extras.walls,
-                includeBombs = extras.bombs,
+                includeWalls = extras.walls != ExtraAmount.NONE,
+                includeBombs = extras.bombs != ExtraAmount.NONE,
             )
         } else Hazards.NONE
         diff.setArcsAndChains(flow)
@@ -162,6 +169,7 @@ object MapBuilder {
         val stats = DifficultyStats(
             d, notes.size, NoteGenerator.nps(notes, bpm),
             walls = hazards.obstacles.size, bombs = hazards.bombs.size,
+            dotNotes = notes.count { it.dir == Cut.ANY },
             arcs = flow.arcs.size, chains = flow.chains.size,
         )
         return diff.toJsonString() to stats

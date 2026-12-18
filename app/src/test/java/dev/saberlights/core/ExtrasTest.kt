@@ -11,6 +11,9 @@ import dev.saberlights.core.map.MapColors
 import dev.saberlights.core.map.MapFormat
 import dev.saberlights.core.map.MapPackage
 import dev.saberlights.core.mapping.ArcChainGenerator
+import dev.saberlights.core.mapping.ArcMode
+import dev.saberlights.core.mapping.Cut
+import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.mapping.MapExtras
@@ -92,14 +95,15 @@ class ExtrasTest {
             assertEquals(listOf(s.walls, s.bombs, s.arcs, s.chains), out.values.toList())
             return out
         }
-        val none = counts(MapExtras(walls = false, bombs = false, arcsAndChains = false))
+        val off = ExtraAmount.NONE
+        val none = counts(MapExtras(off, off, off, ArcMode.NONE, off, off))
         assertTrue("$none", none.values.all { it == 0 })
-        val wallsAndBombs = counts(MapExtras(walls = true, bombs = true, arcsAndChains = false))
+        val wallsAndBombs = counts(MapExtras(off, ExtraAmount.NORMAL, ExtraAmount.NORMAL, ArcMode.NONE, off, off))
         assertTrue("$wallsAndBombs", wallsAndBombs["obstacles"]!! > 0 && wallsAndBombs["bombNotes"]!! > 0 && wallsAndBombs["sliders"] == 0 && wallsAndBombs["burstSliders"] == 0)
         // Paredes y bombas por separado: solo paredes, y solo bombas.
-        val onlyWalls = counts(MapExtras(walls = true, bombs = false, arcsAndChains = false))
+        val onlyWalls = counts(MapExtras(off, ExtraAmount.NORMAL, off, ArcMode.NONE, off, off))
         assertTrue("$onlyWalls", onlyWalls["obstacles"]!! > 0 && onlyWalls["bombNotes"] == 0)
-        val onlyBombs = counts(MapExtras(walls = false, bombs = true, arcsAndChains = false))
+        val onlyBombs = counts(MapExtras(off, off, ExtraAmount.NORMAL, ArcMode.NONE, off, off))
         assertTrue("$onlyBombs", onlyBombs["obstacles"] == 0 && onlyBombs["bombNotes"]!! > 0)
         val all = counts(MapExtras())
         assertTrue("$all", all.values.all { it > 0 })
@@ -110,6 +114,69 @@ class ExtrasTest {
         for (c in root.array("burstSliders")!!.map { it as JsonObject }) {
             assertTrue(notes.any { n -> listOf("b", "x", "y", "c", "d").all { k -> n.double(k) == c.double(k) } })
         }
+    }
+
+    @Test
+    fun amountsChangeHowMuchOfEachExtra() {
+        val bpm = 128.0
+        val f = song(bpm)
+        fun stats(extras: MapExtras) = MapBuilder.build(
+            SongMeta("Prueba", "Yo"), bpm, f, byteArrayOf(1), null,
+            listOf(MapDifficulty.EXPERT_PLUS), LightOptions(),
+            "BigMirrorEnvironment", MapColors.DEFAULT, extras,
+        ).stats.single()
+        val few = stats(MapExtras(
+            ExtraAmount.FEW, ExtraAmount.FEW, ExtraAmount.FEW,
+            ArcMode.CURVED, ExtraAmount.FEW, ExtraAmount.FEW,
+        ))
+        val normal = stats(MapExtras())
+        val many = stats(MapExtras(
+            ExtraAmount.MANY, ExtraAmount.MANY, ExtraAmount.MANY,
+            ArcMode.CURVED, ExtraAmount.MANY, ExtraAmount.MANY,
+        ))
+        assertTrue("punto pocas=${few.dotNotes} normales=${normal.dotNotes} muchas=${many.dotNotes}",
+            few.dotNotes < normal.dotNotes && normal.dotNotes < many.dotNotes)
+        assertTrue("paredes pocas=${few.walls} muchas=${many.walls}", few.walls < many.walls)
+        assertTrue("bombas pocas=${few.bombs} muchas=${many.bombs}", few.bombs < many.bombs)
+        assertTrue("arcos pocos=${few.arcs} muchos=${many.arcs}", few.arcs < many.arcs)
+        assertTrue("cadenas pocas=${few.chains} muchas=${many.chains}", few.chains < many.chains)
+        // Sin notas de punto si se elige Nada, y el mapa sigue jugable con Muchas.
+        val noDots = stats(MapExtras(dotNotes = ExtraAmount.NONE))
+        assertEquals(0, noDots.dotNotes)
+        val notes = NoteGenerator(dotAmount = ExtraAmount.MANY).generate(f, bpm, MapDifficulty.EXPERT_PLUS)
+        assertTrue(notes.any { it.dir == Cut.ANY })
+        assertEquals(emptyList<String>(), NoteGenerator.validate(notes, bpm, MapDifficulty.EXPERT_PLUS))
+    }
+
+    @Test
+    fun linearArcsAreWrittenStraightAndNoneWritesNoArcs() {
+        val bpm = 128.0
+        val f = song(bpm)
+        fun sliders(mode: ArcMode): List<JsonObject> {
+            val map = MapBuilder.build(
+                SongMeta("Prueba", "Yo"), bpm, f, byteArrayOf(1), null,
+                listOf(MapDifficulty.EXPERT_PLUS), LightOptions(),
+                "BigMirrorEnvironment", MapColors.DEFAULT,
+                MapExtras(arcMode = mode, arcs = ExtraAmount.MANY),
+            )
+            val root = Json.parseObject(MapPackage.fromZip(map.pkg.toZip()).text("ExpertPlusStandard.dat"))
+            return (root.array("sliders") ?: JsonArray()).map { it as JsonObject }
+        }
+        assertTrue(sliders(ArcMode.NONE).isEmpty())
+        val linear = sliders(ArcMode.LINEAR)
+        assertTrue(linear.isNotEmpty())
+        assertTrue(linear.all { (it.double("mu") ?: 1.0) < 0.5 && (it.double("tmu") ?: 1.0) < 0.5 })
+        val curved = sliders(ArcMode.CURVED)
+        assertTrue(curved.all { it.double("mu") == 1.0 && it.double("tmu") == 1.0 })
+    }
+
+    @Test
+    fun amountsMigrateOldSwitches() {
+        assertEquals(ExtraAmount.NONE, ExtraAmount.fromName(null, legacyOn = false))
+        assertEquals(ExtraAmount.NORMAL, ExtraAmount.fromName(null, legacyOn = true))
+        assertEquals(ExtraAmount.FEW, ExtraAmount.fromName("FEW", legacyOn = false))
+        assertEquals(ArcMode.NONE, ArcMode.fromName(null, legacyOn = false))
+        assertEquals(ArcMode.LINEAR, ArcMode.fromName("LINEAR"))
     }
 
     @Test

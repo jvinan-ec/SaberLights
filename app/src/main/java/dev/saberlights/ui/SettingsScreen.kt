@@ -72,32 +72,12 @@ fun SettingsTab(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicView
 
         Section(
             "Extras al crear mapas",
-            help = "Qué elementos opcionales llevan los mapas nuevos. Paredes y bombas van por " +
-                "separado: puedes dejar solo paredes, solo bombas, ambas o ninguna.\n\n" +
-                "En Fácil no se añade nada de esto. Las bombas salen desde Difícil, los arcos " +
-                "desde Normal y las cadenas desde Difícil.",
+            help = "Cuánto de cada cosa llevan los mapas nuevos, por separado: nada, " +
+                "pocas, normales o muchas. Pocas es suave para ritmos tranquilos.\n\n" +
+                "En Fácil no hay paredes, bombas, arcos ni cadenas. Las bombas y " +
+                "cadenas salen desde Difícil y los arcos desde Normal.",
         ) {
-            SwitchRow(
-                checked = create.walls,
-                enabled = !busy,
-                onToggle = createVm::setWalls,
-                title = "Paredes",
-                detail = "Laterales en las partes fuertes; agacharse o esquivar en las pausas.",
-            )
-            SwitchRow(
-                checked = create.bombs,
-                enabled = !busy,
-                onToggle = createVm::setBombs,
-                title = "Bombas",
-                detail = "En celdas por las que no pasa ningún sable, desde Difícil.",
-            )
-            SwitchRow(
-                checked = create.arcsAndChains,
-                enabled = !busy,
-                onToggle = createVm::setArcsAndChains,
-                title = "Arcos y cadenas",
-                detail = "Arcos desde Normal; cadenas de varios eslabones desde Difícil.",
-            )
+            ExtrasAmounts(create, busy, createVm)
         }
 
         NotificationsSection(wifiVm)
