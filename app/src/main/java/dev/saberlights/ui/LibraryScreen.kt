@@ -321,13 +321,23 @@ private fun decodeCover(bytes: ByteArray?, maxSize: Int): ImageBitmap? {
  * escuchar el audio antes de tocar nada. La vista previa va debajo.
  */
 @Composable
-internal fun SongFicha(st: UiState) {
+internal fun SongFicha(st: UiState, onCoverClick: (() -> Unit)? = null) {
     val summary = st.summary ?: return
     Section("Canción") {
         Row(verticalAlignment = Alignment.Top) {
             val ficha = st.ficha
-            if (ficha != null) {
-                CoverImage(ficha, Modifier.size(if (LocalQuestUi.current) 128.dp else 96.dp))
+            if (ficha != null || st.currentCover != null) {
+                val coverSize = Modifier.size(if (LocalQuestUi.current) 128.dp else 96.dp)
+                if (onCoverClick != null) {
+                    TappableCover(
+                        cover = st.currentCover ?: ficha?.cover,
+                        enabled = true,
+                        onClick = onCoverClick,
+                        modifier = coverSize,
+                    )
+                } else if (ficha != null) {
+                    CoverImage(ficha, coverSize)
+                }
                 Spacer(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -361,6 +371,10 @@ internal fun SongFicha(st: UiState) {
                     )
                 }
             }
+        }
+        if (onCoverClick != null) {
+            Spacer(Modifier.height(6.dp))
+            Hint("Toca la carátula para buscar otra portada; se guarda en la carpeta con respaldo.")
         }
         st.audioUri?.let { uri ->
             Spacer(Modifier.height(10.dp))

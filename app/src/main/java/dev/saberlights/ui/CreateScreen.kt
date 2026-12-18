@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -64,6 +65,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     // Posición del reproductor y petición de escuchar solo el recorte.
     var playerPositionMs by remember(st.sourceUri) { mutableIntStateOf(0) }
     var segmentSignal by remember(st.sourceUri) { mutableIntStateOf(0) }
+    var coverDialog by remember(st.sourceUri) { mutableStateOf(false) }
 
     SectionColumn {
     OutlinedButton(
@@ -114,12 +116,34 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 value = st.artist, onValueChange = vm::setArtist, label = { Text("Artista") },
                 singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Duración ${fmtDuration(st.durationSec)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TappableCover(
+                    cover = st.coverJpeg,
+                    enabled = !busy,
+                    onClick = { coverDialog = true },
+                    modifier = Modifier.size(if (quest) 128.dp else 96.dp),
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Duración ${fmtDuration(st.durationSec)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        st.coverLabel?.let { "Carátula elegida: $it" }
+                            ?: "Toca la carátula para buscar la portada real; " +
+                                "si no, se genera una con los colores del mapa.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (st.coverLabel != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
             st.sourceUri?.let { uri ->
                 Spacer(Modifier.height(8.dp))
                 AudioPlayerRow(
@@ -143,29 +167,19 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             onListenTrim = { segmentSignal++ },
         )
 
-        CoverSearchSection(
-            resetKey = "create-${st.sourceName}-${st.durationSec}",
-            initialTitle = st.title,
-            initialArtist = st.artist,
-            currentCover = st.coverJpeg,
-            applyLabel = "Usar esta carátula en el mapa",
-            enabled = !busy,
-            onApply = vm::setCover,
-        )
-        st.coverLabel?.let { label ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Carátula elegida: $label",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(
-                    onClick = vm::clearCover,
-                    enabled = !busy,
-                    modifier = Modifier.questMinHeight(52.dp),
-                ) { Text("Usar portada generada") }
-            }
+        if (coverDialog) {
+            CoverSearchDialog(
+                resetKey = "create-${st.sourceName}-${st.durationSec}",
+                initialTitle = st.title,
+                initialArtist = st.artist,
+                currentCover = st.coverJpeg,
+                applyLabel = "Usar esta carátula en el mapa",
+                enabled = !busy,
+                onDismiss = { coverDialog = false },
+                onApply = vm::setCover,
+                extraActionLabel = if (st.coverLabel != null) "Usar portada generada" else null,
+                onExtraAction = if (st.coverLabel != null) vm::clearCover else null,
+            )
         }
 
         Section(

@@ -22,8 +22,9 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
    no se modifica nunca: el recorte solo afecta al mapa creado.
 3. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
    mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
-4. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
-   «Buscador de carátulas»); si no, se genera una con los colores del mapa.
+4. Si quieres, toca la **carátula** junto al audio (lleva un ✎) y busca la
+   portada real en la ventana flotante (ver «Buscador de carátulas»); si no,
+   se genera una con los colores del mapa.
 5. Elige el **estilo de baile** (ver abajo), dificultades (Fácil, Normal, Difícil,
    Experto, Experto+), extras (cuánto de notas de punto, paredes, bombas, arcos
    y cadenas), intensidad de luces, entorno y colores. El entorno se elige en un
@@ -247,8 +248,9 @@ no desde un .zip.
 
 ### Buscador de carátulas
 
-En la ficha de una canción instalada («Modificar música») y en «Crear mapas», la
-sección **«Carátula»** busca la portada por título y artista —editables antes de
+En la ficha de una canción instalada («Modificar música») y en «Crear mapas»,
+tocar la **carátula junto al audio** (con un ✎) abre una **ventana flotante**
+que busca la portada por título y artista —editables antes de
 buscar— en los catálogos públicos de **Deezer** (fuente principal, imagen de
 1000×1000) e **iTunes** (respaldo), sin cuentas ni claves API. Los resultados se
 muestran en mosaico con álbum, artista y fuente; al tocar uno se ve grande junto
@@ -263,7 +265,7 @@ se actualiza `Info.dat`. Antes se guarda respaldo de la portada anterior y de
 disponible, y la ficha y «Mis músicas» muestran la nueva. Si no hay conexión, no
 hay resultados o la descarga falla, la app lo dice y la portada actual queda
 intacta. En «Crear mapas» la carátula elegida entra en el mapa nuevo como
-`cover.jpg`; con «Usar portada generada» vuelves a la de colores.
+`cover.jpg`; con «Usar portada generada», dentro de la misma ventana, vuelves a la de colores.
 
 La descarga de mapas de BeatSaver desde la app queda **descartada**: no forma
 parte de la hoja de ruta.
