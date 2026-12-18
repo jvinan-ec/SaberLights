@@ -10,8 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -83,11 +81,18 @@ internal fun ScenariosTab(vm: MainViewModel) {
             }
             st.scenarios.forEach { s ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(s.name, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        scenarioDetail(s),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ScenarioThumbnailRow(
+                        option = ScenarioOption(
+                            id = s.id,
+                            label = s.name,
+                            previewEnvironment = s.baseEnvironment,
+                            badge = when (s.kind) {
+                                ScenarioKind.CHROMA -> "Chroma"
+                                ScenarioKind.PLATFORM -> ".plat · solo PC"
+                                ScenarioKind.OFFICIAL -> null
+                            },
+                        ),
+                        detail = scenarioDetail(s),
                     )
                     ScenarioWarnings(ScenarioManager.warningsFor(s, emptyList()))
                     Spacer(Modifier.height(6.dp))
@@ -100,31 +105,41 @@ internal fun ScenariosTab(vm: MainViewModel) {
             }
         }
 
-        Section("Oficiales") {
-            CLASSIC_ENVIRONMENT_OPTIONS.forEach { (env, label) ->
-                if (env == null) return@forEach
-                val already = st.scenarios.any {
-                    it.kind == ScenarioKind.OFFICIAL && it.baseEnvironment == env &&
-                        it.customEnvironment == null
-                }
+        Section(
+            "Oficiales",
+            help = "Los 24 entornos oficiales del juego, con su foto para ver " +
+                "el fondo antes de elegirlo. Guarda los que más uses como " +
+                "favoritos en tu lista.",
+        ) {
+            officialScenarioOptions().chunked(2).forEach { pair ->
                 Row(
-                    Modifier.fillMaxWidth().questMinHeight(64.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label)
-                        Text(
-                            "Oficial · sin mods",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    pair.forEach { option ->
+                        val env = option.id ?: return@forEach
+                        val already = st.scenarios.any {
+                            it.kind == ScenarioKind.OFFICIAL && it.baseEnvironment == env &&
+                                it.customEnvironment == null
+                        }
+                        Column(Modifier.weight(1f)) {
+                            ScenarioPreviewCard(
+                                option = option,
+                                selected = already,
+                                enabled = st.busy == null,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = { vm.saveOfficialFavorite(env, option.label) },
+                                enabled = st.busy == null && !already,
+                                modifier = Modifier.fillMaxWidth().questMinHeight(56.dp),
+                            ) { Text(if (already) "En tu lista" else "Guardar favorito") }
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { vm.saveOfficialFavorite(env, label) },
-                        enabled = st.busy == null && !already,
-                        modifier = Modifier.questMinHeight(56.dp),
-                    ) { Text(if (already) "En tu lista" else "Guardar favorito") }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -171,8 +186,8 @@ internal fun ScenarioSection(st: UiState, vm: MainViewModel) {
 
     val selected: SavedScenario? = selectedKey?.let { key ->
         st.scenarios.firstOrNull { it.id == key }
-            ?: CLASSIC_ENVIRONMENT_OPTIONS.firstOrNull { it.first == key }
-                ?.let { (env, label) -> if (env != null) SavedScenario.official(env, label) else null }
+            ?: officialScenarioOptions().firstOrNull { it.id == key }
+                ?.let { option -> option.id?.let { SavedScenario.official(it, option.label) } }
     }
     val warnings = selected?.let {
         ScenarioManager.warningsFor(it, summary.difficulties.map { d -> d.format })
@@ -211,48 +226,25 @@ internal fun ScenarioSection(st: UiState, vm: MainViewModel) {
         Text("Aplicar a esta canción", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
 
-        var open by remember { mutableStateOf(false) }
-        androidx.compose.foundation.layout.Box {
-            OutlinedButton(
-                onClick = { open = true },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) {
-                Text(
-                    selected?.let { "${it.name} · ${it.requirementLabel}" }
-                        ?: "Elige un escenario…"
+        EnvironmentPicker(
+            options = listOf(
+                ScenarioOption(null, "Elige un escenario…", previewEnvironment = null),
+            ) + st.scenarios.map {
+                ScenarioOption(
+                    id = it.id,
+                    label = it.name,
+                    previewEnvironment = it.baseEnvironment,
+                    badge = when (it.kind) {
+                        ScenarioKind.CHROMA -> "Chroma · tu lista"
+                        ScenarioKind.PLATFORM -> ".plat · solo PC"
+                        ScenarioKind.OFFICIAL -> "Tu lista"
+                    },
                 )
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                if (st.scenarios.isNotEmpty()) {
-                    DropdownMenuItem(
-                        text = { Text("— Tu lista —", fontWeight = FontWeight.Bold) },
-                        onClick = {},
-                        enabled = false,
-                    )
-                    st.scenarios.forEach { s ->
-                        DropdownMenuItem(
-                            text = { Text("${s.name} · ${s.requirementLabel}") },
-                            onClick = { selectedKey = s.id; open = false },
-                            modifier = Modifier.questMinHeight(56.dp),
-                        )
-                    }
-                }
-                DropdownMenuItem(
-                    text = { Text("— Oficiales —", fontWeight = FontWeight.Bold) },
-                    onClick = {},
-                    enabled = false,
-                )
-                CLASSIC_ENVIRONMENT_OPTIONS.forEach { (env, label) ->
-                    if (env == null) return@forEach
-                    DropdownMenuItem(
-                        text = { Text("$label · Oficial") },
-                        onClick = { selectedKey = env; open = false },
-                        modifier = Modifier.questMinHeight(56.dp),
-                    )
-                }
-            }
-        }
+            } + officialScenarioOptions(),
+            current = selectedKey,
+            enabled = enabled,
+            onPick = { selectedKey = it },
+        )
 
         if (selected != null) {
             Spacer(Modifier.height(6.dp))

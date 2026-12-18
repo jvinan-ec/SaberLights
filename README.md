@@ -1,4 +1,4 @@
-# SaberLights — v0.15.6
+# SaberLights — v0.15.7
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -26,7 +26,11 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
    «Buscador de carátulas»); si no, se genera una con los colores del mapa.
 5. Elige el **estilo de baile** (ver abajo), dificultades (Fácil, Normal, Difícil,
    Experto, Experto+), extras (cuánto de notas de punto, paredes, bombas, arcos
-   y cadenas), intensidad de luces, entorno y colores.
+   y cadenas), intensidad de luces, entorno y colores. El entorno se elige en un
+   **mosaico con la foto de cada escenario** (los 24 oficiales, ver «Escenarios»),
+   para ver el fondo antes de decidir. Si has elegido carátula, en **«Colores»**
+   la app propone **los colores de la carátula** para sables y luces; se aplican
+   con un toque y puedes volver a tus colores manuales.
 6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
@@ -264,6 +268,15 @@ intacta. En «Crear mapas» la carátula elegida entra en el mapa nuevo como
 La descarga de mapas de BeatSaver desde la app queda **descartada**: no forma
 parte de la hoja de ruta.
 
+Al elegir una carátula (en el buscador, o la portada que ya trae la canción),
+la sección **«Colores»** propone una paleta a juego con sus colores
+dominantes: sable izquierdo y luces A con el tono principal, sable derecho y
+luces B con el segundo tono (o el complementario si la portada es de un solo
+color) y paredes con un tercer tono si lo hay. Los colores se hacen vivos
+aunque la portada sea oscura, para que se vean en el juego. Con **«Usar
+colores de la carátula»** se aplican y con **«Volver a mis colores
+manuales»** recuperas los de antes.
+
 ### Cómo se generan las luces
 
 - **Secciones**: cada compás se puntúa por volumen, graves y densidad de notas. Los niveles
@@ -298,8 +311,23 @@ los destellos.
 
 Tu **lista propia de escenarios**: los oficiales que guardes como favoritos y los que
 copies de canciones de la comunidad. La lista se guarda en la app y sobrevive entre
-sesiones; cada escenario muestra su tipo, su entorno base, la canción de la que salió
-y sus avisos, y se puede borrar con confirmación.
+sesiones; cada escenario muestra su foto, su tipo, su entorno base, la canción de la
+que salió y sus avisos, y se puede borrar con confirmación.
+
+Los selectores de escenario (en «Crear mapas», en la ficha de «Modificar
+música» y en esta sección) ofrecen **los 24 entornos oficiales** del juego
+—Big Mirror, The First, Nice, Triangle, Origins, Kaleidoscope, Monstercat,
+Crab Rave, Imagine Dragons, K/DA, Panic! at the Disco, Rocket League, Green
+Day, Green Day Grenade, Timbaland, FitBeat, Linkin Park, BTS, Interscope,
+Skrillex, Billie Eilish, Spooky, Lady Gaga y Glass Desert (90/360)— en un
+**mosaico con la foto de cada escenario**, para ver el fondo y los colores
+antes de elegirlo, no solo el nombre. Las miniaturas van empaquetadas en la
+app (unos 180 KB en total), así que la vista previa funciona sin conexión en
+las Quest. Un escenario guardado de comunidad muestra la foto de su entorno
+base con distintivo «Chroma» o «.plat · solo PC».
+
+Capturas de entornos: BSMG Wiki (https://bsmg.wiki/mapping/basic-lighting.html).
+Beat Saber es de Beat Games.
 
 ### Copiar un escenario
 

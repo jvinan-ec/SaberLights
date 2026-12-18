@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -291,8 +292,19 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 "mapa y pueden cambiar el aspecto del escenario.",
         ) {
             val selectedScenario = style.scenarios.firstOrNull { it.id == st.scenarioId }
-            val options = CLASSIC_ENVIRONMENT_OPTIONS +
-                style.scenarios.map { "scenario:${it.id}" to "${it.name} · ${it.requirementLabel}" }
+            val options = officialScenarioOptions() +
+                style.scenarios.map {
+                    ScenarioOption(
+                        id = "scenario:${it.id}",
+                        label = it.name,
+                        previewEnvironment = it.baseEnvironment,
+                        badge = when (it.kind) {
+                            dev.saberlights.core.ScenarioKind.CHROMA -> "Chroma · tu lista"
+                            dev.saberlights.core.ScenarioKind.PLATFORM -> ".plat · solo PC"
+                            dev.saberlights.core.ScenarioKind.OFFICIAL -> "Tu lista"
+                        },
+                    )
+                }
             EnvironmentPicker(
                 options,
                 if (selectedScenario != null) "scenario:${selectedScenario.id}" else st.environment,
@@ -340,7 +352,15 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             }
         }
 
-        Section("Colores") {
+        Section(
+            "Colores",
+            help = "Si eliges una carátula, la app propone los colores de sables " +
+                "y luces a juego con ella. Puedes aplicarlos con un toque y " +
+                "volver a tus colores manuales cuando quieras.",
+        ) {
+            var manualBackup by remember(st.coverColors) {
+                androidx.compose.runtime.mutableStateOf<Pair<Boolean, dev.saberlights.core.map.MapColors>?>(null)
+            }
             ColorSection(
                 useCustom = style.useCustomColors,
                 colors = style.colors,
@@ -348,6 +368,19 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 onUseCustom = styleVm::setUseCustomColors,
                 onPreset = styleVm::applyPreset,
                 onColor = styleVm::setColor,
+                coverColors = st.coverColors,
+                onUseCoverColors = {
+                    st.coverColors?.let {
+                        if (manualBackup == null) manualBackup = style.useCustomColors to style.colors
+                        styleVm.applyPreset(it)
+                    }
+                },
+                onRestoreManualColors = manualBackup?.let { (wasCustom, manual) ->
+                    {
+                        if (wasCustom) styleVm.applyPreset(manual) else styleVm.setUseCustomColors(false)
+                        manualBackup = null
+                    }
+                },
             )
         }
 

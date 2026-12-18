@@ -53,6 +53,11 @@ fun ColorSection(
     onUseCustom: (Boolean) -> Unit,
     onPreset: (MapColors) -> Unit,
     onColor: (ColorSlot, Rgb) -> Unit,
+    /** Paleta propuesta desde la carátula elegida; null si no hay. */
+    coverColors: MapColors? = null,
+    onUseCoverColors: (() -> Unit)? = null,
+    /** Vuelve a los colores manuales de antes de aplicar los de la carátula. */
+    onRestoreManualColors: (() -> Unit)? = null,
 ) {
     var editing by remember { mutableStateOf<ColorSlot?>(null) }
 
@@ -69,6 +74,47 @@ fun ColorSection(
             )
         }
         Switch(checked = useCustom, onCheckedChange = onUseCustom, enabled = enabled)
+    }
+
+    if (coverColors != null && onUseCoverColors != null) {
+        val applied = useCustom && colors.serialize() == coverColors.serialize()
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .width(72.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(coverColors.saberLeft.toColor(), coverColors.saberRight.toColor())
+                        )
+                    )
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Colores de la carátula", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (applied) "Aplicados a sables y luces." else "A juego con la portada elegida.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!applied) {
+            androidx.compose.material3.Button(
+                onClick = onUseCoverColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().questMinHeight(56.dp),
+            ) { Text("Usar colores de la carátula") }
+        } else if (onRestoreManualColors != null) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = onRestoreManualColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().questMinHeight(56.dp),
+            ) { Text("Volver a mis colores manuales") }
+        }
     }
 
     if (!useCustom) return
