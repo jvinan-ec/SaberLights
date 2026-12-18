@@ -17,6 +17,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.saberlights.android.CustomLevelsStatus
+import dev.saberlights.core.mapping.ArcMode
 import dev.saberlights.core.mapping.DanceStyle
+import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapDifficulty
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
@@ -263,25 +266,14 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
 
         Section(
             "Extras",
-            help = "Paredes y bombas van por separado: solo paredes, solo bombas, ambas o ninguna. " +
-                "En Fácil no se añade nada de esto. Las bombas salen desde Difícil, los arcos desde " +
-                "Normal y las cadenas desde Difícil.",
+            help = "Cuánto de cada cosa lleva el mapa, por separado: nada, pocas, " +
+                "normales o muchas. Pocas es suave, pensado para ritmos tranquilos: " +
+                "casi no impone extras. Las notas de punto se cortan en cualquier " +
+                "dirección. En Fácil no hay paredes, bombas, arcos ni cadenas. " +
+                "Las bombas y cadenas salen desde Difícil y los arcos desde Normal. " +
+                "El arco puede ser normal (curvo) o lineal (recto). La elección se recuerda.",
         ) {
-            SwitchRow(
-                checked = st.walls, enabled = !busy, onToggle = vm::setWalls,
-                title = "Paredes",
-                detail = "A los lados en las partes fuertes; agacharse o esquivar en las pausas.",
-            )
-            SwitchRow(
-                checked = st.bombs, enabled = !busy, onToggle = vm::setBombs,
-                title = "Bombas",
-                detail = "En celdas por las que no pasa ningún sable, desde Difícil.",
-            )
-            SwitchRow(
-                checked = st.arcsAndChains, enabled = !busy, onToggle = vm::setArcsAndChains,
-                title = "Arcos y cadenas",
-                detail = "Arcos que unen una nota con la siguiente. Cadenas de varios eslabones.",
-            )
+            ExtrasAmounts(st, busy, vm)
         }
 
         Section("Intensidad de luces") {
@@ -400,7 +392,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     Text("${s.notes} notas · ${"%.1f".format(s.nps)} por segundo", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val extras = listOf(
-                    s.walls to "paredes", s.bombs to "bombas", s.arcs to "arcos", s.chains to "cadenas",
+                    s.dotNotes to "de punto", s.walls to "paredes", s.bombs to "bombas",
+                    s.arcs to "arcos", s.chains to "cadenas",
                 ).filter { it.first > 0 }.joinToString(" · ") { "${it.first} ${it.second}" }
                 if (extras.isNotEmpty()) {
                     Text(
@@ -461,6 +454,91 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         )
     }
     }
+}
+
+/** Cantidades de extras, compartidas entre Crear y Ajustes. */
+@Composable
+internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) {
+    AmountRow(
+        title = "Notas de punto",
+        detail = "Se cortan en cualquier dirección.",
+        current = st.dotNotes, enabled = !busy, onPick = vm::setDotNotes,
+    )
+    AmountRow(
+        title = "Paredes",
+        detail = "A los lados en las partes fuertes; agacharse o esquivar en las pausas.",
+        current = st.walls, enabled = !busy, onPick = vm::setWalls,
+    )
+    AmountRow(
+        title = "Bombas",
+        detail = "En celdas por las que no pasa ningún sable, desde Difícil.",
+        current = st.bombs, enabled = !busy, onPick = vm::setBombs,
+    )
+    Text("Arcos", fontWeight = FontWeight.SemiBold)
+    Text(
+        "Unen una nota con la siguiente de la misma mano.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ArcMode.entries.forEach { mode ->
+            FilterChip(
+                selected = st.arcMode == mode,
+                onClick = { vm.setArcMode(mode) },
+                enabled = !busy,
+                label = { Text(mode.label) },
+                modifier = Modifier.weight(1f).questMinHeight(56.dp),
+            )
+        }
+    }
+    if (st.arcMode != ArcMode.NONE) {
+        AmountRow(
+            title = "Cantidad de arcos",
+            detail = null,
+            current = st.arcs, enabled = !busy, onPick = vm::setArcs,
+        )
+    }
+    AmountRow(
+        title = "Cadenas",
+        detail = "Varios eslabones en un solo movimiento, desde Difícil.",
+        current = st.chains, enabled = !busy, onPick = vm::setChains,
+    )
+}
+
+@Composable
+private fun AmountRow(
+    title: String,
+    detail: String?,
+    current: ExtraAmount,
+    enabled: Boolean,
+    onPick: (ExtraAmount) -> Unit,
+) {
+    Text(title, fontWeight = FontWeight.SemiBold)
+    if (detail != null) {
+        Text(
+            detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ExtraAmount.entries.forEach { amount ->
+            FilterChip(
+                selected = current == amount,
+                onClick = { onPick(amount) },
+                enabled = enabled,
+                label = { Text(amount.label) },
+                modifier = Modifier.weight(1f).questMinHeight(56.dp),
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
 }
 
 private fun fmtDuration(sec: Double): String {

@@ -21,6 +21,10 @@ object Cut {
     const val UP_RIGHT = 5
     const val DOWN_LEFT = 6
     const val DOWN_RIGHT = 7
+    /** Nota de punto: se puede cortar en cualquier dirección. */
+    const val ANY = 8
+
+    fun isAny(d: Int) = d == ANY
 
     val ALL = intArrayOf(UP, DOWN, LEFT, RIGHT, UP_LEFT, UP_RIGHT, DOWN_LEFT, DOWN_RIGHT)
 
@@ -113,6 +117,8 @@ class NoteGenerator(
     private val seed: Long = 11L,
     /** Estilo de baile: cambia densidad, cortes, posiciones, dobles y torres. */
     private val danceStyle: DanceStyle = DanceStyle.NONE,
+    /** Cuántas notas de punto (cualquier dirección) se mezclan. */
+    private val dotAmount: ExtraAmount = ExtraAmount.NORMAL,
 ) {
     private val dance = DanceParams.of(danceStyle)
 
@@ -379,6 +385,22 @@ class NoteGenerator(
         return items.last().first
     }
 
+    /** Parte de las notas simples que nacen de punto según la cantidad elegida. */
+    private fun dotShare(d: MapDifficulty): Double {
+        val base = when (dotAmount) {
+            ExtraAmount.NONE -> 0.0
+            ExtraAmount.FEW -> 0.04
+            ExtraAmount.NORMAL -> 0.08
+            ExtraAmount.MANY -> 0.16
+        }
+        // En Fácil/Normal, menos: que se aprenda primero la dirección.
+        return base * when (d) {
+            MapDifficulty.EASY -> 0.5
+            MapDifficulty.NORMAL -> 0.75
+            else -> 1.0
+        }
+    }
+
     internal fun assignNotes(times: List<Candidate>, d: MapDifficulty, bpm: Double, f: AudioFeatures?): List<ColorNote> {
         val rng = Random(seed + d.ordinal * 101)
         val hands = arrayOf(Hand(0), Hand(1))
@@ -449,7 +471,13 @@ class NoteGenerator(
                 val endRow = if (dir == Cut.DOWN) pair.first else pair.second
                 hand.swing(dir, x, endRow - Cut.dy(dir), t)
             } else {
-                out += ColorNote(c.beat, x, y, h, dir)
+                // Nota de punto: se corta en cualquier dirección. Nace sobre
+                // todo tras una pausa o en huecos, para que sea suave; el
+                // gesto interno sigue siendo el corte calculado, así el
+                // flow de la mano no se rompe.
+                val dot = dotShare(d) > 0 && rng.nextDouble() < dotShare(d) &&
+                    (hand.rested(t, d.restSec) || rng.nextDouble() < 0.35)
+                out += ColorNote(c.beat, x, y, h, if (dot) Cut.ANY else dir)
                 hand.swing(dir, x, y, t)
             }
             nextHand = 1 - h
@@ -475,7 +503,7 @@ class NoteGenerator(
                 if (n.color == 0 && n.x > 1) problems += "roja en el lado derecho: $n"
                 if (n.color == 1 && n.x < 2) problems += "azul en el lado izquierdo: $n"
                 if (n.y == 1 && n.x in 1..2) problems += "tapa la vista: $n"
-                if (n.dir !in 0..7) problems += "dirección no válida: $n"
+                if (n.dir !in 0..8) problems += "dirección no válida: $n"
             }
             for (color in 0..1) {
                 // Notas a la vez de la misma mano = una sola estocada (torre)
@@ -487,7 +515,7 @@ class NoteGenerator(
                 for ((a, b) in swings.zipWithNext()) {
                     val gap = (b[0].beat - a[0].beat) * period
                     if (gap < d.handGapSec - 1e-6) problems += "mano $color demasiado rápida (${"%.3f".format(gap)} s) en beat ${b[0].beat}"
-                    if (gap < d.restSec - 1e-6) {
+                    if (gap < d.restSec - 1e-6 && !Cut.isAny(a[0].dir) && !Cut.isAny(b[0].dir)) {
                         if (Cut.isForehand(color, a[0].dir) == Cut.isForehand(color, b[0].dir)) {
                             problems += "flow roto (dos golpes del mismo lado) en beat ${b[0].beat}"
                         }
@@ -502,7 +530,8 @@ class NoteGenerator(
                 val reds = group.filter { it.color == 0 }
                 val blues = group.filter { it.color == 1 }
                 if (reds.isNotEmpty() && blues.isNotEmpty()) {
-                    if (Cut.isInward(0, reds[0].dir) || Cut.isInward(1, blues[0].dir)) problems += "doble con sables hacia dentro en beat $beat"
+                    if (!Cut.isAny(reds[0].dir) && !Cut.isAny(blues[0].dir) &&
+                        (Cut.isInward(0, reds[0].dir) || Cut.isInward(1, blues[0].dir))) problems += "doble con sables hacia dentro en beat $beat"
                 }
             }
             return problems

@@ -25,8 +25,8 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
 4. Si quieres, en **«Carátula»** busca la portada real de la canción (ver
    «Buscador de carátulas»); si no, se genera una con los colores del mapa.
 5. Elige el **estilo de baile** (ver abajo), dificultades (Fácil, Normal, Difícil,
-   Experto, Experto+), extras (paredes, bombas y arcos/cadenas, cada uno con su
-   interruptor), intensidad de luces, entorno y colores.
+   Experto, Experto+), extras (cuánto de notas de punto, paredes, bombas, arcos
+   y cadenas), intensidad de luces, entorno y colores.
 6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
@@ -97,10 +97,21 @@ generado con él.
 
 ### Extras opcionales
 
-En la sección **Extras** de «Crear mapas» hay tres interruptores, activados por defecto:
-**Paredes**, **Bombas** y **Arcos y cadenas**, cada uno por separado (solo paredes, solo
-bombas, ambas o ninguna). La elección se recuerda entre sesiones. En Fácil no se añade
-nada de esto.
+En la sección **Extras** de «Crear mapas» (y en Ajustes) eliges cuánto de cada
+cosa lleva el mapa, por separado: **Nada**, **Pocas**, **Normales** (por defecto)
+o **Muchas**, para **notas de punto**, **paredes**, **bombas**, **arcos** y
+**cadenas**. **Pocas** es suave, pensado para ritmos tranquilos: casi no impone
+extras (sin raíles, sin inventar paredes donde la dificultad no las pone, cadenas
+cortas y espaciadas). **Muchas** carga las partes fuertes sin pasar de lo jugable.
+La elección se recuerda entre sesiones y migra los interruptores antiguos
+(apagado = Nada, encendido = Normales). En Fácil no hay paredes, bombas, arcos
+ni cadenas.
+
+**Notas de punto**
+- Notas con punto que se pueden **cortar en cualquier dirección**, como en el
+  juego. Nacen sobre todo tras pausas o en huecos, para que sean suaves, y nunca
+  en dobles ni torres. En Fácil y Normal salen menos, para aprender primero la
+  dirección. En la vista previa se ven sin flecha.
 
 **Paredes**
 - **Paredes laterales** en las columnas exteriores durante las partes con energía: pilares
@@ -115,10 +126,13 @@ nada de esto.
 
 **Arcos y cadenas**
 - **Arcos** (desde Normal): unen una nota con la siguiente de la misma mano cuando hay de 1 a
-  4 beats entre ellas. Salen más en las partes tranquilas.
+  4 beats entre ellas. Salen más en las partes tranquilas. Su forma se elige aparte:
+  **Sin arcos**, **Normales** (curvos, como siempre) o **Lineales** (casi rectos
+  entre las dos notas), y su cantidad se regula como el resto de extras.
 - **Cadenas** (desde Difícil): una nota cabeza y 2 a 4 eslabones en la dirección del corte,
   en las partes con energía, solo donde la mano tiene tiempo y los eslabones caen en celdas
-  libres. Nunca en dobles ni torres.
+  libres. Nunca en dobles, torres ni notas de punto. Su cantidad se regula aparte
+  de los arcos.
 
 Cada cosa tiene su validador y los tests comprueban cientos de mapas generados.
 

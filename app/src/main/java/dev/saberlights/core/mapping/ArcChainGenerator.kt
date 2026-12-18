@@ -21,6 +21,8 @@ data class Arc(
     val tailX: Int,
     val tailY: Int,
     val tailDir: Int,
+    /** Arco lineal: curva casi recta entre las dos notas. */
+    val linear: Boolean = false,
 )
 
 /**
@@ -66,6 +68,11 @@ class ArcChainGenerator(
     private val seed: Long = 37L,
     /** Estilo de baile: Fluido pide arcos; Agresivo, cadenas. */
     private val danceStyle: DanceStyle = DanceStyle.NONE,
+    /** Forma de los arcos: sin arcos, normales o lineales. */
+    private val arcMode: ArcMode = ArcMode.CURVED,
+    /** Cuántos arcos y cuántas cadenas, por separado. */
+    private val arcAmount: ExtraAmount = ExtraAmount.NORMAL,
+    private val chainAmount: ExtraAmount = ExtraAmount.NORMAL,
 ) {
     private val dance = DanceParams.of(danceStyle)
 
@@ -87,9 +94,11 @@ class ArcChainGenerator(
             MapDifficulty.EXPERT_PLUS -> Plan(0.25, 0.1, true)
         }
         return Plan(
-            arcShare = (base.arcShare * dance.arcs).coerceAtMost(0.45),
-            chainShare = (base.chainShare * dance.chains).coerceAtMost(0.18),
-            longChains = base.longChains,
+            arcShare = if (arcMode == ArcMode.NONE) 0.0
+                else (base.arcShare * dance.arcs * arcAmount.factor).coerceAtMost(0.6),
+            chainShare = (base.chainShare * dance.chains * chainAmount.factor).coerceAtMost(0.25),
+            // Con pocas cadenas, cortas y suaves; las largas solo con muchas.
+            longChains = base.longChains && chainAmount != ExtraAmount.FEW,
         )
     }
 
@@ -134,6 +143,7 @@ class ArcChainGenerator(
         for (hand in swings) for ((i, sw) in hand.withIndex()) {
             if (sw.size != 1) continue // ni torres
             val n = sw[0]
+            if (Cut.isAny(n.dir)) continue // ni notas de punto
             if (byBeat[n.beat]!!.size > 1) continue // ni dobles
             if (levelAt(n.beat) < 2 || n.beat * period < START_SEC) continue
             val next = hand.getOrNull(i + 1)?.get(0)?.beat ?: Double.MAX_VALUE
@@ -144,7 +154,7 @@ class ArcChainGenerator(
         val out = ArrayList<Chain>()
         for ((n, _) in candidates.shuffled(rng)) {
             if (out.size >= target) break
-            if (out.any { abs(it.beat - n.beat) < CHAIN_SPACING_BEATS }) continue
+            if (out.any { abs(it.beat - n.beat) < CHAIN_SPACING_BEATS * if (chainAmount == ExtraAmount.FEW) 2.0 else 1.0 }) continue
             val lengths = if (p.longChains && rng.nextBoolean()) listOf(2, 1) else listOf(1)
             for (len in lengths) {
                 val c = chainFor(n, len, dur) ?: continue
@@ -198,13 +208,14 @@ class ArcChainGenerator(
                 if (a.size != 1 || b.size != 1) continue
                 val h = a[0]
                 val t = b[0]
+                if (Cut.isAny(h.dir) || Cut.isAny(t.dir)) continue
                 val gapBeats = t.beat - h.beat
                 if (gapBeats < ARC_MIN_BEATS || gapBeats > ARC_MAX_BEATS) continue
                 if (gapBeats * period < ARC_MIN_SEC || h.beat * period < START_SEC) continue
                 if ((color to h.beat) in chainHeads || (color to t.beat) in chainHeads) continue
                 val share = p.arcShare * when (levelAt(h.beat)) { 0, 1 -> 2.0; 2 -> 1.0; else -> 0.3 }
                 if (rng.nextDouble() >= share) continue
-                out += Arc(h.beat, color, h.x, h.y, h.dir, t.beat, t.x, t.y, t.dir)
+                out += Arc(h.beat, color, h.x, h.y, h.dir, t.beat, t.x, t.y, t.dir, linear = arcMode == ArcMode.LINEAR)
             }
         }
         return out

@@ -357,10 +357,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: throw IllegalStateException("No pude leer el audio del mapa para generar las dificultades.")
                 _state.update { it.copy(busy = "Generando dificultades…", progress = null) }
                 val st = _state.value
+                fun amount(key: String, legacyKey: String) =
+                    dev.saberlights.core.mapping.ExtraAmount.fromName(
+                        prefs.getString(key, null), prefs.getBoolean(legacyKey, true),
+                    )
                 val extras = MapExtras(
-                    walls = prefs.getBoolean("extrasWalls", true),
-                    bombs = prefs.getBoolean("extrasBombs", true),
-                    arcsAndChains = prefs.getBoolean("extrasArcsChains", true),
+                    dotNotes = amount("extrasDotNotes", "extrasDotNotes"),
+                    walls = amount("extrasWallsAmount", "extrasWalls"),
+                    bombs = amount("extrasBombsAmount", "extrasBombs"),
+                    arcMode = dev.saberlights.core.mapping.ArcMode.fromName(
+                        prefs.getString("extrasArcMode", null),
+                        prefs.getBoolean("extrasArcsChains", true),
+                    ),
+                    arcs = amount("extrasArcsAmount", "extrasArcsChains"),
+                    chains = amount("extrasChainsAmount", "extrasArcsChains"),
                 )
                 val (modified, infoName, statsAndWarning) = withContext(Dispatchers.Default) {
                     val pkg = MapPackage.fromFiles(files)
