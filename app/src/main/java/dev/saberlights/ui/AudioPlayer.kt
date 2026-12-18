@@ -73,8 +73,10 @@ internal fun AudioPlayerRow(
     segmentStartMs: Int = 0,
     segmentEndMs: Int = 0,
     segmentSignal: Int = 0,
-    /** Aspecto de la imagen de referencia: onda azul/violeta y botón pastilla. */
+    /** Aspecto de la imagen de referencia: solo la onda azul/violeta. */
     waveform: Boolean = false,
+    /** Estado de reproducción, para el play sobre la carátula en Crear. */
+    onPlayingChanged: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var playing by remember(uri) { mutableStateOf(false) }
@@ -197,6 +199,7 @@ internal fun AudioPlayerRow(
         }
     }
 
+    LaunchedEffect(playing) { onPlayingChanged?.invoke(playing) }
     val shownMs = scrubbing?.toInt() ?: positionMs
     if (waveform) {
         val progress = if (durationMs > 0) shownMs.toFloat() / durationMs else 0f
@@ -212,7 +215,7 @@ internal fun AudioPlayerRow(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Canvas(
-                Modifier.weight(1f).height(46.dp)
+                Modifier.weight(1f).height(if (LocalQuestUi.current) 64.dp else 54.dp)
                     .pointerInput(durationMs) {
                         detectTapGestures { seekFraction(it.x / size.width) }
                     }
@@ -239,40 +242,7 @@ internal fun AudioPlayerRow(
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            val shape = RoundedCornerShape(50)
-            Box(
-                Modifier.clip(shape)
-                    .background(Color(0xFF232E52))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-                    .clickable(enabled = prepared && !failed) {
-                        try {
-                            stopAtMs = null
-                            if (playing) { player.pause(); playing = false; wantPlaying = false }
-                            else if (prepared) { player.start(); playing = true; wantPlaying = true }
-                        } catch (e: Exception) { failed = true }
-                    }
-                    .questMinHeight(if (LocalQuestUi.current) 60.dp else 44.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    when {
-                        failed -> "Sin audio"
-                        !prepared -> "…"
-                        playing -> "⏸ Pausa"
-                        else -> "▶ Escuchar"
-                    },
-                    color = Color.White, fontWeight = FontWeight.Medium,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
         }
-        Text(
-            "${fmtTime(shownMs)} / ${fmtTime(durationMs)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         return
     }
     Column(Modifier.fillMaxWidth()) {

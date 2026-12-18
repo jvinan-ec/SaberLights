@@ -12,7 +12,7 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
 La interfaz sigue el aspecto «cristal» de la imagen de referencia de Jonathan:
 fondo azul marino, tarjetas redondeadas con borde suave, pastillas para elegir
 y poco texto. La pantalla **Crear** ya va así —canción con carátula y
-reproductor arriba, **Recortar** y **Ritmo / BPM** en dos tarjetas, estilo de
+reproductor arriba, estilo de
 baile y dificultades como pastillas (con punto de color por nivel), extras con
 sus cantidades, intensidad de luces y entorno en dos tarjetas, colores como
 pastillas de paleta con muestras redondas y botón grande **«Crear mapa»**— y
@@ -20,28 +20,37 @@ el resto de pantallas se irá aplicando por partes con el mismo tema.
 
 ## Sección «Crear mapas»
 
-1. Elige una canción del móvil (mp3, ogg, m4a, wav…). Al seleccionarla puedes
-   escucharla con play/pausa y deslizar la barra de progreso para saltar a cualquier
-   parte antes de crear el mapa.
-2. Si quieres quedarte solo con un trozo, activa **«Recortar música»**: mueve los
-   marcadores de inicio y fin o escribe los tiempos (minutos:segundos), marca desde
-   la posición actual del reproductor, elige un fundido corto (sin fundido, 1 s o 2 s)
-   y escucha el trozo con **«Escuchar recorte»**. El mapa se crea solo de esa parte,
-   con el BPM y las notas sincronizados desde su primer segundo. Tu archivo original
-   no se modifica nunca: el recorte solo afecta al mapa creado.
-3. La app lee el título y el artista, y detecta el BPM. Si las notas van al doble o a la
-   mitad de la música, usa **÷2** o **×2**, o escribe el BPM exacto.
+1. Elige una canción del móvil (mp3, ogg, m4a, wav…). La tarjeta **Canción**
+   (aspecto cristal, como la imagen de referencia) muestra título, artista y
+   duración, la carátula y la onda de audio: toca o arrastra la onda para
+   avanzar y pulsa **«▶ Escuchar»** para oírla. Con el **lápiz** junto al
+   título modificas canción (arriba) y artista (abajo) directamente en la
+   tarjeta, sin formulario aparte, y confirmas con **✓ Guardar**.
+2. Para modificar el audio, toca el icono **♫** de la tarjeta: se abre una
+   ventana flotante cristal, sin carátula, solo con la onda y los controles del
+   recorte. Activa **«Recortar»** y mueve los marcadores de inicio y fin sobre la
+   propia onda (sin pista lineal) o escribe los tiempos (minutos:segundos), marca
+   desde la posición actual del reproductor, elige un fundido corto (sin fundido,
+   1 s o 2 s) y escucha el trozo con **«Escuchar recorte»**. El mapa se crea solo
+   de esa parte, con las notas sincronizadas desde su primer segundo. Tu archivo
+   original no se modifica nunca: el recorte solo afecta al mapa creado. En la
+   misma ventana puedes **elegir otra canción**.
+3. La app lee el título y el artista, y detecta el BPM sola por dentro al crear
+   el mapa (ya no hay tarjeta Ritmo/BPM en la pantalla).
 4. Si quieres, toca la **carátula** junto al audio (lleva un ✎) y busca la
    portada real en la ventana flotante (ver «Buscador de carátulas»); si no,
    se genera una con los colores del mapa.
-5. Elige el **estilo de baile** (ver abajo), **sables** (dos, un solo sable o
-   ambos, ver abajo), dificultades (Fácil, Normal, Difícil,
-   Experto, Experto+), extras (cuánto de notas de punto, paredes, bombas, arcos
-   y cadenas), intensidad de luces, entorno y colores. El entorno se elige en un
-   **mosaico con la foto de cada escenario** (los 24 oficiales, ver «Escenarios»),
-   para ver el fondo antes de decidir. Si has elegido carátula, en **«Colores»**
-   la app propone **los colores de la carátula** para sables y luces; se aplican
-   con un toque y puedes volver a tus colores manuales.
+5. Elige el **estilo de baile** (ver abajo), extras (cuánto de notas de punto,
+   paredes, bombas, arcos y cadenas) y colores. En la tarjeta **«Escenario»**
+   eliges el escenario con su foto en grande y las miniaturas desplazables
+   (los 24 oficiales, ver «Escenarios»), para ver el fondo antes de decidir;
+   debajo van la **intensidad de luces**, la **dificultad** (Fácil, Normal,
+   Difícil, Experto, Experto +) y los **sables** (dos, un solo sable o ambos,
+   ver abajo). En la tarjeta **«Colores»**, el interruptor
+   **«Colores de la carátula»** aplica a sables, luces y paredes los colores
+   detectados de la portada elegida; al desactivarlo vuelven tus colores
+   manuales o la paleta elegida (Clásico, Neón, Synthwave, Fuego o Carátula),
+   y tocando una fila cambias ese color.
 6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
@@ -125,10 +134,12 @@ generado con él.
 
 ### Extras opcionales
 
-En la sección **Extras** de «Crear mapas» (y en Ajustes) eliges cuánto de cada
-cosa lleva el mapa, por separado: **Nada**, **Pocas**, **Normales** (por defecto)
-o **Muchas**, para **notas de punto**, **paredes**, **bombas**, **arcos** y
-**cadenas**. **Pocas** es suave, pensado para ritmos tranquilos: casi no impone
+En la tarjeta **Extras** de «Crear mapas» (y en Ajustes) cada cosa tiene su
+interruptor y, debajo, una barra de cantidad **Pocas**, **Normales** (por
+defecto) o **Muchas**, para **notas de punto**, **paredes**, **bombas**,
+**arcos** y **cadenas**. Interruptor apagado = ninguno de ese extra (por eso
+la barra no lleva «Ninguno», tampoco en arcos); al volver a encenderlo se
+recupera la última cantidad elegida. **Pocas** es suave, pensado para ritmos tranquilos: casi no impone
 extras (sin raíles, sin inventar paredes donde la dificultad no las pone, cadenas
 cortas y espaciadas). **Muchas** carga las partes fuertes sin pasar de lo jugable.
 La elección se recuerda entre sesiones y migra los interruptores antiguos
@@ -154,9 +165,10 @@ ni cadenas.
 
 **Arcos y cadenas**
 - **Arcos** (desde Normal): unen una nota con la siguiente de la misma mano cuando hay de 1 a
-  4 beats entre ellas. Salen más en las partes tranquilas. Su forma se elige aparte:
-  **Sin arcos**, **Normales** (curvos, como siempre) o **Lineales** (casi rectos
-  entre las dos notas), y su cantidad se regula como el resto de extras.
+  4 beats entre ellas. Salen más en las partes tranquilas. Su cantidad se regula
+  como el resto de extras (Pocas/Normales/Muchas, sin «Ninguno»: para eso está
+  el interruptor) y su forma se elige aparte en dos pastillas pequeñas:
+  **Curvos** (como siempre) o **Lineales** (casi rectos entre las dos notas).
 - **Cadenas** (desde Difícil): una nota cabeza y 2 a 4 eslabones en la dirección del corte,
   en las partes con energía, solo donde la mano tiene tiempo y los eslabones caen en celdas
   libres. Nunca en dobles, torres ni notas de punto. Su cantidad se regula aparte
@@ -295,13 +307,16 @@ La descarga de mapas de BeatSaver desde la app queda **descartada**: no forma
 parte de la hoja de ruta.
 
 Al elegir una carátula (en el buscador, o la portada que ya trae la canción),
-la sección **«Colores»** propone una paleta a juego con sus colores
-dominantes: sable izquierdo y luces A con el tono principal, sable derecho y
-luces B con el segundo tono (o el complementario si la portada es de un solo
-color) y paredes con un tercer tono si lo hay. Los colores se hacen vivos
-aunque la portada sea oscura, para que se vean en el juego. Con **«Usar
-colores de la carátula»** se aplican y con **«Volver a mis colores
-manuales»** recuperas los de antes.
+la tarjeta **«Colores»** de Crear puede aplicar una paleta a juego con sus
+colores dominantes: sable izquierdo y luces A con el tono principal, sable
+derecho y luces B con el segundo tono (o el complementario si la portada es
+de un solo color) y paredes con un tercer tono si lo hay. Los colores se
+hacen vivos aunque la portada sea oscura, para que se vean en el juego. Se
+activan con el interruptor **«Colores de la carátula»** (o tocando la paleta
+**Carátula**); al desactivarlo recuperas los colores manuales o la paleta
+que tenías. Las paletas **Clásico**, **Neón**, **Synthwave** y **Fuego** se
+eligen en la misma tarjeta, y tocando una fila (Sable izquierdo, Sable
+derecho, Luces A, Luces B, Paredes) cambias ese color.
 
 ### Cómo se generan las luces
 
@@ -610,4 +625,4 @@ app/src/test/      Tests del núcleo
 ```
 
 
-La pantalla Crear sigue la imagen de referencia de Jonathan: fondo azul marino casi negro, tarjetas cristal redondeadas, título centrado «Crear mapa de ritmo», canción con onda de audio y botón «Escuchar», Recortar y Ritmo/BPM lado a lado con aro circular, pastillas ovaladas (violeta la elegida), extras con interruptores azules y cantidades al encenderlos, colores en pastillas y círculos, y botón ovalado «Crear mapa» centrado.
+La pantalla Crear sigue la imagen de referencia de Jonathan: fondo azul marino casi negro, tarjetas cristal redondeadas, título centrado «Crear mapa de ritmo», canción con carátula grande, play en su centro y onda de audio, icono ♫ que abre la ventana flotante de recorte sobre la onda, pastillas ovaladas (violeta la elegida), extras con interruptores azules y cantidades al encenderlos, colores en pastillas y círculos, y botón ovalado «Crear mapa» centrado.

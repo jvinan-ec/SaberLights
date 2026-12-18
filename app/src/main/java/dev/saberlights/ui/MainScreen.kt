@@ -236,14 +236,14 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                                 .fillMaxWidth()
                                 .padding(horizontal = if (quest) 28.dp else 20.dp)
                         ) {
-                            Header(section)
+                            Header(section, onBack = { onTab(AppSection.MUSIC.ordinal) })
                             Box(Modifier.weight(1f)) { content() }
                         }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.padding(horizontal = 16.dp)) { Header(section) }
+                    Column(Modifier.padding(horizontal = 16.dp)) { Header(section, onBack = { onTab(AppSection.MUSIC.ordinal) }) }
                     Box(Modifier.weight(1f).padding(horizontal = 16.dp)) { content() }
                     NavigationBar(containerColor = Color(0xFF0A1226)) {
                         AppSection.entries.forEach { s ->
@@ -271,10 +271,19 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
 
 /** Cabecera compacta: marca, título de la sección y su ayuda tras ℹ️. */
 @Composable
-private fun Header(section: AppSection) {
+private fun Header(section: AppSection, onBack: () -> Unit = {}) {
     if (section == AppSection.CREATE) {
-        // Como en la imagen de referencia: título centrado y limpio.
+        // Como en la imagen de referencia: flecha atrás y título centrado.
         Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp)) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .size(if (LocalQuestUi.current) 64.dp else 48.dp)
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("‹", fontSize = if (LocalQuestUi.current) 44.sp else 36.sp, color = Color.White)
+            }
             Text(
                 "Crear mapa de ritmo",
                 style = MaterialTheme.typography.titleLarge,

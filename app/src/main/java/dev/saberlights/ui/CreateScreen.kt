@@ -2,7 +2,6 @@ package dev.saberlights.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
@@ -37,17 +35,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.clip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.saberlights.android.CustomLevelsStatus
@@ -81,6 +76,10 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     var playerPositionMs by remember(st.sourceUri) { mutableIntStateOf(0) }
     var segmentSignal by remember(st.sourceUri) { mutableIntStateOf(0) }
     var coverDialog by remember(st.sourceUri) { mutableStateOf(false) }
+    var audioDialog by remember(st.sourceUri) { mutableStateOf(false) }
+    // Play/pausa desde el centro de la carátula (sin botón «Escuchar»).
+    var playToggle by remember(st.sourceUri) { mutableIntStateOf(0) }
+    var coverPlaying by remember(st.sourceUri) { mutableStateOf(false) }
 
     SectionColumn {
     if (!st.loaded) {
@@ -105,46 +104,125 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     st.error?.let { ErrorCard(it, vm::dismissError) }
 
     if (st.loaded) {
+        // Parte 1 de la interfaz (imagen de Jonathan): tarjeta Canción glass.
         GlassCard(Modifier.fillMaxWidth()) {
             var editingMeta by remember(st.sourceUri) { mutableStateOf(false) }
+            var draftTitle by remember(st.sourceUri) { mutableStateOf(st.title) }
+            var draftArtist by remember(st.sourceUri) { mutableStateOf(st.artist) }
+            val coverSize = if (quest) 160.dp else 128.dp
             Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.width(if (quest) 96.dp else 76.dp)) {
-                    Text("Canción", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    TappableCover(
-                        cover = st.coverJpeg,
-                        enabled = !busy,
-                        onClick = { coverDialog = true },
-                        modifier = Modifier.size(if (quest) 96.dp else 72.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
+                // Sin etiqueta «Canción»: la carátula ocupa ese espacio, más grande.
+                TappableCover(
+                    cover = st.coverJpeg,
+                    enabled = !busy,
+                    onClick = { coverDialog = true },
+                    modifier = Modifier.size(coverSize),
+                    playing = coverPlaying,
+                    onPlayToggle = { playToggle++ },
+                )
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                st.title.ifBlank { "Sin título" },
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                            )
-                            Text(
-                                st.artist.ifBlank { "Artista desconocido" },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        Text(
-                            fmtDuration(st.durationSec),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
+                    if (editingMeta) {
+                        // Edición en el mismo sitio: canción arriba, artista abajo.
+                        OutlinedTextField(
+                            value = draftTitle, onValueChange = { draftTitle = it },
+                            label = { Text("Canción") },
+                            singleLine = true, enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
                         )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = draftArtist, onValueChange = { draftArtist = it },
+                            label = { Text("Artista") },
+                            singleLine = true, enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassPill("✓ Guardar", selected = true, enabled = !busy) {
+                                vm.setTitle(draftTitle.trim())
+                                vm.setArtist(draftArtist.trim())
+                                editingMeta = false
+                            }
+                            GlassPill("✕ Cancelar", selected = false, enabled = !busy) {
+                                draftTitle = st.title
+                                draftArtist = st.artist
+                                editingMeta = false
+                            }
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    st.title.ifBlank { "Sin título" },
+                                    fontSize = if (quest) 28.sp else 24.sp,
+                                    lineHeight = if (quest) 32.sp else 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 2,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        st.artist.ifBlank { "Artista desconocido" },
+                                        fontSize = if (quest) 20.sp else 17.sp,
+                                        color = Color(0xFF9AA6C7),
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        fmtDuration(st.durationSec),
+                                        fontSize = if (quest) 20.sp else 17.sp,
+                                        color = Color(0xFFC7D0EA),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            // Nota musical: ventana flotante para modificar el audio (recorte).
+                            Box(
+                                Modifier
+                                    .size(if (quest) 56.dp else 44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (st.trimEnabled) Color(0xFF34348F) else Color(0xFF232E52))
+                                    .border(
+                                        if (st.trimEnabled) 1.5.dp else 1.dp,
+                                        if (st.trimEnabled) Color(0xFF8B7CFF) else Color.White.copy(alpha = 0.14f),
+                                        CircleShape,
+                                    )
+                                    .clickable(enabled = !busy) { audioDialog = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("♫", color = Color.White, fontSize = if (quest) 24.sp else 19.sp)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            // Lápiz para modificar título/artista sin salir de la tarjeta.
+                            Box(
+                                Modifier
+                                    .size(if (quest) 56.dp else 44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF232E52))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable(enabled = !busy) {
+                                        draftTitle = st.title
+                                        draftArtist = st.artist
+                                        editingMeta = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("✎", color = Color.White, fontSize = if (quest) 24.sp else 19.sp)
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
                     st.sourceUri?.let { uri ->
                         AudioPlayerRow(
                             uri,
+                            toggleSignal = playToggle,
+                            onPlayingChanged = { coverPlaying = it },
                             onPositionChanged = { playerPositionMs = it },
                             segmentStartMs = (st.trimStartSec * 1000).toInt(),
                             segmentEndMs = (st.trimEndSec * 1000).toInt(),
@@ -152,104 +230,15 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                             waveform = true,
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassPill("Cambiar canción", selected = false, enabled = !busy) {
-                            openLauncher.launch(arrayOf("audio/*", "application/ogg"))
-                        }
-                        GlassPill("✎ Título", selected = editingMeta, enabled = !busy) {
-                            editingMeta = !editingMeta
-                        }
-                    }
-                }
-            }
-            if (editingMeta) {
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = st.title, onValueChange = vm::setTitle, label = { Text("Título") },
-                        singleLine = true, enabled = !busy,
-                        modifier = Modifier.weight(1f).questMinHeight(64.dp),
-                    )
-                    OutlinedTextField(
-                        value = st.artist, onValueChange = vm::setArtist, label = { Text("Artista") },
-                        singleLine = true, enabled = !busy,
-                        modifier = Modifier.weight(1f).questMinHeight(64.dp),
-                    )
                 }
             }
         }
 
-        // Recortar y Ritmo/BPM: dos tarjetas iguales, como en la imagen.
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            GlassCard(Modifier.weight(1f)) {
-                GlassTitle(
-                    "Recortar",
-                    help = "Quédate solo con el trozo que quieres jugar: quita una intro larga " +
-                        "o deja solo el estribillo. Tu archivo original no se toca nunca.",
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Recorta antes de crear: solo el trozo elegido.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = st.trimEnabled,
-                        onCheckedChange = vm::setTrimEnabled,
-                        enabled = !busy,
-                        colors = glassSwitchColors(),
-                        modifier = Modifier.questMinHeight(56.dp),
-                    )
-                }
-            }
-            GlassCard(Modifier.weight(1f)) {
-                GlassTitle(
-                    "Ritmo / BPM",
-                    help = "Si las notas van al doble o a la mitad de rápido que la música, " +
-                        "usa ÷2 o ×2. Si conoces el BPM exacto, escríbelo.",
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("BPM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            st.parsedBpm?.let { fmtBpm(it) } ?: "—",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    // Aro circular decorativo, como el mando de la imagen.
-                    Canvas(Modifier.size(if (quest) 84.dp else 64.dp)) {
-                        drawCircle(Color(0xFF232E52), radius = size.minDimension / 2.6f)
-                        drawArc(
-                            brush = Brush.sweepGradient(listOf(Color(0xFF4D6BFF), Color(0xFF8B7CFF), Color(0xFF232E52))),
-                            startAngle = -90f, sweepAngle = 300f, useCenter = false,
-                            style = Stroke(width = 7f, cap = StrokeCap.Round),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OutlinedTextField(
-                        value = st.bpmText, onValueChange = vm::setBpmText, label = { Text("BPM") },
-                        singleLine = true, enabled = !busy, isError = st.parsedBpm == null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f).questMinHeight(56.dp),
-                    )
-                    GlassPill("÷2", selected = false, enabled = !busy) { vm.scaleBpm(0.5) }
-                    GlassPill("×2", selected = false, enabled = !busy) { vm.scaleBpm(2.0) }
-                }
-            }
-        }
-        if (st.trimEnabled) {
-            TrimSection(
+        // Sin tarjeta Ritmo/BPM (Jonathan no la usa: el BPM se detecta solo
+        // por dentro) y sin tarjeta Recortar suelta: el recorte vive en la
+        // ventana flotante del icono ♫ de la tarjeta de la canción.
+        if (audioDialog) {
+            TrimDialog(
                 st = st,
                 enabled = !busy,
                 playerPositionMs = playerPositionMs,
@@ -257,7 +246,11 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 onRange = vm::setTrimRange,
                 onFade = vm::setTrimFade,
                 onListenTrim = { segmentSignal++ },
-                showSwitch = false,
+                onPickOther = {
+                    audioDialog = false
+                    openLauncher.launch(arrayOf("audio/*", "application/ogg"))
+                },
+                onDismiss = { audioDialog = false },
             )
         }
 
@@ -302,166 +295,135 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             }
         }
 
-        Section("Dificultades") {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MapDifficulty.entries.forEach { d ->
-                    GlassPill(
-                        label = d.label,
-                        selected = d in st.difficulties,
-                        enabled = !busy,
-                        dot = difficultyDot(d),
-                        onClick = { vm.toggleDifficulty(d) },
-                    )
-                }
-            }
-        }
-
-        Section(
-            "Sables",
-            help = "Dos sables: el modo de siempre, rojo y azul. Un solo sable: " +
-                "notas de un solo color con flujo de una mano y algo menos de " +
-                "densidad. Ambos: la misma canción lleva los dos modos y en el " +
-                "juego eliges cuál jugar, sin duplicar la música. La elección " +
-                "se recuerda.",
-        ) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SaberMode.entries.forEach { mode ->
-                    GlassPill(
-                        label = mode.label,
-                        selected = st.saberMode == mode,
-                        enabled = !busy,
-                        onClick = { vm.setSaberMode(mode) },
-                    )
-                }
-            }
-        }
-
         Section(
             "Extras",
-            help = "Cuánto de cada cosa lleva el mapa, por separado: nada, pocas, " +
-                "normales o muchas. Pocas es suave, pensado para ritmos tranquilos: " +
-                "casi no impone extras. Las notas de punto se cortan en cualquier " +
+            help = "Cada extra se enciende o se apaga con su interruptor: apagado, " +
+                "ninguno; encendido, la cantidad de la barra (pocas, normales o " +
+                "muchas). Pocas es suave, pensado para ritmos tranquilos: casi no " +
+                "impone extras. Las notas de punto se cortan en cualquier " +
                 "dirección. En Fácil no hay paredes, bombas, arcos ni cadenas. " +
                 "Las bombas y cadenas salen desde Difícil y los arcos desde Normal. " +
-                "El arco puede ser normal (curvo) o lineal (recto). La elección se recuerda.",
+                "Los arcos, además de cantidad, pueden ser curvos o lineales " +
+                "(casi rectos). La elección se recuerda.",
         ) {
             ExtrasAmounts(st, busy, vm)
         }
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-        GlassCard(Modifier.weight(1f)) {
-            GlassTitle("Intensidad de luces")
-            IntensityPicker(style.intensity, enabled = !busy && !styleBusy, onPick = styleVm::setIntensity)
-        }
-
-        GlassCard(Modifier.weight(1.15f)) {
-            GlassTitle(
-            "Entorno",
-            help = "El escenario del mapa nuevo: un entorno oficial o uno guardado " +
-                "en tu lista (sección Escenarios). Si es de la comunidad (Chroma), " +
-                "necesitas el mod Chroma para verlo; sin él se juega con su base " +
-                "oficial. Los datos Chroma solo entran si se copiaron de " +
-                "dificultades v3, que es el formato que genera la app.\n\n" +
-                "Si además usas colores propios, pisan el esquema de colores del " +
-                "mapa y pueden cambiar el aspecto del escenario.",
-            )
-            val selectedScenario = style.scenarios.firstOrNull { it.id == st.scenarioId }
-            val options = officialScenarioOptions() +
-                style.scenarios.map {
-                    ScenarioOption(
-                        id = "scenario:${it.id}",
-                        label = it.name,
-                        previewEnvironment = it.baseEnvironment,
-                        badge = when (it.kind) {
-                            dev.saberlights.core.ScenarioKind.CHROMA -> "Chroma · tu lista"
-                            dev.saberlights.core.ScenarioKind.PLATFORM -> ".plat · solo PC"
-                            dev.saberlights.core.ScenarioKind.OFFICIAL -> "Tu lista"
-                        },
-                    )
-                }
-            EnvironmentPicker(
-                options,
-                if (selectedScenario != null) "scenario:${selectedScenario.id}" else st.environment,
-                enabled = !busy,
-                onPick = { id ->
-                    when {
-                        id == null -> Unit
-                        id.startsWith("scenario:") ->
-                            style.scenarios.firstOrNull { it.id == id.removePrefix("scenario:") }
-                                ?.let { vm.setScenario(it) }
-                        else -> vm.setEnvironment(id)
-                    }
-                },
-            )
-            if (selectedScenario != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    scenarioDetail(selectedScenario),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        val selectedScenario = style.scenarios.firstOrNull { it.id == st.scenarioId }
+        val scenarioOptions = officialScenarioOptions() +
+            style.scenarios.map {
+                ScenarioOption(
+                    id = "scenario:${it.id}",
+                    label = it.name,
+                    previewEnvironment = it.baseEnvironment,
+                    badge = when (it.kind) {
+                        dev.saberlights.core.ScenarioKind.CHROMA -> "Chroma · tu lista"
+                        dev.saberlights.core.ScenarioKind.PLATFORM -> ".plat · solo PC"
+                        dev.saberlights.core.ScenarioKind.OFFICIAL -> "Tu lista"
+                    },
                 )
-                createScenarioWarnings(selectedScenario).forEach { w ->
-                    Text(
-                        "⚠ $w",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                if (style.useCustomColors) {
-                    Text(
-                        "⚠ Tienes colores propios activados: pisarán el esquema de " +
-                            "colores y pueden cambiar el aspecto del escenario.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
             }
-        }
-        }
+        ScenarioLightsCard(
+            options = scenarioOptions,
+            current = if (selectedScenario != null) "scenario:${selectedScenario.id}" else st.environment,
+            enabled = !busy,
+            onPick = { id ->
+                when {
+                    id == null -> Unit
+                    id.startsWith("scenario:") ->
+                        style.scenarios.firstOrNull { it.id == id.removePrefix("scenario:") }
+                            ?.let { vm.setScenario(it) }
+                    else -> vm.setEnvironment(id)
+                }
+            },
+            intensity = style.intensity,
+            intensityEnabled = !busy && !styleBusy,
+            onIntensity = styleVm::setIntensity,
+            help = "El escenario del mapa nuevo: desliza las miniaturas y toca " +
+                "una para verla en grande y elegirla. Puede ser un escenario " +
+                "oficial o uno guardado en tu lista (sección Escenarios). Si es " +
+                "de la comunidad (Chroma), necesitas el mod Chroma para verlo; " +
+                "sin él se juega con su base oficial. Los datos Chroma solo " +
+                "entran si se copiaron de dificultades v3, que es el formato " +
+                "que genera la app.\n\n" +
+                "Si además usas colores propios, pisan el esquema de colores del " +
+                "mapa y pueden cambiar el aspecto del escenario.\n\n" +
+                "Debajo de la intensidad eliges las dificultades a crear y los " +
+                "sables. Dos sables: el modo de siempre, rojo y azul. Un solo " +
+                "sable: notas de un solo color con flujo de una mano y algo " +
+                "menos de densidad. Ambos: la misma canción lleva los dos " +
+                "modos y en el juego eliges cuál jugar, sin duplicar la " +
+                "música. La elección se recuerda.",
+            detail = {
+                if (selectedScenario != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        scenarioDetail(selectedScenario),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    createScenarioWarnings(selectedScenario).forEach { w ->
+                        Text(
+                            "⚠ $w",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (style.useCustomColors) {
+                        Text(
+                            "⚠ Tienes colores propios activados: pisarán el esquema de " +
+                                "colores y pueden cambiar el aspecto del escenario.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            },
+            belowIntensity = {
+                // Dificultad y Sables dentro de la misma tarjeta, debajo
+                // de la intensidad de luces, como la imagen de Jonathan.
+                LabeledPillRow("Dificultad") {
+                    MapDifficulty.entries.forEach { d ->
+                        GlassPill(
+                            label = if (d == MapDifficulty.EXPERT_PLUS) "Experto +" else d.label,
+                            selected = d in st.difficulties,
+                            enabled = !busy,
+                            dot = difficultyDot(d),
+                            onClick = { vm.toggleDifficulty(d) },
+                        )
+                    }
+                }
+                LabeledPillRow("Sables") {
+                    SaberMode.entries.forEach { mode ->
+                        val sel = st.saberMode == mode
+                        GlassPill(
+                            label = if (sel) "✓ ${mode.label}" else mode.label,
+                            selected = sel,
+                            enabled = !busy,
+                            onClick = { vm.setSaberMode(mode) },
+                        )
+                    }
+                }
+            },
+        )
 
-        Section(
-            "Colores",
-            help = "Si eliges una carátula, la app propone los colores de sables " +
-                "y luces a juego con ella. Puedes aplicarlos con un toque y " +
-                "volver a tus colores manuales cuando quieras.",
-        ) {
-            var manualBackup by remember(st.coverColors) {
-                androidx.compose.runtime.mutableStateOf<Pair<Boolean, dev.saberlights.core.map.MapColors>?>(null)
-            }
-            ColorSection(
-                useCustom = style.useCustomColors,
-                colors = style.colors,
-                enabled = !busy && !styleBusy,
-                onUseCustom = styleVm::setUseCustomColors,
-                onPreset = styleVm::applyPreset,
-                onColor = styleVm::setColor,
-                compact = true,
-                coverColors = st.coverColors,
-                onUseCoverColors = {
-                    st.coverColors?.let {
-                        if (manualBackup == null) manualBackup = style.useCustomColors to style.colors
-                        styleVm.applyPreset(it)
-                    }
-                },
-                onRestoreManualColors = manualBackup?.let { (wasCustom, manual) ->
-                    {
-                        if (wasCustom) styleVm.applyPreset(manual) else styleVm.setUseCustomColors(false)
-                        manualBackup = null
-                    }
-                },
-            )
-        }
+        // Tarjeta Colores nueva, como la imagen de Jonathan: el
+        // interruptor es «Colores de la carátula», no «Usar mis colores».
+        ColorsCard(
+            useCustom = style.useCustomColors,
+            colors = style.colors,
+            enabled = !busy && !styleBusy,
+            onUseCustom = styleVm::setUseCustomColors,
+            onPreset = styleVm::applyPreset,
+            onColor = styleVm::setColor,
+            coverColors = st.coverColors,
+            help = "Activa «Colores de la carátula» para que sables, luces " +
+                "y paredes tomen los colores de la portada elegida; al " +
+                "desactivarlo vuelven tus colores manuales o la paleta " +
+                "elegida. Toca una fila para cambiar ese color.",
+        )
 
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             GlassPrimaryButton(
@@ -594,47 +556,155 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     }
 }
 
-/** Cantidades de extras, compartidas entre Crear y Ajustes. */
+/**
+ * Tarjeta Extras como la imagen de Jonathan: cada extra con su nombre e
+ * interruptor azul grande, y debajo la barra segmentada de cantidad
+ * (Pocas / Normales / Muchas). Interruptor apagado = ninguno de ese
+ * extra; por eso no hay opción «Ninguno» en la barra, tampoco en arcos.
+ * Compartida entre Crear y Ajustes.
+ */
 @Composable
 internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) {
     ExtraSwitchRow("Notas de punto", st.dotNotes, !busy, vm::setDotNotes)
     ExtraSwitchRow("Paredes", st.walls, !busy, vm::setWalls)
     ExtraSwitchRow("Bombas", st.bombs, !busy, vm::setBombs)
+    // Arcos: cantidad igual que los demás extras, sin «Ninguno» (para
+    // eso está el interruptor). La forma (curvos/lineales) queda en dos
+    // pastillas pequeñas bajo la barra, solo con los arcos encendidos.
+    var lastArcShape by rememberSaveable {
+        mutableStateOf(
+            if (st.arcMode == ArcMode.LINEAR) ArcMode.LINEAR.name else ArcMode.CURVED.name
+        )
+    }
+    if (st.arcMode != ArcMode.NONE) lastArcShape = st.arcMode.name
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Arcos", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(
+            "Arcos",
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
         Switch(
             checked = st.arcMode != ArcMode.NONE,
-            onCheckedChange = { vm.setArcMode(if (it) ArcMode.CURVED else ArcMode.NONE) },
+            onCheckedChange = {
+                vm.setArcMode(
+                    if (it) ArcMode.valueOf(lastArcShape) else ArcMode.NONE
+                )
+            },
             enabled = !busy,
             colors = glassSwitchColors(),
             modifier = Modifier.questMinHeight(52.dp),
         )
     }
+    Spacer(Modifier.height(6.dp))
+    ExtraAmountBar(
+        current = if (st.arcMode == ArcMode.NONE) ExtraAmount.NONE else st.arcs,
+        enabled = !busy,
+    ) { amount ->
+        if (st.arcMode == ArcMode.NONE) vm.setArcMode(ArcMode.valueOf(lastArcShape))
+        vm.setArcs(amount)
+    }
     if (st.arcMode != ArcMode.NONE) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ArcMode.entries.filter { it != ArcMode.NONE }.forEach { mode ->
-                GlassPill(mode.label, selected = st.arcMode == mode, enabled = !busy) {
-                    vm.setArcMode(mode)
-                }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ArcShapePill("Curvos", st.arcMode == ArcMode.CURVED, !busy) {
+                vm.setArcMode(ArcMode.CURVED)
             }
-            ExtraAmount.entries.filter { it != ExtraAmount.NONE }.forEach { amount ->
-                GlassPill(amount.label, selected = st.arcs == amount, enabled = !busy) {
-                    vm.setArcs(amount)
-                }
+            ArcShapePill("Lineales", st.arcMode == ArcMode.LINEAR, !busy) {
+                vm.setArcMode(ArcMode.LINEAR)
             }
         }
-        Spacer(Modifier.height(6.dp))
     }
+    Spacer(Modifier.height(18.dp))
     ExtraSwitchRow("Cadenas", st.chains, !busy, vm::setChains)
 }
 
+/** Pastilla pequeña de forma de arco (curvos o lineales). */
+@Composable
+private fun ArcShapePill(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .questMinHeight(if (LocalQuestUi.current) 52.dp else 38.dp)
+            .clip(shape)
+            .background(if (selected) Color(0xFF34348F) else Color(0xFF1E2947))
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) Color(0xFF8B7CFF) else Color.White.copy(alpha = 0.10f),
+                shape = shape,
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
 /**
- * Extra como en la imagen: nombre e interruptor azul grande. Al encenderlo
- * aparecen las cantidades (Pocas/Normales/Muchas) en pastillas pequeñas,
- * para no perder la regulación.
+ * Barra segmentada de cantidad, como la imagen: Pocas / Normales /
+ * Muchas en una sola barra redondeada, la elegida en gris claro. Con el
+ * extra apagado ninguna va marcada y tocar un tramo lo enciende con esa
+ * cantidad.
+ */
+@Composable
+private fun ExtraAmountBar(
+    current: ExtraAmount,
+    enabled: Boolean,
+    onPick: (ExtraAmount) -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF111A30))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ExtraAmount.entries.filter { it != ExtraAmount.NONE }.forEach { amount ->
+            val selected = current == amount
+            val segShape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .questMinHeight(if (LocalQuestUi.current) 58.dp else 46.dp)
+                    .clip(segShape)
+                    .background(if (selected) Color(0xFF5B6B8C) else Color.Transparent)
+                    .clickable(enabled = enabled) { onPick(amount) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    amount.label,
+                    color = when {
+                        selected -> Color.White
+                        current == ExtraAmount.NONE ->
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Extra como en la imagen: nombre a la izquierda e interruptor azul
+ * grande a la derecha, con la barra de cantidad debajo. Al apagarlo y
+ * volver a encenderlo se recupera la última cantidad elegida.
  */
 @Composable
 private fun ExtraSwitchRow(
@@ -643,29 +713,31 @@ private fun ExtraSwitchRow(
     enabled: Boolean,
     onPick: (ExtraAmount) -> Unit,
 ) {
+    var lastAmount by rememberSaveable(title) {
+        mutableStateOf(
+            if (current == ExtraAmount.NONE) ExtraAmount.NORMAL.name else current.name
+        )
+    }
+    if (current != ExtraAmount.NONE) lastAmount = current.name
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
         Switch(
             checked = current != ExtraAmount.NONE,
-            onCheckedChange = { onPick(if (it) ExtraAmount.NORMAL else ExtraAmount.NONE) },
+            onCheckedChange = {
+                onPick(if (it) ExtraAmount.valueOf(lastAmount) else ExtraAmount.NONE)
+            },
             enabled = enabled,
             colors = glassSwitchColors(),
             modifier = Modifier.questMinHeight(52.dp),
         )
     }
-    if (current != ExtraAmount.NONE) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ExtraAmount.entries.filter { it != ExtraAmount.NONE }.forEach { amount ->
-                GlassPill(amount.label, selected = current == amount, enabled = enabled) {
-                    onPick(amount)
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-    }
+    Spacer(Modifier.height(6.dp))
+    ExtraAmountBar(current, enabled, onPick)
+    Spacer(Modifier.height(18.dp))
 }
 
 /** Interruptor azul con bola blanca, como los de la imagen. */
@@ -686,9 +758,32 @@ private fun fmtDuration(sec: Double): String {
 
 /** Punto de color de cada dificultad, como en la imagen de referencia. */
 private fun difficultyDot(d: MapDifficulty): Color = when (d) {
-    MapDifficulty.EASY -> Color(0xFF2ECC71)
-    MapDifficulty.NORMAL -> Color(0xFF27AE60)
+    MapDifficulty.EASY -> Color(0xFF35B6E8)
+    MapDifficulty.NORMAL -> Color(0xFF2ECC71)
     MapDifficulty.HARD -> Color(0xFFF39C12)
     MapDifficulty.EXPERT -> Color(0xFFE74C3C)
-    MapDifficulty.EXPERT_PLUS -> Color(0xFFE84393)
+    MapDifficulty.EXPERT_PLUS -> Color(0xFF9B6BFF)
+}
+
+/**
+ * Fila con etiqueta a la izquierda y pastillas a la derecha, con
+ * desplazamiento horizontal si no caben (Dificultad y Sables dentro de
+ * la tarjeta del escenario, debajo de la intensidad de luces).
+ */
+@Composable
+private fun LabeledPillRow(label: String, pills: @Composable () -> Unit) {
+    Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.width(if (LocalQuestUi.current) 150.dp else 118.dp),
+        )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { pills() }
+    }
 }

@@ -3,6 +3,7 @@ package dev.saberlights.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -62,20 +64,44 @@ internal fun TappableCover(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Si no es null, play/pausa en el centro de la carátula (Crear). */
+    playing: Boolean? = null,
+    onPlayToggle: (() -> Unit)? = null,
 ) {
     Box(
         modifier
             .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled && playing == null, onClick = onClick),
     ) {
         CoverBytesImage(cover, Modifier.matchParentSize())
+        if (playing != null && onPlayToggle != null) {
+            // Play/pausa en el centro: tocar la carátula reproduce o pausa.
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(if (LocalQuestUi.current) 72.dp else 56.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .clickable(enabled = enabled, onClick = onPlayToggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (playing) "⏸" else "▶",
+                    color = Color.White,
+                    fontSize = if (LocalQuestUi.current) 32.sp else 26.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .padding(4.dp)
                 .size(if (LocalQuestUi.current) 40.dp else 30.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
+                .background(MaterialTheme.colorScheme.primary)
+                .clickable(enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -116,6 +142,8 @@ internal fun CoverSearchDialog(
     var selected by remember(resetKey) { mutableStateOf<CoverCandidate?>(null) }
     var applying by remember(resetKey) { mutableStateOf(false) }
     var error by remember(resetKey) { mutableStateOf<String?>(null) }
+    // Solo 4 carátulas cada vez; «>» pasa a las siguientes (pedido de Jonathan).
+    var page by remember(resetKey) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val quest = LocalQuestUi.current
 
@@ -151,6 +179,7 @@ internal fun CoverSearchDialog(
                 searched = false
                 error = null
                 selected = null
+                page = 0
                 val t = title
                 val a = artist
                 scope.launch {
@@ -199,8 +228,12 @@ internal fun CoverSearchDialog(
                 style = MaterialTheme.typography.labelLarge,
             )
             Spacer(Modifier.height(6.dp))
-            val columns = if (quest) 4 else 3
-            results.chunked(columns).forEach { rowItems ->
+            val pageSize = 4
+            val pages = (results.size + pageSize - 1) / pageSize
+            val safePage = page.coerceIn(0, pages - 1)
+            val pageItems = results.drop(safePage * pageSize).take(pageSize)
+            val columns = 2
+            pageItems.chunked(columns).forEach { rowItems ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -216,6 +249,28 @@ internal fun CoverSearchDialog(
                     repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+            if (pages > 1) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = { page = (safePage - 1).coerceAtLeast(0) },
+                        enabled = safePage > 0,
+                        modifier = Modifier.size(if (quest) 72.dp else 56.dp),
+                    ) { Text("<", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                    Text(
+                        "${safePage + 1} / $pages",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = { page = (safePage + 1).coerceAtMost(pages - 1) },
+                        enabled = safePage < pages - 1,
+                        modifier = Modifier.size(if (quest) 72.dp else 56.dp),
+                    ) { Text(">", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                }
             }
         }
 

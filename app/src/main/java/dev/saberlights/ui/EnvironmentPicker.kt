@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.saberlights.core.map.EnvironmentCatalog
 import dev.saberlights.core.map.Rgb
+import dev.saberlights.core.lights.Intensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -269,5 +275,199 @@ internal fun ScenarioThumbnailRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/**
+ * Tarjeta única Escenario + Intensidad de luces, como la imagen de
+ * Jonathan: foto grande del escenario elegido con etiqueta cristal,
+ * fila de miniaturas con desplazamiento horizontal para elegir entre
+ * todos, barra con la intensidad y, debajo de ella, las filas extra
+ * que pase Crear (dificultad y sables).
+ */
+@Composable
+internal fun ScenarioLightsCard(
+    options: List<ScenarioOption>,
+    current: String?,
+    enabled: Boolean,
+    onPick: (String?) -> Unit,
+    intensity: Intensity,
+    intensityEnabled: Boolean,
+    onIntensity: (Intensity) -> Unit,
+    help: String,
+    detail: @Composable () -> Unit = {},
+    /** Filas bajo la intensidad de luces, dentro de la misma tarjeta. */
+    belowIntensity: @Composable () -> Unit = {},
+) {
+    val selected = options.firstOrNull { it.id == current }
+        ?: current?.let { ScenarioOption(it, EnvironmentCatalog.labelFor(it) ?: prettyEnv(it)) }
+        ?: options.firstOrNull()
+    val quest = LocalQuestUi.current
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Escenario: ${selected?.label ?: ""}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            HelpButton("Escenario", help)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (selected != null) {
+            val preview = rememberEnvironmentPreview(selected.previewEnvironment)
+            val shape = RoundedCornerShape(18.dp)
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(if (quest) 2.4f else 2.1f)
+                    .clip(shape)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), shape),
+            ) {
+                if (preview != null) {
+                    Image(
+                        bitmap = preview,
+                        contentDescription = "Escenario actual: ${selected.label}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            fallbackBrush(selected.previewEnvironment ?: selected.label)
+                        )
+                    )
+                }
+                Column(
+                    Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF141E38).copy(alpha = 0.72f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "ESCENARIO ACTUAL:",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        selected.label,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    selected.badge?.let {
+                        Text(it, color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                val listState = rememberLazyListState()
+                val selectedIndex = options.indexOfFirst { it.id == current }
+                LaunchedEffect(selectedIndex) {
+                    if (selectedIndex > 0) listState.animateScrollToItem(selectedIndex)
+                }
+                LazyRow(
+                    state = listState,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    items(options, key = { it.id ?: "keep" }) { option ->
+                        val isSel = option.id == current
+                        val thumb = rememberEnvironmentPreview(option.previewEnvironment)
+                        val tShape = RoundedCornerShape(10.dp)
+                        Box(
+                            Modifier.width(if (quest) 110.dp else 82.dp)
+                                .aspectRatio(16f / 10f)
+                                .clip(tShape)
+                                .border(
+                                    width = if (isSel) 2.5.dp else 1.dp,
+                                    color = if (isSel) Color.White
+                                    else Color.White.copy(alpha = 0.25f),
+                                    shape = tShape,
+                                )
+                                .clickable(enabled = enabled) { onPick(option.id) },
+                        ) {
+                            if (thumb != null) {
+                                Image(
+                                    bitmap = thumb,
+                                    contentDescription = option.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Box(
+                                    Modifier.fillMaxSize().background(
+                                        fallbackBrush(option.previewEnvironment ?: option.label)
+                                    )
+                                )
+                            }
+                            option.badge?.let { badge ->
+                                Text(
+                                    badge.substringBefore(" ·"),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.align(Alignment.BottomStart)
+                                        .padding(4.dp)
+                                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        detail()
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                .background(Color(0xFF1E2947).copy(alpha = 0.85f))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "💡 Intensidad de luces",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1.2f),
+            )
+            Intensity.entries.forEach { i ->
+                val sel = intensity == i
+                val pShape = RoundedCornerShape(50)
+                Box(
+                    Modifier.weight(1f)
+                        .questMinHeight(if (quest) 56.dp else 42.dp)
+                        .clip(pShape)
+                        .background(
+                            if (sel) Brush.horizontalGradient(
+                                listOf(Color(0xFF5B4DFF), Color(0xFF9B6BFF))
+                            ) else Brush.horizontalGradient(
+                                listOf(Color(0xFF2A3352), Color(0xFF2A3352))
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            if (sel) Color(0xFFB7A6FF) else Color.White.copy(alpha = 0.10f),
+                            pShape,
+                        )
+                        .clickable(enabled = intensityEnabled) { onIntensity(i) }
+                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (sel) "✓ ${i.label}" else i.label,
+                        color = Color.White,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+        belowIntensity()
     }
 }

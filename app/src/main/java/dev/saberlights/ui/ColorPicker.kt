@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -196,6 +197,225 @@ fun ColorSection(
             initial = colors[slot],
             onDismiss = { editing = null },
             onConfirm = { onColor(slot, it); editing = null },
+        )
+    }
+}
+
+/**
+ * Tarjeta «Colores» de Crear, como la imagen de Jonathan: título pequeño
+ * COLORES, interruptor «Colores de la carátula», paletas con degradado
+ * (Clásico, Neón, Synthwave, Fuego y Carátula) y filas tocables por color
+ * con su código hex. Al activar el interruptor, sables, luces y paredes
+ * toman los colores detectados de la carátula; al desactivarlo vuelven
+ * los manuales o la paleta elegida.
+ */
+@Composable
+fun ColorsCard(
+    useCustom: Boolean,
+    colors: MapColors,
+    enabled: Boolean,
+    onUseCustom: (Boolean) -> Unit,
+    onPreset: (MapColors) -> Unit,
+    onColor: (ColorSlot, Rgb) -> Unit,
+    coverColors: MapColors? = null,
+    help: String? = null,
+) {
+    var editing by remember { mutableStateOf<ColorSlot?>(null) }
+    // Colores manuales guardados al activar los de la carátula, para
+    // restaurarlos tal cual al desactivar el interruptor.
+    var manualBackup by remember(coverColors) {
+        mutableStateOf<Pair<Boolean, MapColors>?>(null)
+    }
+    val coverApplied = coverColors != null && useCustom &&
+        colors.serialize() == coverColors.serialize()
+
+    fun setCoverColors(on: Boolean) {
+        if (on) {
+            coverColors?.let {
+                if (manualBackup == null) manualBackup = useCustom to colors
+                onPreset(it)
+            }
+        } else {
+            val backup = manualBackup
+            if (backup != null) {
+                if (backup.first) onPreset(backup.second) else onUseCustom(false)
+                manualBackup = null
+            } else {
+                onUseCustom(false)
+            }
+        }
+    }
+
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "COLORES",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF7FA6C9),
+                modifier = Modifier.weight(1f),
+            )
+            if (help != null) HelpButton("Colores", help)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.questMinHeight(64.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Colores de la carátula",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (coverColors != null) {
+                        "Se aplican a sables, luces y paredes."
+                    } else {
+                        "Elige una carátula para usar sus colores."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = coverApplied,
+                onCheckedChange = { setCoverColors(it) },
+                enabled = enabled && coverColors != null,
+                colors = glassSwitchColors(),
+                modifier = Modifier.questMinHeight(56.dp),
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text("Paletas", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            MapColors.PRESETS.take(4).forEach { (name, preset) ->
+                PaletteCard(
+                    name = name,
+                    gradient = listOf(preset.saberLeft.toColor(), preset.saberRight.toColor()),
+                    selected = useCustom && preset.serialize() == colors.serialize(),
+                    enabled = enabled,
+                    onClick = { manualBackup = null; onPreset(preset) },
+                )
+            }
+            PaletteCard(
+                name = "Carátula",
+                gradient = if (coverColors != null) {
+                    listOf(coverColors.saberLeft.toColor(), coverColors.saberRight.toColor())
+                } else {
+                    listOf(Color(0xFF5A4A3A), Color(0xFF3A5A7A))
+                },
+                selected = coverApplied,
+                enabled = enabled && coverColors != null,
+                onClick = { setCoverColors(true) },
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Toca un color para cambiarlo",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ColorSlot.entries.forEach { slot ->
+                val shape = RoundedCornerShape(16.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .questMinHeight(if (LocalQuestUi.current) 72.dp else 60.dp)
+                        .clip(shape)
+                        .background(GlassPillColor.copy(alpha = 0.65f))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                        .clickable(enabled = enabled) { editing = slot }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(if (LocalQuestUi.current) 44.dp else 36.dp)
+                            .clip(CircleShape)
+                            .background(colors[slot].toColor())
+                            .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        slot.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            colors[slot].hex,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { slot ->
+        ColorDialog(
+            title = slot.label,
+            initial = colors[slot],
+            onDismiss = { editing = null },
+            onConfirm = { manualBackup = null; onColor(slot, it); editing = null },
+        )
+    }
+}
+
+/** Tarjeta pequeña de paleta: degradado arriba y nombre debajo. */
+@Composable
+private fun PaletteCard(
+    name: String,
+    gradient: List<Color>,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(if (LocalQuestUi.current) 104.dp else 84.dp)
+            .questMinHeight(if (LocalQuestUi.current) 104.dp else 88.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(shape)
+            .background(GlassPillColor.copy(alpha = 0.65f))
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f),
+                shape = shape,
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .padding(8.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(if (LocalQuestUi.current) 52.dp else 40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.horizontalGradient(gradient))
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

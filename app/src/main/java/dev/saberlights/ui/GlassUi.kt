@@ -47,14 +47,14 @@ internal fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(28.dp)
     Box(
         modifier
             .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.55f))
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    listOf(GlassCardColor.copy(alpha = 0.97f), Color(0xFF111A33).copy(alpha = 0.97f))
+                    listOf(Color(0xFF141E38).copy(alpha = 0.96f), Color(0xFF0D1529).copy(alpha = 0.96f))
                 )
             )
             .border(1.dp, Color.White.copy(alpha = 0.10f), shape),
