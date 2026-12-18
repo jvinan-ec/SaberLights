@@ -47,7 +47,7 @@ data class Hazards(val obstacles: List<Obstacle>, val bombs: List<Bomb>) {
 class ObstacleGenerator(
     private val seed: Long = 23L,
     /** Estilo de baile: agacharse/esquivar, paredes laterales y bombas. */
-    private val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+    private val danceStyle: DanceStyle = DanceStyle.NONE,
 ) {
     private val dance = DanceParams.of(danceStyle)
 

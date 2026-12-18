@@ -65,7 +65,7 @@ data class ArcsAndChains(val arcs: List<Arc>, val chains: List<Chain>) {
 class ArcChainGenerator(
     private val seed: Long = 37L,
     /** Estilo de baile: Fluido pide arcos; Agresivo, cadenas. */
-    private val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+    private val danceStyle: DanceStyle = DanceStyle.NONE,
 ) {
     private val dance = DanceParams.of(danceStyle)
 

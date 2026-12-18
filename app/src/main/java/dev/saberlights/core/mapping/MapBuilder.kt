@@ -38,7 +38,7 @@ class GeneratedMap(
     val scenarioWarnings: List<String> = emptyList(),
 )
 
-data class SongMeta(val title: String, val artist: String, val genre: String = "")
+data class SongMeta(val title: String, val artist: String)
 
 /**
  * Monta un mapa completo a partir de audio ya alineado (el beat k suena en k * 60 / bpm).
@@ -62,7 +62,7 @@ object MapBuilder {
         seed: Long = 11L,
         scenario: SavedScenario? = null,
         coverFileName: String = COVER_FILE,
-        danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+        danceStyle: DanceStyle = DanceStyle.NONE,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
@@ -137,7 +137,7 @@ object MapBuilder {
         lightOptions: LightOptions,
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
-        danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+        danceStyle: DanceStyle = DanceStyle.NONE,
     ): Pair<String, DifficultyStats> {
         val notes = NoteGenerator(seed, danceStyle).generate(features, bpm, d)
         val diff = DifficultyFile.empty(MapFormat.V3)

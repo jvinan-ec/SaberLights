@@ -22,10 +22,7 @@ import dev.saberlights.core.audio.TempoTracker
 import dev.saberlights.core.lights.Intensity
 import dev.saberlights.core.lights.LightOptions
 import dev.saberlights.core.map.MapColors
-import dev.saberlights.core.mapping.DanceRecommendation
-import dev.saberlights.core.mapping.DanceSongProfile
 import dev.saberlights.core.mapping.DanceStyle
-import dev.saberlights.core.mapping.DanceStyleRecommender
 import dev.saberlights.core.mapping.DifficultyStats
 import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
@@ -50,17 +47,13 @@ data class CreateState(
     val sourceUri: Uri? = null,
     val title: String = "",
     val artist: String = "",
-    /** Género de los metadatos, si la canción lo trae (para recomendar estilo). */
-    val genre: String = "",
     val durationSec: Double = 0.0,
     val detectedBpm: Double? = null,
     val bpmText: String = "",
     val difficulties: Set<MapDifficulty> = MapDifficulty.entries.toSet(),
     /** Opcionales, cada uno con su interruptor: paredes, bombas, arcos y cadenas. */
-    /** Estilo de baile elegido (Automático = el recomendado para la canción). */
-    val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
-    /** Recomendación al seleccionar la canción, con su porqué. */
-    val danceRecommendation: DanceRecommendation? = null,
+    /** Estilo de baile elegido a mano; Sin estilo = el mapa de siempre. */
+    val danceStyle: DanceStyle = DanceStyle.NONE,
     val walls: Boolean = true,
     val bombs: Boolean = true,
     val arcsAndChains: Boolean = true,
@@ -97,8 +90,8 @@ data class CreateState(
     val loaded get() = detectedBpm != null
     val parsedBpm: Double? get() = bpmText.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it in 40.0..400.0 }
     val trimSpec get() = TrimSpec(trimStartSec, trimEndSec, trimFadeSec)
-    /** Estilo concreto con el que se creará el mapa. */
-    val effectiveDanceStyle get() = danceStyle.resolve(danceRecommendation?.style)
+    /** Estilo concreto con el que se creará el mapa: el elegido a mano. */
+    val effectiveDanceStyle get() = danceStyle
     /** Error del recorte si está activado y no vale; null si vale o está apagado. */
     val trimError: String? get() = if (trimEnabled) Trim.validate(trimSpec, durationSec) else null
     val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null && trimError == null
@@ -179,21 +172,10 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     sourceUri = uri,
                     title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
                     artist = artistHint?.takeIf { it.isNotBlank() } ?: meta.artist,
-                    genre = meta.genre,
                     durationSec = decoded.durationSec,
                     trimEndSec = decoded.durationSec,
                     detectedBpm = beatGrid.bpm,
                     bpmText = fmtBpm(beatGrid.bpm),
-                    danceRecommendation = DanceStyleRecommender.recommend(
-                        DanceSongProfile.fromFeatures(
-                            bpm = beatGrid.bpm,
-                            features = features,
-                            genre = meta.genre,
-                            title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
-                            artist = artistHint?.takeIf { it.isNotBlank() } ?: meta.artist,
-                        ),
-                        lastUsed = keep.danceStyle,
-                    ),
                 )
             } catch (t: Throwable) {
                 _state.value = CreateState(
@@ -266,10 +248,6 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         val newBpm = Math.round(b * factor * 100) / 100.0
         st.copy(
             bpmText = fmtBpm(newBpm),
-            danceRecommendation = DanceStyleRecommender.recommend(
-                DanceSongProfile.fromFeatures(newBpm, analysis, st.genre, st.title, st.artist),
-                lastUsed = st.danceStyle,
-            ),
             stats = null, savedTo = null, installedTo = null, installError = null,
         )
     }
@@ -486,10 +464,9 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             r.setDataSource(file.absolutePath)
             val title = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim().orEmpty()
             val artist = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
-            val genre = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)?.trim().orEmpty()
-            if (title.isNotEmpty()) SongMeta(title, artist, genre)
-            else if (" - " in fallback) SongMeta(fallback.substringAfter(" - ").trim(), fallback.substringBefore(" - ").trim(), genre)
-            else SongMeta(fallback, artist, genre)
+            if (title.isNotEmpty()) SongMeta(title, artist)
+            else if (" - " in fallback) SongMeta(fallback.substringAfter(" - ").trim(), fallback.substringBefore(" - ").trim())
+            else SongMeta(fallback, artist)
         } catch (e: Exception) {
             SongMeta(fallback, "")
         } finally {

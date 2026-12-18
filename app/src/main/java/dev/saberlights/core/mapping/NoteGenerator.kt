@@ -112,7 +112,7 @@ enum class MapDifficulty(
 class NoteGenerator(
     private val seed: Long = 11L,
     /** Estilo de baile: cambia densidad, cortes, posiciones, dobles y torres. */
-    private val danceStyle: DanceStyle = DanceStyle.AUTOMATIC,
+    private val danceStyle: DanceStyle = DanceStyle.NONE,
 ) {
     private val dance = DanceParams.of(danceStyle)
 
@@ -272,7 +272,7 @@ class NoteGenerator(
                     DanceStyle.FLUID -> listOf(Style.AMPLIO, Style.DIAGONAL, Style.CENTRO)
                     DanceStyle.BOXING -> listOf(Style.CENTRO, Style.VERTICAL, Style.CENTRO)
                     DanceStyle.AGGRESSIVE -> listOf(Style.SALTOS, Style.VERTICAL, Style.DIAGONAL)
-                    DanceStyle.AUTOMATIC -> emptyList()
+                    DanceStyle.NONE -> emptyList()
                 }
                 val pool = (basePool + dancePool).filter { it != prev }
                 pool[rng.nextInt(pool.size)]

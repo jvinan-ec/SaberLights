@@ -1,4 +1,4 @@
-# SaberLights — v0.15.5
+# SaberLights — v0.15.6
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -35,21 +35,14 @@ ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla li
 
 ### Estilos de baile
 
-En **«Estilo de baile»** eliges cómo te hace moverte el mapa, en tarjetas:
-**Automático**, **Fluido**, **Latino**, **Boxeo** y **Agresivo**. La elección se
-recuerda entre sesiones.
-
-Al seleccionar la canción, la app **recomienda un estilo** y dice el porqué
-(«Recomendado: Latino, por el ritmo marcado a 96 BPM»), marcándolo con ★ en su
-tarjeta. La recomendación usa el género de los metadatos si la canción lo trae
-(cumbia, salsa o reguetón → Latino; metal o dubstep → Agresivo; balada o jazz →
-Fluido; hip hop o dance → Boxeo) y, si no hay género, el BPM detectado y la
-energía/dinámica del análisis de audio: ritmo medio con pulso marcado → Latino,
-rápida y con energía → Agresivo, golpes marcados a ritmo alto → Boxeo, tranquila
-→ Fluido. Si no hay datos suficientes, recomienda tu último estilo (o Fluido) y
-lo dice, sin inventar un género. Con **Automático** el mapa se crea con el
-recomendado; tocar otro estilo lo cambia con un toque. Si corriges el BPM con
-÷2/×2, la recomendación se recalcula.
+En **«Estilo de baile»** eliges a mano cómo te hace moverte el mapa, en
+tarjetas: **Sin estilo** (el mapa de siempre, sin ritmo impuesto; es la
+opción por defecto), **Fluido**, **Latino**, **Boxeo** y **Agresivo**. La
+elección se recuerda entre sesiones. La app **no recomienda estilo** al
+seleccionar la canción: en la v0.15.0/0.15.5 lo hacía («Automático» con
+recomendación según género/BPM/energía), pero al probarlo en las Quest no
+combinaba bien al jugar, así que desde la v0.15.6 el estilo solo se aplica
+si lo eliges tú. Si tenías «Automático» guardado, pasa solo a «Sin estilo».
 
 Cada estilo cambia de verdad la generación, sobre el generador de siempre y
 respetando dificultades, extras y recorte:
@@ -527,7 +520,7 @@ app/src/main/java/dev/saberlights/
     map/           Info.dat, dificultades v2/v3, luces, colores, zip
     audio/         FFT, golpes, energía, BPM y rejilla de beats
     mapping/       Notas, arcos y cadenas, paredes y bombas, estilos de baile
-                   (con recomendación al seleccionar la canción) y el constructor del mapa
+                   (elección manual, sin recomendación) y el constructor del mapa
     DeviceProfile  Detección de Meta Quest (lógica pura, con tests)
     UpdateCheck    Comparación de versiones y asset .apk de la release (con tests)
     CustomLevels   Nombre seguro, nombre único y anti zip-slip (con tests)

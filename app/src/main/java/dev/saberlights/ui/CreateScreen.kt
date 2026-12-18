@@ -193,25 +193,15 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
 
         Section(
             "Estilo de baile",
-            help = "Cómo te hace moverte el mapa. Fluido: movimientos amplios y suaves, " +
-                "con cruces elegantes y casi sin agacharse. Latino: pasos laterales, " +
-                "agacharse y levantarse con el ritmo, pensado para cumbia y reguetón. " +
-                "Boxeo: golpes cortos y rápidos al frente y esquivas laterales. " +
-                "Agresivo: cortes grandes, más dobles, torres y bombas en las partes " +
-                "fuertes.\n\nAl seleccionar la canción, la app recomienda un estilo " +
-                "según su género si lo traen los metadatos, o según el BPM y la " +
-                "energía del audio. Con «Automático» se crea con el recomendado; " +
-                "toca otro estilo para cambiarlo con un toque. La elección se recuerda.",
+            help = "Cómo te hace moverte el mapa, solo si eliges un estilo a mano. " +
+                "Sin estilo: el mapa de siempre, sin ritmo impuesto. Fluido: " +
+                "movimientos amplios y suaves, con cruces elegantes y casi sin " +
+                "agacharse. Latino: pasos laterales, agacharse y levantarse con " +
+                "el ritmo, pensado para cumbia y reguetón. Boxeo: golpes cortos " +
+                "y rápidos al frente y esquivas laterales. Agresivo: cortes " +
+                "grandes, más dobles, torres y bombas en las partes fuertes. " +
+                "La elección se recuerda.",
         ) {
-            st.danceRecommendation?.let { rec ->
-                Text(
-                    rec.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
             DanceStyle.entries.chunked(2).forEach { rowStyles ->
                 Row(
                     Modifier.fillMaxWidth(),
@@ -219,8 +209,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 ) {
                     rowStyles.forEach { style ->
                         val selected = st.danceStyle == style
-                        val recommended = style != DanceStyle.AUTOMATIC &&
-                            st.danceRecommendation?.style == style
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = if (selected) {
@@ -234,7 +222,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                         ) {
                             Column(Modifier.padding(12.dp)) {
                                 Text(
-                                    style.label + if (recommended) " ★" else "",
+                                    style.label,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -243,11 +231,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                                     },
                                 )
                                 Text(
-                                    if (style == DanceStyle.AUTOMATIC) {
-                                        "Usa el recomendado: ${st.effectiveDanceStyle.label}"
-                                    } else {
-                                        style.detail
-                                    },
+                                    style.detail,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
