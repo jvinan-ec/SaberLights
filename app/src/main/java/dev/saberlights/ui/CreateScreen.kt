@@ -393,7 +393,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             }
         }
         }
-        }
 
         Section(
             "Colores",
