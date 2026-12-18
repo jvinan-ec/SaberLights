@@ -3,7 +3,8 @@ package dev.saberlights.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -45,6 +45,7 @@ import dev.saberlights.core.map.Rgb
 fun Rgb.toColor() = Color(r, g, b)
 
 /** Sección "Colores": interruptor, paletas y un muestrario editable por color. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColorSection(
     useCustom: Boolean,
@@ -53,6 +54,11 @@ fun ColorSection(
     onUseCustom: (Boolean) -> Unit,
     onPreset: (MapColors) -> Unit,
     onColor: (ColorSlot, Rgb) -> Unit,
+    /** Paleta propuesta desde la carátula elegida; null si no hay. */
+    coverColors: MapColors? = null,
+    onUseCoverColors: (() -> Unit)? = null,
+    /** Vuelve a los colores manuales de antes de aplicar los de la carátula. */
+    onRestoreManualColors: (() -> Unit)? = null,
 ) {
     var editing by remember { mutableStateOf<ColorSlot?>(null) }
 
@@ -71,66 +77,111 @@ fun ColorSection(
         Switch(checked = useCustom, onCheckedChange = onUseCustom, enabled = enabled)
     }
 
+    if (coverColors != null && onUseCoverColors != null) {
+        val applied = useCustom && colors.serialize() == coverColors.serialize()
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .width(72.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(coverColors.saberLeft.toColor(), coverColors.saberRight.toColor())
+                        )
+                    )
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Colores de la carátula", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (applied) "Aplicados a sables y luces." else "A juego con la portada elegida.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!applied) {
+            androidx.compose.material3.Button(
+                onClick = onUseCoverColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().questMinHeight(56.dp),
+            ) { Text("Usar colores de la carátula") }
+        } else if (onRestoreManualColors != null) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = onRestoreManualColors,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().questMinHeight(56.dp),
+            ) { Text("Volver a mis colores manuales") }
+        }
+    }
+
     if (!useCustom) return
 
     Spacer(Modifier.height(12.dp))
     Text("Paletas", style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(6.dp))
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         MapColors.PRESETS.forEach { (name, preset) ->
             val selected = preset.serialize() == colors.serialize()
-            Column(
-                Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(
-                        width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(10.dp),
-                    )
-                    .clickable(enabled = enabled) { onPreset(preset) }
-                    .padding(if (LocalQuestUi.current) 14.dp else 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    Modifier
-                        .width(64.dp)
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Brush.horizontalGradient(listOf(preset.saberLeft.toColor(), preset.saberRight.toColor())))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                GlassPill(
+                    label = name,
+                    selected = selected,
+                    enabled = enabled,
+                    dot = preset.saberRight.toColor(),
+                    onClick = { onPreset(preset) },
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(name, style = MaterialTheme.typography.labelSmall)
+                Box(
+                    Modifier
+                        .width(56.dp)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Brush.horizontalGradient(listOf(preset.saberLeft.toColor(), preset.saberRight.toColor())))
+                )
             }
         }
     }
 
     Spacer(Modifier.height(12.dp))
     Text("Toca un color para cambiarlo", style = MaterialTheme.typography.labelLarge)
-    Spacer(Modifier.height(4.dp))
-    ColorSlot.entries.forEach { slot ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled) { editing = slot }
-                .padding(vertical = if (LocalQuestUi.current) 16.dp else 8.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(colors[slot].toColor())
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(slot.label, Modifier.weight(1f))
-            Text(colors[slot].hex, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(8.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ColorSlot.entries.forEach { slot ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = enabled) { editing = slot }
+                    .padding(4.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(if (LocalQuestUi.current) 56.dp else 44.dp)
+                        .clip(CircleShape)
+                        .background(colors[slot].toColor())
+                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(slot.label, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    colors[slot].hex,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
+    Spacer(Modifier.height(6.dp))
     Text(
         "Luces A son las luces rojas del show y Luces B las azules. En los subidones se usa una versión más clara de cada una.",
         style = MaterialTheme.typography.bodySmall,

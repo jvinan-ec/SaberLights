@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.saberlights.android.AudioDecoder
 import dev.saberlights.android.CoverArt
+import dev.saberlights.android.CoverColorsExtractor
 import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.PcmAudio
 import dev.saberlights.android.VorbisEncoder
@@ -71,6 +72,8 @@ data class CreateState(
     val coverJpeg: ByteArray? = null,
     /** Qué carátula se eligió (álbum · fuente), para mostrarlo en Crear. */
     val coverLabel: String? = null,
+    /** Colores propuestos a juego con la carátula (elegida o la de la canción). */
+    val coverColors: MapColors? = null,
     /** Recorte de la música para el mapa: solo entra el trozo elegido. */
     val trimEnabled: Boolean = false,
     val trimStartSec: Double = 0.0,
@@ -153,16 +156,16 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             pcm = null; analysis = null; grid = null; output = null
             try {
                 val name = displayName(uri)
-                val (decoded, meta) = withContext(Dispatchers.IO) {
+                val (decoded, meta, embeddedCoverColors) = withContext(Dispatchers.IO) {
                     val ext = name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.length in 2..4 } ?: "audio"
                     val tmp = File(getApplication<Application>().cacheDir, "input.$ext")
                     getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
                         tmp.outputStream().use { input.copyTo(it) }
                     } ?: throw IllegalStateException("No se pudo leer el archivo.")
                     try {
-                        val meta = readMeta(tmp, name)
+                        val (meta, embeddedCoverColors) = readMeta(tmp, name)
                         val audio = AudioDecoder.decodePcm(tmp) { p -> _state.update { it.copy(progress = p * 0.6f) } }
-                        audio to meta
+                        Triple(audio, meta, embeddedCoverColors)
                     } finally {
                         tmp.delete()
                     }
@@ -191,6 +194,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     trimEndSec = decoded.durationSec,
                     detectedBpm = beatGrid.bpm,
                     bpmText = fmtBpm(beatGrid.bpm),
+                    coverColors = embeddedCoverColors,
                 )
             } catch (t: Throwable) {
                 _state.value = CreateState(
@@ -207,6 +211,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     fun setCover(jpeg: ByteArray, candidate: CoverCandidate) = _state.update {
         it.copy(
             coverJpeg = jpeg,
+            coverColors = CoverColorsExtractor.fromBytes(jpeg) ?: it.coverColors,
             coverLabel = listOf(candidate.album, candidate.artist, candidate.source)
                 .filter { part -> part.isNotBlank() }.joinToString(" · "),
             stats = null, savedTo = null, installedTo = null, installError = null,
@@ -488,18 +493,20 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------
 
-    private fun readMeta(file: File, fileName: String?): SongMeta {
+    /** Título/artista y, si la canción trae portada incrustada, sus colores. */
+    private fun readMeta(file: File, fileName: String?): Pair<SongMeta, MapColors?> {
         val fallback = fileName?.substringBeforeLast('.')?.replace('_', ' ')?.trim().orEmpty()
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(file.absolutePath)
             val title = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim().orEmpty()
             val artist = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim().orEmpty()
-            if (title.isNotEmpty()) SongMeta(title, artist)
+            val meta = if (title.isNotEmpty()) SongMeta(title, artist)
             else if (" - " in fallback) SongMeta(fallback.substringAfter(" - ").trim(), fallback.substringBefore(" - ").trim())
             else SongMeta(fallback, artist)
+            meta to CoverColorsExtractor.fromBytes(r.embeddedPicture)
         } catch (e: Exception) {
-            SongMeta(fallback, "")
+            SongMeta(fallback, "") to null
         } finally {
             try { r.release() } catch (_: Exception) {}
         }

@@ -49,8 +49,7 @@ class InfoDat private constructor(val root: JsonObject) {
          * un nombre que no esté aquí (un escenario de comunidad viaja como
          * datos Chroma sobre una de estas bases, no como nombre propio).
          */
-        val OFFICIAL_ENVIRONMENTS: Set<String> =
-            (CLASSIC_ENVIRONMENTS + "GlassDesertEnvironment").toSet()
+        val OFFICIAL_ENVIRONMENTS: Set<String> = EnvironmentCatalog.IDS
 
         fun isOfficialEnvironment(name: String?): Boolean = name in OFFICIAL_ENVIRONMENTS
     }

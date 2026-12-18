@@ -15,12 +15,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import dev.saberlights.android.CoverSearchClient
 import dev.saberlights.core.CoverCandidate
 import kotlinx.coroutines.Dispatchers
@@ -47,23 +53,61 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Buscador de carátulas reutilizable (ficha instalada y Crear mapas):
+ * Carátula tocable junto al audio: al pulsarla se abre la ventana flotante
+ * de búsqueda. El distintivo ✎ indica que se puede tocar para cambiarla.
+ */
+@Composable
+internal fun TappableCover(
+    cover: ByteArray?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+    ) {
+        CoverBytesImage(cover, Modifier.matchParentSize())
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(4.dp)
+                .size(if (LocalQuestUi.current) 40.dp else 30.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "✎",
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontSize = if (LocalQuestUi.current) 20.sp else 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/**
+ * Buscador de carátulas en ventana flotante (ficha instalada y Crear mapas):
  * título/artista editables, mosaico de resultados de Deezer/iTunes, vista
  * previa grande junto a la actual y botón para usarla. La imagen elegida
  * se descarga y valida aquí; [onApply] recibe ya el JPEG 512×512, así que
- * si la descarga falla no se toca nada.
+ * si la descarga falla no se toca nada. Al aplicarla, la ventana se cierra.
  */
 @Composable
-internal fun CoverSearchSection(
+internal fun CoverSearchDialog(
     resetKey: String,
     initialTitle: String,
     initialArtist: String,
     currentCover: ByteArray?,
     applyLabel: String,
     enabled: Boolean,
+    onDismiss: () -> Unit,
     onApply: (ByteArray, CoverCandidate) -> Unit,
+    extraActionLabel: String? = null,
+    onExtraAction: (() -> Unit)? = null,
 ) {
-    var open by remember(resetKey) { mutableStateOf(false) }
     var title by remember(resetKey) { mutableStateOf(initialTitle) }
     var artist by remember(resetKey) { mutableStateOf(initialArtist) }
     var searching by remember(resetKey) { mutableStateOf(false) }
@@ -75,22 +119,19 @@ internal fun CoverSearchSection(
     val scope = rememberCoroutineScope()
     val quest = LocalQuestUi.current
 
-    Section(
-        "Carátula",
-        help = "Busca la portada en los catálogos públicos de Deezer e iTunes " +
-            "por título y artista (puedes corregirlos antes de buscar), sin " +
-            "cuentas ni claves. Al elegir una se descarga, se recorta a " +
-            "cuadrado 512×512 sin deformarla y sustituye la portada del mapa " +
-            "con respaldo previo, para poder restaurar la anterior.",
-    ) {
-        if (!open) {
-            OutlinedButton(
-                onClick = { open = true },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text("Buscar carátula") }
-            return@Section
-        }
+    AlertDialog(
+        onDismissRequest = { if (!applying) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(if (quest) 0.92f else 0.96f).padding(12.dp),
+        title = { Text("Buscar carátula") },
+        text = {
+          Column(Modifier.verticalScroll(rememberScrollState())) {
+            Hint(
+                "Busca la portada en Deezer e iTunes por título y artista " +
+                    "(puedes corregirlos antes de buscar). Al elegir una se " +
+                    "descarga y se recorta a cuadrado 512×512 sin deformarla."
+            )
+            Spacer(Modifier.height(10.dp))
 
         OutlinedTextField(
             value = title, onValueChange = { title = it }, label = { Text("Título") },
@@ -215,6 +256,7 @@ internal fun CoverSearchSection(
                                 CoverSearchClient.downloadAsCoverJpeg(candidate)
                             }
                             onApply(jpeg, candidate)
+                            onDismiss()
                         } catch (e: Exception) {
                             error = e.message ?: "No se pudo descargar la carátula elegida."
                         } finally {
@@ -226,7 +268,25 @@ internal fun CoverSearchSection(
                 modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
             ) { Text(if (applying) "Descargando…" else applyLabel) }
         }
-    }
+        if (extraActionLabel != null && onExtraAction != null) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { onExtraAction(); onDismiss() },
+                enabled = enabled && !applying && !searching,
+                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+            ) { Text(extraActionLabel) }
+        }
+          }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !applying,
+                modifier = Modifier.questMinHeight(56.dp),
+            ) { Text("Cerrar") }
+        },
+    )
 }
 
 @Composable

@@ -29,8 +29,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -63,19 +61,10 @@ import dev.saberlights.core.CustomLevelsPaths
 import dev.saberlights.core.lights.Intensity
 import dev.saberlights.core.mapping.MapDifficulty
 
-/** Entornos clásicos (los que muestran estas luces). */
-internal val CLASSIC_ENVIRONMENT_OPTIONS: List<Pair<String?, String>> = listOf(
-    "BigMirrorEnvironment" to "Big Mirror",
-    "DefaultEnvironment" to "The First",
-    "NiceEnvironment" to "Nice",
-    "TriangleEnvironment" to "Triangle",
-    "OriginsEnvironment" to "Origins",
-    "KaleidoscopeEnvironment" to "Kaleidoscope",
-    "MonstercatEnvironment" to "Monstercat",
-    "CrabRaveEnvironment" to "Crab Rave",
-)
-
-private val ENVIRONMENTS: List<Pair<String?, String>> = listOf<Pair<String?, String>>(null to "Mantener el del mapa") + CLASSIC_ENVIRONMENT_OPTIONS
+/** Opciones de entorno en Modificar: mantener el del mapa o uno de los 24 oficiales. */
+private fun environmentOptions(): List<ScenarioOption> =
+    listOf(ScenarioOption(null, "Mantener el del mapa", previewEnvironment = null)) +
+        officialScenarioOptions()
 
 /** Secciones de la app. El orden es el de la barra de navegación. */
 internal enum class AppSection(val label: String, val glyph: String, val title: String, val help: String) {
@@ -507,6 +496,7 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit, onSendWifi: (S
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> if (uri != null) vm.openPickedSongFolder(uri) }
     val quest = LocalQuestUi.current
+    var coverDialog by remember { mutableStateOf(false) }
 
     SectionColumn {
         Button(
@@ -536,7 +526,7 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit, onSendWifi: (S
 
         val summary = st.summary
         if (summary != null) {
-            SongFicha(st)
+            SongFicha(st, onCoverClick = if (st.sourceIsFolder && st.busy == null) ({ coverDialog = true }) else null)
 
             OutlinedButton(
                 onClick = {
@@ -547,15 +537,18 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit, onSendWifi: (S
             ) { Text("Enviar a mis Quest por WiFi") }
 
             if (st.sourceIsFolder) {
-                CoverSearchSection(
-                    resetKey = "modify-${st.songFolderName}-${summary.songName}-${summary.songAuthor}",
-                    initialTitle = summary.songName,
-                    initialArtist = summary.songAuthor,
-                    currentCover = st.currentCover ?: st.ficha?.cover,
-                    applyLabel = "Usar esta carátula",
-                    enabled = st.busy == null,
-                    onApply = vm::applyCover,
-                )
+                if (coverDialog) {
+                    CoverSearchDialog(
+                        resetKey = "modify-${st.songFolderName}-${summary.songName}-${summary.songAuthor}",
+                        initialTitle = summary.songName,
+                        initialArtist = summary.songAuthor,
+                        currentCover = st.currentCover ?: st.ficha?.cover,
+                        applyLabel = "Usar esta carátula",
+                        enabled = st.busy == null,
+                        onDismiss = { coverDialog = false },
+                        onApply = vm::applyCover,
+                    )
+                }
                 DifficultySection(st, vm)
             }
 
@@ -624,12 +617,19 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit, onSendWifi: (S
                     )
                     Spacer(Modifier.height(6.dp))
                 }
-                EnvironmentPicker(ENVIRONMENTS, st.environment, enabled = st.busy == null, onPick = vm::setEnvironment)
+                EnvironmentPicker(environmentOptions(), st.environment, enabled = st.busy == null, onPick = vm::setEnvironment)
             }
 
             ScenarioSection(st, vm)
 
             Section("Colores") {
+                val coverBytes = st.currentCover ?: st.ficha?.cover
+                val coverColors = remember(coverBytes) {
+                    dev.saberlights.android.CoverColorsExtractor.fromBytes(coverBytes)
+                }
+                var manualBackup by remember(coverBytes) {
+                    mutableStateOf<Pair<Boolean, dev.saberlights.core.map.MapColors>?>(null)
+                }
                 ColorSection(
                     useCustom = st.useCustomColors,
                     colors = st.colors,
@@ -637,6 +637,19 @@ private fun ModifyTab(vm: MainViewModel, onGoLibrary: () -> Unit, onSendWifi: (S
                     onUseCustom = vm::setUseCustomColors,
                     onPreset = vm::applyPreset,
                     onColor = vm::setColor,
+                    coverColors = coverColors,
+                    onUseCoverColors = {
+                        coverColors?.let {
+                            if (manualBackup == null) manualBackup = st.useCustomColors to st.colors
+                            vm.applyPreset(it)
+                        }
+                    },
+                    onRestoreManualColors = manualBackup?.let { (wasCustom, manual) ->
+                        {
+                            if (wasCustom) vm.applyPreset(manual) else vm.setUseCustomColors(false)
+                            manualBackup = null
+                        }
+                    },
                 )
             }
 
@@ -855,20 +868,23 @@ internal fun SwitchRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Intensity) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Intensity.entries.forEach { i ->
-            FilterChip(
-                modifier = Modifier.questMinHeight(52.dp),
+            GlassPill(
+                label = i.label,
                 selected = current == i,
-                onClick = { onPick(i) },
-                label = { Text(i.label) },
                 enabled = enabled,
+                onClick = { onPick(i) },
             )
         }
     }
+    Spacer(Modifier.height(6.dp))
     Text(
         when (current) {
             Intensity.SUAVE -> "Pocos destellos y sin boost. Ideal para canciones tranquilas."
@@ -880,54 +896,12 @@ internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Inte
     )
 }
 
-/** Tarjeta de sección; la ayuda larga va tras el ℹ️ del título. */
+/** Tarjeta de sección cristal; la ayuda larga va tras el ℹ️ del título. */
 @Composable
 internal fun Section(title: String, help: String? = null, content: @Composable () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(if (LocalQuestUi.current) 20.dp else 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                if (help != null) HelpButton(title, help)
-            }
-            Spacer(Modifier.height(8.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-internal fun EnvironmentPicker(
-    options: List<Pair<String?, String>>,
-    current: String?,
-    enabled: Boolean,
-    onPick: (String?) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(
-            onClick = { open = true }, enabled = enabled,
-            modifier = Modifier.questMinHeight(56.dp),
-        ) {
-            Text(options.firstOrNull { it.first == current }?.second ?: prettyEnv(current ?: ""))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (id, label) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = { onPick(id); open = false },
-                    modifier = Modifier.questMinHeight(56.dp),
-                )
-            }
-        }
+    GlassCard(Modifier.fillMaxWidth()) {
+        GlassTitle(title, help)
+        content()
     }
 }
 
@@ -954,7 +928,6 @@ internal fun fmtBpm(bpm: Double) =
     if (bpm == Math.rint(bpm)) bpm.toInt().toString()
     else "%.2f".format(java.util.Locale.ROOT, bpm).trimEnd('0').trimEnd('.')
 
-internal fun prettyEnv(id: String) = when (id) {
-    "DefaultEnvironment" -> "The First"
-    else -> id.removeSuffix("Environment").replace(Regex("([a-z])([A-Z])"), "$1 $2")
-}
+internal fun prettyEnv(id: String): String =
+    dev.saberlights.core.map.EnvironmentCatalog.labelFor(id)
+        ?: id.removeSuffix("Environment").replace(Regex("([a-z])([A-Z])"), "$1 $2")
