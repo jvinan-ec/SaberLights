@@ -322,7 +322,7 @@ Day, Green Day Grenade, Timbaland, FitBeat, Linkin Park, BTS, Interscope,
 Skrillex, Billie Eilish, Spooky, Lady Gaga y Glass Desert (90/360)— en un
 **mosaico con la foto de cada escenario**, para ver el fondo y los colores
 antes de elegirlo, no solo el nombre. Las miniaturas van empaquetadas en la
-app (unos 180 KB en total), así que la vista previa funciona sin conexión en
+app (unos 180 KB en total, en `assets/env/`), así que la vista previa funciona sin conexión en
 las Quest. Un escenario guardado de comunidad muestra la foto de su entorno
 base con distintivo «Chroma» o «.plat · solo PC».
 
