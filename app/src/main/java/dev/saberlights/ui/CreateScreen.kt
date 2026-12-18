@@ -3,6 +3,8 @@ package dev.saberlights.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,10 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.core.mapping.ArcMode
@@ -107,34 +107,29 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
 
     if (st.loaded) {
         Section("Canción") {
-            OutlinedTextField(
-                value = st.title, onValueChange = vm::setTitle, label = { Text("Título") },
-                singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = st.artist, onValueChange = vm::setArtist, label = { Text("Artista") },
-                singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            )
-            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TappableCover(
                     cover = st.coverJpeg,
                     enabled = !busy,
                     onClick = { coverDialog = true },
-                    modifier = Modifier.size(if (quest) 128.dp else 96.dp),
+                    modifier = Modifier.size(if (quest) 128.dp else 92.dp),
                 )
                 Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Duración ${fmtDuration(st.durationSec)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        st.title.ifBlank { "Sin título" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
                     )
                     Text(
-                        st.coverLabel?.let { "Carátula elegida: $it" }
-                            ?: "Toca la carátula para buscar la portada real; " +
-                                "si no, se genera una con los colores del mapa.",
+                        st.artist.ifBlank { "Artista desconocido" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "Duración ${fmtDuration(st.durationSec)} · toca la carátula ✎ para buscar la portada",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (st.coverLabel != null) {
                             MaterialTheme.colorScheme.primary
@@ -145,27 +140,104 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 }
             }
             st.sourceUri?.let { uri ->
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 AudioPlayerRow(
                     uri,
-                    caption = "Escúchala antes de crear el mapa; desliza la barra para saltar a cualquier parte.",
                     onPositionChanged = { playerPositionMs = it },
                     segmentStartMs = (st.trimStartSec * 1000).toInt(),
                     segmentEndMs = (st.trimEndSec * 1000).toInt(),
                     segmentSignal = segmentSignal,
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = st.title, onValueChange = vm::setTitle, label = { Text("Título") },
+                    singleLine = true, enabled = !busy,
+                    modifier = Modifier.weight(1f).questMinHeight(64.dp),
+                )
+                OutlinedTextField(
+                    value = st.artist, onValueChange = vm::setArtist, label = { Text("Artista") },
+                    singleLine = true, enabled = !busy,
+                    modifier = Modifier.weight(1f).questMinHeight(64.dp),
+                )
+            }
         }
 
-        TrimSection(
-            st = st,
-            enabled = !busy,
-            playerPositionMs = playerPositionMs,
-            onEnabled = vm::setTrimEnabled,
-            onRange = vm::setTrimRange,
-            onFade = vm::setTrimFade,
-            onListenTrim = { segmentSignal++ },
-        )
+        // Recortar y Ritmo/BPM en dos tarjetas, como en la imagen.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassCard(Modifier.weight(1f)) {
+                GlassTitle(
+                    "Recortar",
+                    help = "Quédate solo con el trozo que quieres jugar: quita una intro larga " +
+                        "o deja solo el estribillo. Tu archivo original no se toca nunca.",
+                )
+                Text(
+                    "Recorta antes de crear: el mapa llevará solo el trozo elegido.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Switch(
+                    checked = st.trimEnabled,
+                    onCheckedChange = vm::setTrimEnabled,
+                    enabled = !busy,
+                    modifier = Modifier.questMinHeight(56.dp),
+                )
+            }
+            GlassCard(Modifier.weight(1f)) {
+                GlassTitle(
+                    "Ritmo / BPM",
+                    help = "Si las notas van al doble o a la mitad de rápido que la música, " +
+                        "usa ÷2 o ×2. Si conoces el BPM exacto, escríbelo.",
+                )
+                Text(
+                    st.parsedBpm?.let { fmtBpm(it) } ?: "—",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "BPM · detectado ${st.detectedBpm?.let { fmtBpm(it) } ?: "?"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedTextField(
+                        value = st.bpmText, onValueChange = vm::setBpmText, label = { Text("BPM") },
+                        singleLine = true, enabled = !busy, isError = st.parsedBpm == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f).questMinHeight(64.dp),
+                    )
+                    OutlinedButton(
+                        onClick = { vm.scaleBpm(0.5) }, enabled = !busy,
+                        modifier = Modifier.questMinHeight(56.dp),
+                    ) { Text("÷2") }
+                    OutlinedButton(
+                        onClick = { vm.scaleBpm(2.0) }, enabled = !busy,
+                        modifier = Modifier.questMinHeight(56.dp),
+                    ) { Text("×2") }
+                }
+            }
+        }
+        if (st.trimEnabled) {
+            TrimSection(
+                st = st,
+                enabled = !busy,
+                playerPositionMs = playerPositionMs,
+                onEnabled = vm::setTrimEnabled,
+                onRange = vm::setTrimRange,
+                onFade = vm::setTrimFade,
+                onListenTrim = { segmentSignal++ },
+                showSwitch = false,
+            )
+        }
 
         if (coverDialog) {
             CoverSearchDialog(
@@ -183,33 +255,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         }
 
         Section(
-            "Ritmo",
-            help = "Si las notas van al doble o a la mitad de rápido que la música, usa ÷2 o ×2. " +
-                "Si conoces el BPM exacto, escríbelo.",
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = st.bpmText, onValueChange = vm::setBpmText, label = { Text("BPM") },
-                    singleLine = true, enabled = !busy, isError = st.parsedBpm == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.width(if (quest) 160.dp else 120.dp).questMinHeight(64.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                OutlinedButton(
-                    onClick = { vm.scaleBpm(0.5) }, enabled = !busy,
-                    modifier = Modifier.questMinHeight(56.dp),
-                ) { Text("÷2") }
-                Spacer(Modifier.width(6.dp))
-                OutlinedButton(
-                    onClick = { vm.scaleBpm(2.0) }, enabled = !busy,
-                    modifier = Modifier.questMinHeight(56.dp),
-                ) { Text("×2") }
-            }
-            Spacer(Modifier.height(6.dp))
-            Hint("Detectado: ${st.detectedBpm?.let { fmtBpm(it) } ?: "?"} BPM")
-        }
-
-        Section(
             "Estilo de baile",
             help = "Cómo te hace moverte el mapa, solo si eliges un estilo a mano. " +
                 "Sin estilo: el mapa de siempre, sin ritmo impuesto. Fluido: " +
@@ -220,61 +265,38 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 "grandes, más dobles, torres y bombas en las partes fuertes. " +
                 "La elección se recuerda.",
         ) {
-            DanceStyle.entries.chunked(2).forEach { rowStyles ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rowStyles.forEach { style ->
-                        val selected = st.danceStyle == style
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                            ),
-                            modifier = Modifier.weight(1f).questMinHeight(76.dp)
-                                .clickable(enabled = !busy) { vm.setDanceStyle(style) },
-                        ) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(
-                                    style.label,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                                Text(
-                                    style.detail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    if (rowStyles.size == 1) Spacer(Modifier.weight(1f))
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DanceStyle.entries.forEach { style ->
+                    GlassPill(
+                        label = style.label,
+                        selected = st.danceStyle == style,
+                        enabled = !busy,
+                        onClick = { vm.setDanceStyle(style) },
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
             }
+            Spacer(Modifier.height(8.dp))
+            Hint(st.danceStyle.detail + ".")
         }
 
         Section("Dificultades") {
-            MapDifficulty.entries.forEach { d ->
-                Row(
-                    Modifier.fillMaxWidth().questMinHeight(64.dp)
-                        .clickable(enabled = !busy) { vm.toggleDifficulty(d) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = d in st.difficulties, onCheckedChange = { vm.toggleDifficulty(d) }, enabled = !busy)
-                    Text(d.label)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MapDifficulty.entries.forEach { d ->
+                    GlassPill(
+                        label = d.label,
+                        selected = d in st.difficulties,
+                        enabled = !busy,
+                        dot = difficultyDot(d),
+                        onClick = { vm.toggleDifficulty(d) },
+                    )
                 }
             }
         }
@@ -291,11 +313,17 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             ExtrasAmounts(st, busy, vm)
         }
 
-        Section("Intensidad de luces") {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+        GlassCard(Modifier.weight(1f)) {
+            GlassTitle("Intensidad de luces")
             IntensityPicker(style.intensity, enabled = !busy && !styleBusy, onPick = styleVm::setIntensity)
         }
 
-        Section(
+        GlassCard(Modifier.weight(1.15f)) {
+            GlassTitle(
             "Entorno",
             help = "El escenario del mapa nuevo: un entorno oficial o uno guardado " +
                 "en tu lista (sección Escenarios). Si es de la comunidad (Chroma), " +
@@ -304,7 +332,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 "dificultades v3, que es el formato que genera la app.\n\n" +
                 "Si además usas colores propios, pisan el esquema de colores del " +
                 "mapa y pueden cambiar el aspecto del escenario.",
-        ) {
+            )
             val selectedScenario = style.scenarios.firstOrNull { it.id == st.scenarioId }
             val options = officialScenarioOptions() +
                 style.scenarios.map {
@@ -365,6 +393,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 )
             }
         }
+        }
+        }
 
         Section(
             "Colores",
@@ -398,7 +428,9 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             )
         }
 
-        Button(
+        GlassPrimaryButton(
+            label = "Crear mapa",
+            enabled = st.canCreate,
             onClick = {
                 val autoInstaller: (suspend (ByteArray) -> String)? =
                     if (style.autoInstallCustomLevels && style.customLevels is CustomLevelsStatus.Accessible) {
@@ -410,9 +442,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     autoInstaller = autoInstaller,
                 )
             },
-            enabled = st.canCreate,
-            modifier = Modifier.fillMaxWidth().height(if (quest) 64.dp else 52.dp),
-        ) { Text("Crear mapa", fontSize = 16.sp) }
+        )
     }
 
     st.busy?.let { msg ->
@@ -527,20 +557,21 @@ internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) 
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(
-        Modifier.fillMaxWidth(),
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ArcMode.entries.forEach { mode ->
-            FilterChip(
+            GlassPill(
+                label = mode.label,
                 selected = st.arcMode == mode,
-                onClick = { vm.setArcMode(mode) },
                 enabled = !busy,
-                label = { Text(mode.label) },
-                modifier = Modifier.weight(1f).questMinHeight(56.dp),
+                onClick = { vm.setArcMode(mode) },
             )
         }
     }
+    Spacer(Modifier.height(8.dp))
     if (st.arcMode != ArcMode.NONE) {
         AmountRow(
             title = "Cantidad de arcos",
@@ -571,17 +602,17 @@ private fun AmountRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Row(
-        Modifier.fillMaxWidth(),
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ExtraAmount.entries.forEach { amount ->
-            FilterChip(
+            GlassPill(
+                label = amount.label,
                 selected = current == amount,
-                onClick = { onPick(amount) },
                 enabled = enabled,
-                label = { Text(amount.label) },
-                modifier = Modifier.weight(1f).questMinHeight(56.dp),
+                onClick = { onPick(amount) },
             )
         }
     }
@@ -591,4 +622,13 @@ private fun AmountRow(
 private fun fmtDuration(sec: Double): String {
     val s = sec.toInt()
     return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** Punto de color de cada dificultad, como en la imagen de referencia. */
+private fun difficultyDot(d: MapDifficulty): Color = when (d) {
+    MapDifficulty.EASY -> Color(0xFF2ECC71)
+    MapDifficulty.NORMAL -> Color(0xFF27AE60)
+    MapDifficulty.HARD -> Color(0xFFF39C12)
+    MapDifficulty.EXPERT -> Color(0xFFE74C3C)
+    MapDifficulty.EXPERT_PLUS -> Color(0xFFE84393)
 }

@@ -38,6 +38,8 @@ internal fun TrimSection(
     onRange: (Double, Double) -> Unit,
     onFade: (Double) -> Unit,
     onListenTrim: () -> Unit,
+    /** En Crear el interruptor vive en su tarjeta junto a BPM; aquí solo el detalle. */
+    showSwitch: Boolean = true,
 ) {
     val quest = LocalQuestUi.current
     Section(
@@ -48,11 +50,13 @@ internal fun TrimSection(
             "El fundido hace que no empiece ni acabe de golpe.\n\n" +
             "Tu archivo original no se toca nunca: el recorte solo afecta al mapa creado.",
     ) {
-        SwitchRow(
-            checked = st.trimEnabled, enabled = enabled, onToggle = onEnabled,
-            title = "Recortar antes de crear",
-            detail = "El mapa llevará solo el trozo elegido, con sus notas y luces.",
-        )
+        if (showSwitch) {
+            SwitchRow(
+                checked = st.trimEnabled, enabled = enabled, onToggle = onEnabled,
+                title = "Recortar antes de crear",
+                detail = "El mapa llevará solo el trozo elegido, con sus notas y luces.",
+            )
+        }
         if (!st.trimEnabled) return@Section
 
         Spacer(Modifier.height(8.dp))

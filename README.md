@@ -9,6 +9,15 @@ barra inferior en el móvil
 y barra lateral de objetivos grandes en el panel de Quest. Los textos largos de
 ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla limpia.
 
+La interfaz sigue el aspecto «cristal» de la imagen de referencia de Jonathan:
+fondo azul marino, tarjetas redondeadas con borde suave, pastillas para elegir
+y poco texto. La pantalla **Crear** ya va así —canción con carátula y
+reproductor arriba, **Recortar** y **Ritmo / BPM** en dos tarjetas, estilo de
+baile y dificultades como pastillas (con punto de color por nivel), extras con
+sus cantidades, intensidad de luces y entorno en dos tarjetas, colores como
+pastillas de paleta con muestras redondas y botón grande **«Crear mapa»**— y
+el resto de pantallas se irá aplicando por partes con el mismo tema.
+
 ## Sección «Crear mapas»
 
 1. Elige una canción del móvil (mp3, ogg, m4a, wav…). Al seleccionarla puedes

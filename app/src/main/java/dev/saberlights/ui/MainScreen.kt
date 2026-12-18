@@ -868,20 +868,23 @@ internal fun SwitchRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Intensity) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Intensity.entries.forEach { i ->
-            FilterChip(
-                modifier = Modifier.questMinHeight(52.dp),
+            GlassPill(
+                label = i.label,
                 selected = current == i,
-                onClick = { onPick(i) },
-                label = { Text(i.label) },
                 enabled = enabled,
+                onClick = { onPick(i) },
             )
         }
     }
+    Spacer(Modifier.height(6.dp))
     Text(
         when (current) {
             Intensity.SUAVE -> "Pocos destellos y sin boost. Ideal para canciones tranquilas."
@@ -893,27 +896,12 @@ internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Inte
     )
 }
 
-/** Tarjeta de sección; la ayuda larga va tras el ℹ️ del título. */
+/** Tarjeta de sección cristal; la ayuda larga va tras el ℹ️ del título. */
 @Composable
 internal fun Section(title: String, help: String? = null, content: @Composable () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(if (LocalQuestUi.current) 20.dp else 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                if (help != null) HelpButton(title, help)
-            }
-            Spacer(Modifier.height(8.dp))
-            content()
-        }
+    GlassCard(Modifier.fillMaxWidth()) {
+        GlassTitle(title, help)
+        content()
     }
 }
 
