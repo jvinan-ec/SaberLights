@@ -64,8 +64,10 @@ class EnvironmentCatalogTest {
         assertNotNull(colors)
         val (hueA, satA, valA) = colors!!.saberLeft.toHsv()
         val (hueB, _, _) = colors.saberRight.toHsv()
-        assertTrue("tono izquierdo $hueA", hueA < 25f || hueA > 335f)
-        assertTrue("tono derecho $hueB", hueB in 200f..260f)
+        // Los dos tonos de la portada, en el orden que mande su peso.
+        val hues = listOf(hueA, hueB)
+        assertTrue("un tono rojo en $hues", hues.any { it < 25f || it > 335f })
+        assertTrue("un tono azul en $hues", hues.any { it in 200f..260f })
         assertTrue(satA >= 0.6f && valA >= 0.75f)
         assertEquals(colors.saberLeft, colors.lightLeft)
         assertEquals(colors.saberRight, colors.lightRight)
