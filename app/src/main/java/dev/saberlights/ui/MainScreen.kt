@@ -336,119 +336,159 @@ internal fun SectionColumn(content: @Composable () -> Unit) {
 }
 
 /**
- * Dificultades estándar de la canción instalada: añadir las que falten
- * (generadas con el audio y el BPM del mapa) o quitar las que sobren,
- * siempre con respaldo. Solo carpeta instalada, no .zip.
+ * Dificultades de la canción instalada, en los dos modos (dos sables y un
+ * solo sable): añadir las que falten, generadas con el audio y el BPM del
+ * mapa, o quitar las que sobren, siempre con respaldo. Solo carpeta
+ * instalada, no .zip. Los conjuntos especiales no se tocan.
  */
 @Composable
 private fun DifficultySection(st: UiState, vm: MainViewModel) {
     val summary = st.summary ?: return
     val plan = summary.difficultyPlan
-    var toAdd by remember(st.songFolderName, plan.missing) {
-        mutableStateOf<Set<MapDifficulty>>(emptySet())
-    }
-    var toRemove by remember(st.songFolderName, plan.present) {
-        mutableStateOf<Set<MapDifficulty>>(emptySet())
-    }
-    var confirmRemove by remember { mutableStateOf(false) }
     val enabled = st.busy == null
-    val remainingAfterRemove = plan.present.size - toRemove.size
+    val totalPresent = plan.present.size + plan.oneSaberPresent.size
 
     Section(
         "Dificultades",
-        help = "Añade las dificultades estándar que le falten al mapa: se generan con el audio " +
-            "y el BPM de la canción, con tus extras de paredes, bombas, arcos y cadenas, y con " +
-            "luces. Las que ya tienes no se tocan. También puedes quitar dificultades que sobren. " +
-            "Todo se guarda en la misma carpeta con copia de seguridad previa.",
+        help = "Añade las dificultades que le falten al mapa, con dos sables o " +
+            "con un solo sable: se generan con el audio y el BPM de la canción, " +
+            "con tus extras de paredes, bombas, arcos y cadenas, y con luces. " +
+            "Las que ya tienes no se tocan. También puedes quitar dificultades " +
+            "que sobren. Todo se guarda en la misma carpeta con copia de " +
+            "seguridad previa.",
     ) {
         if (plan.otherCharacteristics.isNotEmpty()) {
             Text(
                 "Este mapa también trae conjuntos especiales (${plan.otherCharacteristics.joinToString(", ")}): " +
-                    "no se tocan, esto solo trata el conjunto estándar.",
+                    "no se tocan.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
             )
             Spacer(Modifier.height(8.dp))
         }
-        MapDifficulty.entries.forEach { d ->
-            val present = d in plan.present
-            val checked = if (present) d in toRemove else d in toAdd
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .questMinHeight(64.dp)
-                    .clickable(enabled = enabled) {
-                        if (present) {
-                            toRemove = if (checked) toRemove - d else toRemove + d
-                        } else {
-                            toAdd = if (checked) toAdd - d else toAdd + d
-                        }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = checked,
-                    onCheckedChange = {
-                        if (present) {
-                            toRemove = if (checked) toRemove - d else toRemove + d
-                        } else {
-                            toAdd = if (checked) toAdd - d else toAdd + d
-                        }
-                    },
-                    enabled = enabled,
-                )
-                Column {
-                    Text(d.label)
-                    Text(
-                        when {
-                            present && checked -> "En el mapa · se quitará"
-                            present -> "En el mapa"
-                            checked -> "Falta · se añadirá"
-                            else -> "Falta"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Text("Dos sables", fontWeight = FontWeight.SemiBold)
+        DifficultySetRows(
+            keyPrefix = "standard",
+            songFolderName = st.songFolderName,
+            present = plan.present,
+            missing = plan.missing,
+            totalPresent = totalPresent,
+            enabled = enabled,
+            allPresentText = "El mapa ya tiene las cinco dificultades de dos sables.",
+            onAdd = { vm.addDifficulties(it) },
+            onRemove = { vm.removeDifficulties(it) },
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("Un solo sable", fontWeight = FontWeight.SemiBold)
+        DifficultySetRows(
+            keyPrefix = "onesaber",
+            songFolderName = st.songFolderName,
+            present = plan.oneSaberPresent,
+            missing = plan.oneSaberMissing,
+            totalPresent = totalPresent,
+            enabled = enabled,
+            allPresentText = "El mapa ya tiene las cinco dificultades de un solo sable.",
+            onAdd = { vm.addDifficulties(it, oneSaber = true) },
+            onRemove = { vm.removeDifficulties(it, oneSaber = true) },
+        )
+    }
+}
+
+/** Filas de un conjunto de dificultades (un modo) con añadir/quitar. */
+@Composable
+private fun DifficultySetRows(
+    keyPrefix: String,
+    songFolderName: String?,
+    present: List<MapDifficulty>,
+    missing: List<MapDifficulty>,
+    totalPresent: Int,
+    enabled: Boolean,
+    allPresentText: String,
+    onAdd: (Set<MapDifficulty>) -> Unit,
+    onRemove: (Set<MapDifficulty>) -> Unit,
+) {
+    var toAdd by remember(keyPrefix, songFolderName, missing) {
+        mutableStateOf<Set<MapDifficulty>>(emptySet())
+    }
+    var toRemove by remember(keyPrefix, songFolderName, present) {
+        mutableStateOf<Set<MapDifficulty>>(emptySet())
+    }
+    var confirmRemove by remember(keyPrefix) { mutableStateOf(false) }
+    val remainingAfterRemove = totalPresent - toRemove.size
+
+    MapDifficulty.entries.forEach { d ->
+        val isPresent = d in present
+        val checked = if (isPresent) d in toRemove else d in toAdd
+        fun toggle() {
+            if (isPresent) {
+                toRemove = if (checked) toRemove - d else toRemove + d
+            } else {
+                toAdd = if (checked) toAdd - d else toAdd + d
             }
         }
-        if (plan.missing.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { vm.addDifficulties(toAdd) },
-                enabled = enabled && toAdd.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text("Añadir seleccionadas") }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { vm.addDifficulties(plan.missing.toSet()) },
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .questMinHeight(64.dp)
+                .clickable(enabled = enabled) { toggle() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = { toggle() },
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text("Añadir todas las que faltan") }
-        } else {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "El mapa ya tiene las cinco dificultades estándar.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        if (toRemove.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            if (remainingAfterRemove < 1) {
+            Column {
+                Text(d.label)
                 Text(
-                    "Debe quedar al menos una dificultad: desmarca alguna para poder quitar el resto.",
+                    when {
+                        isPresent && checked -> "En el mapa · se quitará"
+                        isPresent -> "En el mapa"
+                        checked -> "Falta · se añadirá"
+                        else -> "Falta"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
             }
-            OutlinedButton(
-                onClick = { confirmRemove = true },
-                enabled = enabled && remainingAfterRemove >= 1,
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text("Quitar seleccionadas") }
         }
+    }
+    if (missing.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { onAdd(toAdd) },
+            enabled = enabled && toAdd.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Añadir seleccionadas") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { onAdd(missing.toSet()) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Añadir todas las que faltan") }
+    } else {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            allPresentText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (toRemove.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        if (remainingAfterRemove < 1) {
+            Text(
+                "Debe quedar al menos una dificultad: desmarca alguna para poder quitar el resto.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        OutlinedButton(
+            onClick = { confirmRemove = true },
+            enabled = enabled && remainingAfterRemove >= 1,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Quitar seleccionadas") }
     }
 
     if (confirmRemove) {
@@ -465,7 +505,7 @@ private fun DifficultySection(st: UiState, vm: MainViewModel) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false
-                    vm.removeDifficulties(toRemove)
+                    onRemove(toRemove)
                     toRemove = emptySet()
                 }) { Text("Quitar") }
             },

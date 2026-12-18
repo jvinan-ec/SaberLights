@@ -127,5 +127,9 @@ private fun PreviewImage(p: MapPreview, colors: MapColors) {
 
 private fun difficultyName(ref: DifficultyRef): String {
     val name = MapDifficulty.entries.firstOrNull { it.key.equals(ref.difficulty, ignoreCase = true) }?.label ?: ref.difficulty
-    return if (ref.characteristic == "Standard") name else "$name (${ref.characteristic})"
+    return when (ref.characteristic) {
+        "Standard" -> name
+        "OneSaber" -> "$name · un sable"
+        else -> "$name (${ref.characteristic})"
+    }
 }

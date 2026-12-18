@@ -30,6 +30,7 @@ import dev.saberlights.core.mapping.DifficultyStats
 import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.mapping.MapExtras
+import dev.saberlights.core.mapping.SaberMode
 import dev.saberlights.core.mapping.SongMeta
 import dev.saberlights.core.preview.MapPreview
 import dev.saberlights.core.preview.MapPreviewReader
@@ -54,6 +55,8 @@ data class CreateState(
     val detectedBpm: Double? = null,
     val bpmText: String = "",
     val difficulties: Set<MapDifficulty> = MapDifficulty.entries.toSet(),
+    /** Dos sables, un solo sable o ambos modos en la misma canción. */
+    val saberMode: SaberMode = SaberMode.TWO,
     /** Estilo de baile elegido a mano; Sin estilo = el mapa de siempre. */
     val danceStyle: DanceStyle = DanceStyle.NONE,
     /** Cuánto de cada extra, por separado. Pocas = suave para ritmos tranquilos. */
@@ -117,6 +120,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             environment = prefs.getString("createEnvironment", null) ?: "BigMirrorEnvironment",
             scenarioId = prefs.getString("createScenarioId", null),
             danceStyle = DanceStyle.fromName(prefs.getString("danceStyle", null)),
+            saberMode = SaberMode.fromName(prefs.getString("saberMode", null)),
             dotNotes = amount("extrasDotNotes", "extrasDotNotes"),
             walls = amount("extrasWallsAmount", "extrasWalls"),
             bombs = amount("extrasBombsAmount", "extrasBombs"),
@@ -149,7 +153,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = CreateState(
                 busy = "Leyendo la canción…", progress = 0f,
                 sourceUri = uri,
-                danceStyle = keep.danceStyle, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
+                danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
                 environment = keep.environment, scenarioId = keep.scenarioId,
             )
@@ -182,7 +186,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 analysis = features
                 grid = beatGrid
                 _state.value = CreateState(
-                    danceStyle = keep.danceStyle,
+                    danceStyle = keep.danceStyle, saberMode = keep.saberMode,
                     dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                     arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
                     environment = keep.environment, scenarioId = keep.scenarioId,
@@ -199,7 +203,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 _state.value = CreateState(
                     error = t.message ?: "No se pudo abrir la canción.",
-                    danceStyle = keep.danceStyle, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
+                    danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                 )
@@ -271,6 +275,14 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             bpmText = fmtBpm(newBpm),
             stats = null, savedTo = null, installedTo = null, installError = null,
         )
+    }
+
+    /** Elige dos sables, un solo sable o ambos; se recuerda entre sesiones. */
+    fun setSaberMode(mode: SaberMode) {
+        prefs.edit().putString("saberMode", mode.name).apply()
+        _state.update {
+            it.copy(saberMode = mode, stats = null, savedTo = null, installedTo = null, installError = null)
+        }
     }
 
     fun toggleDifficulty(d: MapDifficulty) = _state.update {
@@ -401,6 +413,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         scenario = scenario,
                         extras = MapExtras(st.dotNotes, st.walls, st.bombs, st.arcMode, st.arcs, st.chains),
                         danceStyle = st.effectiveDanceStyle,
+                        saberMode = st.saberMode,
                     )
                     previews = MapPreviewReader.read(map.pkg)
                     Triple(map.pkg.toZip(), map.stats, g.bpm to map.scenarioWarnings)

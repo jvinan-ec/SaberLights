@@ -42,6 +42,7 @@ import dev.saberlights.core.mapping.ArcMode
 import dev.saberlights.core.mapping.DanceStyle
 import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapDifficulty
+import dev.saberlights.core.mapping.SaberMode
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -301,6 +302,31 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         }
 
         Section(
+            "Sables",
+            help = "Dos sables: el modo de siempre, rojo y azul. Un solo sable: " +
+                "notas de un solo color con flujo de una mano y algo menos de " +
+                "densidad. Ambos: la misma canción lleva los dos modos y en el " +
+                "juego eliges cuál jugar, sin duplicar la música. La elección " +
+                "se recuerda.",
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SaberMode.entries.forEach { mode ->
+                    GlassPill(
+                        label = mode.label,
+                        selected = st.saberMode == mode,
+                        enabled = !busy,
+                        onClick = { vm.setSaberMode(mode) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Hint(st.saberMode.detail + ".")
+        }
+
+        Section(
             "Extras",
             help = "Cuánto de cada cosa lleva el mapa, por separado: nada, pocas, " +
                 "normales o muchas. Pocas es suave, pensado para ritmos tranquilos: " +
@@ -458,12 +484,16 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     if (stats != null) {
         Section("Mapa listo") {
             st.finalBpm?.let {
-                Text("${fmtBpm(it)} BPM · Baile ${st.effectiveDanceStyle.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${fmtBpm(it)} BPM · Baile ${st.effectiveDanceStyle.label} · ${st.saberMode.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
             }
             stats.forEach { s ->
                 Row(Modifier.fillMaxWidth()) {
-                    Text(s.difficulty.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text(
+                        s.difficulty.label +
+                            if (s.characteristic == "OneSaber") " · un sable" else "",
+                        Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
+                    )
                     Text("${s.notes} notas · ${"%.1f".format(s.nps)} por segundo", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val extras = listOf(

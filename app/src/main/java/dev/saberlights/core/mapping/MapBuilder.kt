@@ -14,8 +14,29 @@ import dev.saberlights.core.map.MapFormat
 import dev.saberlights.core.map.MapPackage
 import dev.saberlights.core.map.NoteRef
 
+/** Con qué sables se crea el mapa: dos, uno solo o ambos modos en la misma canción. */
+enum class SaberMode(val label: String, val detail: String) {
+    TWO("Dos sables", "El modo de siempre, rojo y azul"),
+    ONE("Un solo sable", "Un solo color, flujo de una mano"),
+    BOTH("Ambos", "Dos sables y un solo sable en la misma canción");
+
+    val characteristics: List<String>
+        get() = when (this) {
+            TWO -> listOf("Standard")
+            ONE -> listOf("OneSaber")
+            BOTH -> listOf("Standard", "OneSaber")
+        }
+
+    companion object {
+        fun fromName(name: String?): SaberMode =
+            entries.firstOrNull { it.name == name } ?: TWO
+    }
+}
+
 data class DifficultyStats(
     val difficulty: MapDifficulty,
+    /** Conjunto al que pertenece: "Standard" (dos sables) u "OneSaber". */
+    val characteristic: String = "Standard",
     val notes: Int,
     val nps: Double,
     val walls: Int = 0,
@@ -71,16 +92,22 @@ object MapBuilder {
         scenario: SavedScenario? = null,
         coverFileName: String = COVER_FILE,
         danceStyle: DanceStyle = DanceStyle.NONE,
+        saberMode: SaberMode = SaberMode.TWO,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
         val stats = ArrayList<DifficultyStats>()
         val ordered = difficulties.sortedBy { it.rank }
 
-        for (d in ordered) {
-            val (text, stat) = generateDifficulty(features, bpm, d, lightOptions, extras, seed, danceStyle)
-            pkg.putText(d.fileName, text)
-            stats += stat
+        for (characteristic in saberMode.characteristics) {
+            val oneSaber = characteristic == "OneSaber"
+            for (d in ordered) {
+                val (text, stat) = generateDifficulty(
+                    features, bpm, d, lightOptions, extras, seed, danceStyle, oneSaber,
+                )
+                pkg.putText(if (oneSaber) d.oneSaberFileName else d.fileName, text)
+                stats += stat
+            }
         }
 
         val info = jsonObj(
@@ -99,20 +126,21 @@ object MapBuilder {
             "_environmentName" to (scenario?.baseEnvironment ?: environment),
             "_allDirectionsEnvironmentName" to "GlassDesertEnvironment",
             "_songTimeOffset" to 0,
-            "_difficultyBeatmapSets" to listOf(
+            "_difficultyBeatmapSets" to saberMode.characteristics.map { characteristic ->
                 jsonObj(
-                    "_beatmapCharacteristicName" to "Standard",
+                    "_beatmapCharacteristicName" to characteristic,
                     "_difficultyBeatmaps" to ordered.map { d ->
                         jsonObj(
                             "_difficulty" to d.key,
                             "_difficultyRank" to d.rank,
-                            "_beatmapFilename" to d.fileName,
+                            "_beatmapFilename" to
+                                if (characteristic == "OneSaber") d.oneSaberFileName else d.fileName,
                             "_noteJumpMovementSpeed" to d.njs,
                             "_noteJumpStartBeatOffset" to 0,
                         )
                     },
                 )
-            ),
+            },
         )
         pkg.putText("Info.dat", Json.write(info))
         // Escenario guardado: base + datos Chroma en las dificultades v3
@@ -146,8 +174,10 @@ object MapBuilder {
         extras: MapExtras = MapExtras(),
         seed: Long = 11L,
         danceStyle: DanceStyle = DanceStyle.NONE,
+        oneSaber: Boolean = false,
     ): Pair<String, DifficultyStats> {
-        val notes = NoteGenerator(seed, danceStyle, extras.dotNotes).generate(features, bpm, d)
+        val notes = NoteGenerator(seed, danceStyle, extras.dotNotes, oneSaber)
+            .generate(features, bpm, d)
         val diff = DifficultyFile.empty(MapFormat.V3)
         diff.setNotes(notes)
         // Primero arcos y cadenas: los eslabones ocupan celdas que paredes y bombas respetan
@@ -167,7 +197,9 @@ object MapBuilder {
             .generate(notes.map { NoteRef(it.beat, it.color) }, bpm, features, features.durationSec)
         diff.replaceLights(show)
         val stats = DifficultyStats(
-            d, notes.size, NoteGenerator.nps(notes, bpm),
+            d,
+            characteristic = if (oneSaber) "OneSaber" else "Standard",
+            notes = notes.size, nps = NoteGenerator.nps(notes, bpm),
             walls = hazards.obstacles.size, bombs = hazards.bombs.size,
             dotNotes = notes.count { it.dir == Cut.ANY },
             arcs = flow.arcs.size, chains = flow.chains.size,

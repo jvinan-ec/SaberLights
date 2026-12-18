@@ -1,4 +1,4 @@
-# SaberLights — v0.15.7
+# SaberLights — v0.15.8
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -34,7 +34,8 @@ el resto de pantallas se irá aplicando por partes con el mismo tema.
 4. Si quieres, toca la **carátula** junto al audio (lleva un ✎) y busca la
    portada real en la ventana flotante (ver «Buscador de carátulas»); si no,
    se genera una con los colores del mapa.
-5. Elige el **estilo de baile** (ver abajo), dificultades (Fácil, Normal, Difícil,
+5. Elige el **estilo de baile** (ver abajo), **sables** (dos, un solo sable o
+   ambos, ver abajo), dificultades (Fácil, Normal, Difícil,
    Experto, Experto+), extras (cuánto de notas de punto, paredes, bombas, arcos
    y cadenas), intensidad de luces, entorno y colores. El entorno se elige en un
    **mosaico con la foto de cada escenario** (los 24 oficiales, ver «Escenarios»),
@@ -46,6 +47,19 @@ el resto de pantallas se irá aplicando por partes con el mismo tema.
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
    el .zip se descomprime automáticamente en una carpeta nueva dentro de CustomLevels
    y el zip temporal se borra. Si no, **Guardar .zip** y descomprímelo a mano.
+
+### Un solo sable
+
+En **«Sables»** eliges **Dos sables** (el modo de siempre), **Un solo sable**
+o **Ambos**. El modo de un solo sable es el oficial del juego (`OneSaber` en
+`Info.dat`): notas de un solo color por toda la rejilla, con flujo de una
+mano, sin dobles ni torres y algo menos de densidad que con dos sables, para
+que una mano pueda seguir el ritmo. Lleva los mismos extras (notas de punto,
+paredes, bombas, arcos y cadenas de un solo color), escenario, colores y
+luces. Con **Ambos**, la misma carpeta de canción lleva los dos modos y en el
+juego eliges cuál jugar, sin duplicar audio ni carátula. La elección se
+recuerda. En **«Modificar música»** también puedes añadir o quitar
+dificultades de un solo sable a una canción instalada, igual que las de dos.
 
 ### Estilos de baile
 
@@ -245,7 +259,8 @@ guardar como .zip queda como opción secundaria también desde una carpeta.
 ### Añadir o quitar dificultades
 
 En la ficha de una canción instalada, la sección **«Dificultades»** muestra las cinco
-estándar (Fácil, Normal, Difícil, Experto, Experto+) y cuáles faltan. Puedes **añadir
+de dos sables y las cinco de un solo sable (Fácil, Normal, Difícil, Experto,
+Experto+) y cuáles faltan en cada modo. Puedes **añadir
 las seleccionadas** o **todas las que faltan**: se generan con el generador propio usando
 el audio de la carpeta y el BPM del mapa, con la fase detectada en la canción para que
 queden sincronizadas, tus extras de paredes/bombas/arcos y luces. Las dificultades que
