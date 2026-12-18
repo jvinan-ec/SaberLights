@@ -45,6 +45,7 @@ import dev.saberlights.core.map.Rgb
 fun Rgb.toColor() = Color(r, g, b)
 
 /** Sección "Colores": interruptor, paletas y un muestrario editable por color. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColorSection(
     useCustom: Boolean,
@@ -122,7 +123,6 @@ fun ColorSection(
     Spacer(Modifier.height(12.dp))
     Text("Paletas", style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(6.dp))
-    @OptIn(ExperimentalLayoutApi::class)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -152,7 +152,6 @@ fun ColorSection(
     Spacer(Modifier.height(12.dp))
     Text("Toca un color para cambiarlo", style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(8.dp))
-    @OptIn(ExperimentalLayoutApi::class)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

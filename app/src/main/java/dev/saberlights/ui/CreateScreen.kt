@@ -44,6 +44,7 @@ import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapDifficulty
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> Unit, onSendWifi: (String, ByteArray) -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
@@ -265,7 +266,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 "grandes, más dobles, torres y bombas en las partes fuertes. " +
                 "La elección se recuerda.",
         ) {
-            @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -284,7 +284,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         }
 
         Section("Dificultades") {
-            @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -534,6 +533,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
 }
 
 /** Cantidades de extras, compartidas entre Crear y Ajustes. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) {
     AmountRow(
@@ -557,7 +557,6 @@ internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) 
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    @OptIn(ExperimentalLayoutApi::class)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -586,6 +585,7 @@ internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) 
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AmountRow(
     title: String,
@@ -602,7 +602,6 @@ private fun AmountRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    @OptIn(ExperimentalLayoutApi::class)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
