@@ -608,3 +608,6 @@ app/src/main/java/dev/saberlights/
 app/src/main/cpp/  Codificador Ogg Vorbis en C
 app/src/test/      Tests del núcleo
 ```
+
+
+La pantalla Crear sigue la imagen de referencia de Jonathan: fondo azul marino casi negro, tarjetas cristal redondeadas, título centrado «Crear mapa de ritmo», canción con onda de audio y botón «Escuchar», Recortar y Ritmo/BPM lado a lado con aro circular, pastillas ovaladas (violeta la elegida), extras con interruptores azules y cantidades al encenderlos, colores en pastillas y círculos, y botón ovalado «Crear mapa» centrado.

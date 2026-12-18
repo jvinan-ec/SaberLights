@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -206,7 +207,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = Color(0xFF0A1226),
                         modifier = Modifier.fillMaxHeight().width(if (quest) 128.dp else 96.dp),
                     ) {
                         Spacer(Modifier.height(12.dp))
@@ -244,7 +245,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                 Column(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(horizontal = 16.dp)) { Header(section) }
                     Box(Modifier.weight(1f).padding(horizontal = 16.dp)) { content() }
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    NavigationBar(containerColor = Color(0xFF0A1226)) {
                         AppSection.entries.forEach { s ->
                             NavigationBarItem(
                                 selected = s == section,
@@ -271,6 +272,20 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
 /** Cabecera compacta: marca, título de la sección y su ayuda tras ℹ️. */
 @Composable
 private fun Header(section: AppSection) {
+    if (section == AppSection.CREATE) {
+        // Como en la imagen de referencia: título centrado y limpio.
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp)) {
+            Text(
+                "Crear mapa de ritmo",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.align(Alignment.CenterEnd)) { HelpButton(section.title, section.help) }
+        }
+        return
+    }
     Column(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
         Box(
             Modifier
@@ -924,16 +939,7 @@ internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Inte
             )
         }
     }
-    Spacer(Modifier.height(6.dp))
-    Text(
-        when (current) {
-            Intensity.SUAVE -> "Pocos destellos y sin boost. Ideal para canciones tranquilas."
-            Intensity.NORMAL -> "Destellos con cada golpe y boost de color en los subidones."
-            Intensity.INTENSO -> "Todo a tope: más destellos, giros y luces centrales en los drops."
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+
 }
 
 /** Tarjeta de sección cristal; la ayuda larga va tras el ℹ️ del título. */

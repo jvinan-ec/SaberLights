@@ -2,10 +2,18 @@ package dev.saberlights.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,7 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.core.mapping.ArcMode
@@ -70,103 +83,104 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     var coverDialog by remember(st.sourceUri) { mutableStateOf(false) }
 
     SectionColumn {
-    OutlinedButton(
-        onClick = { openLauncher.launch(arrayOf("audio/*", "application/ogg")) },
-        enabled = !busy,
-        modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-    ) { Text(if (st.loaded) "Elegir otra canción" else "Elegir canción (mp3, ogg, m4a, wav…)") }
-
-    if (quest) {
-        OutlinedButton(
-            onClick = { openAltLauncher.launch("audio/*") },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-        ) { Text("Elegir con otro selector") }
+    if (!st.loaded) {
+        GlassCard(Modifier.fillMaxWidth()) {
+            GlassTitle("Canción")
+            GlassPrimaryButton(
+                label = "Elegir canción",
+                enabled = !busy,
+                onClick = { openLauncher.launch(arrayOf("audio/*", "application/ogg")) },
+            )
+            Spacer(Modifier.height(6.dp))
+            Hint("mp3, ogg, m4a, wav… La app detecta el ritmo y crea el mapa.")
+            if (quest) {
+                Spacer(Modifier.height(8.dp))
+                GlassPill("Elegir con otro selector", selected = false, enabled = !busy) {
+                    openAltLauncher.launch("audio/*")
+                }
+            }
+        }
     }
 
     st.error?.let { ErrorCard(it, vm::dismissError) }
 
-    // Estado de la instalación automática, en una línea; el detalle está en Ajustes.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            when {
-                style.customLevels is CustomLevelsStatus.Accessible && style.autoInstallCustomLevels ->
-                    "Se instalará solo en CustomLevels."
-                style.customLevels is CustomLevelsStatus.Accessible ->
-                    "CustomLevels detectada; instalación automática desactivada."
-                else -> "Sin carpeta CustomLevels: guardarás el .zip a mano."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        OutlinedButton(
-            onClick = onGoSettings,
-            enabled = !busy,
-            modifier = Modifier.questMinHeight(52.dp),
-        ) { Text("Ajustes") }
-    }
-
     if (st.loaded) {
-        Section("Canción") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TappableCover(
-                    cover = st.coverJpeg,
-                    enabled = !busy,
-                    onClick = { coverDialog = true },
-                    modifier = Modifier.size(if (quest) 128.dp else 92.dp),
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        st.title.ifBlank { "Sin título" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
+        GlassCard(Modifier.fillMaxWidth()) {
+            var editingMeta by remember(st.sourceUri) { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.width(if (quest) 96.dp else 76.dp)) {
+                    Text("Canción", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    TappableCover(
+                        cover = st.coverJpeg,
+                        enabled = !busy,
+                        onClick = { coverDialog = true },
+                        modifier = Modifier.size(if (quest) 96.dp else 72.dp),
                     )
-                    Text(
-                        st.artist.ifBlank { "Artista desconocido" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                st.title.ifBlank { "Sin título" },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                            )
+                            Text(
+                                st.artist.ifBlank { "Artista desconocido" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            fmtDuration(st.durationSec),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    st.sourceUri?.let { uri ->
+                        AudioPlayerRow(
+                            uri,
+                            onPositionChanged = { playerPositionMs = it },
+                            segmentStartMs = (st.trimStartSec * 1000).toInt(),
+                            segmentEndMs = (st.trimEndSec * 1000).toInt(),
+                            segmentSignal = segmentSignal,
+                            waveform = true,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassPill("Cambiar canción", selected = false, enabled = !busy) {
+                            openLauncher.launch(arrayOf("audio/*", "application/ogg"))
+                        }
+                        GlassPill("✎ Título", selected = editingMeta, enabled = !busy) {
+                            editingMeta = !editingMeta
+                        }
+                    }
+                }
+            }
+            if (editingMeta) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = st.title, onValueChange = vm::setTitle, label = { Text("Título") },
+                        singleLine = true, enabled = !busy,
+                        modifier = Modifier.weight(1f).questMinHeight(64.dp),
                     )
-                    Text(
-                        "Duración ${fmtDuration(st.durationSec)} · toca la carátula ✎ para buscar la portada",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (st.coverLabel != null) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                    OutlinedTextField(
+                        value = st.artist, onValueChange = vm::setArtist, label = { Text("Artista") },
+                        singleLine = true, enabled = !busy,
+                        modifier = Modifier.weight(1f).questMinHeight(64.dp),
                     )
                 }
             }
-            st.sourceUri?.let { uri ->
-                Spacer(Modifier.height(6.dp))
-                AudioPlayerRow(
-                    uri,
-                    onPositionChanged = { playerPositionMs = it },
-                    segmentStartMs = (st.trimStartSec * 1000).toInt(),
-                    segmentEndMs = (st.trimEndSec * 1000).toInt(),
-                    segmentSignal = segmentSignal,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = st.title, onValueChange = vm::setTitle, label = { Text("Título") },
-                    singleLine = true, enabled = !busy,
-                    modifier = Modifier.weight(1f).questMinHeight(64.dp),
-                )
-                OutlinedTextField(
-                    value = st.artist, onValueChange = vm::setArtist, label = { Text("Artista") },
-                    singleLine = true, enabled = !busy,
-                    modifier = Modifier.weight(1f).questMinHeight(64.dp),
-                )
-            }
         }
 
-        // Recortar y Ritmo/BPM en dos tarjetas, como en la imagen.
+        // Recortar y Ritmo/BPM: dos tarjetas iguales, como en la imagen.
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -177,18 +191,21 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     help = "Quédate solo con el trozo que quieres jugar: quita una intro larga " +
                         "o deja solo el estribillo. Tu archivo original no se toca nunca.",
                 )
-                Text(
-                    "Recorta antes de crear: el mapa llevará solo el trozo elegido.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                Switch(
-                    checked = st.trimEnabled,
-                    onCheckedChange = vm::setTrimEnabled,
-                    enabled = !busy,
-                    modifier = Modifier.questMinHeight(56.dp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Recorta antes de crear: solo el trozo elegido.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = st.trimEnabled,
+                        onCheckedChange = vm::setTrimEnabled,
+                        enabled = !busy,
+                        colors = glassSwitchColors(),
+                        modifier = Modifier.questMinHeight(56.dp),
+                    )
+                }
             }
             GlassCard(Modifier.weight(1f)) {
                 GlassTitle(
@@ -196,16 +213,25 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     help = "Si las notas van al doble o a la mitad de rápido que la música, " +
                         "usa ÷2 o ×2. Si conoces el BPM exacto, escríbelo.",
                 )
-                Text(
-                    st.parsedBpm?.let { fmtBpm(it) } ?: "—",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "BPM · detectado ${st.detectedBpm?.let { fmtBpm(it) } ?: "?"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("BPM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            st.parsedBpm?.let { fmtBpm(it) } ?: "—",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    // Aro circular decorativo, como el mando de la imagen.
+                    Canvas(Modifier.size(if (quest) 84.dp else 64.dp)) {
+                        drawCircle(Color(0xFF232E52), radius = size.minDimension / 2.6f)
+                        drawArc(
+                            brush = Brush.sweepGradient(listOf(Color(0xFF4D6BFF), Color(0xFF8B7CFF), Color(0xFF232E52))),
+                            startAngle = -90f, sweepAngle = 300f, useCenter = false,
+                            style = Stroke(width = 7f, cap = StrokeCap.Round),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -215,16 +241,10 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                         value = st.bpmText, onValueChange = vm::setBpmText, label = { Text("BPM") },
                         singleLine = true, enabled = !busy, isError = st.parsedBpm == null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f).questMinHeight(64.dp),
+                        modifier = Modifier.weight(1f).questMinHeight(56.dp),
                     )
-                    OutlinedButton(
-                        onClick = { vm.scaleBpm(0.5) }, enabled = !busy,
-                        modifier = Modifier.questMinHeight(56.dp),
-                    ) { Text("÷2") }
-                    OutlinedButton(
-                        onClick = { vm.scaleBpm(2.0) }, enabled = !busy,
-                        modifier = Modifier.questMinHeight(56.dp),
-                    ) { Text("×2") }
+                    GlassPill("÷2", selected = false, enabled = !busy) { vm.scaleBpm(0.5) }
+                    GlassPill("×2", selected = false, enabled = !busy) { vm.scaleBpm(2.0) }
                 }
             }
         }
@@ -257,7 +277,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         }
 
         Section(
-            "Estilo de baile",
+            "Estilo de Baile",
             help = "Cómo te hace moverte el mapa, solo si eliges un estilo a mano. " +
                 "Sin estilo: el mapa de siempre, sin ritmo impuesto. Fluido: " +
                 "movimientos amplios y suaves, con cruces elegantes y casi sin " +
@@ -267,9 +287,9 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 "grandes, más dobles, torres y bombas en las partes fuertes. " +
                 "La elección se recuerda.",
         ) {
-            FlowRow(
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DanceStyle.entries.forEach { style ->
                     GlassPill(
@@ -280,14 +300,12 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Hint(st.danceStyle.detail + ".")
         }
 
         Section("Dificultades") {
-            FlowRow(
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MapDifficulty.entries.forEach { d ->
                     GlassPill(
@@ -309,9 +327,9 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 "juego eliges cuál jugar, sin duplicar la música. La elección " +
                 "se recuerda.",
         ) {
-            FlowRow(
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SaberMode.entries.forEach { mode ->
                     GlassPill(
@@ -322,8 +340,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Hint(st.saberMode.detail + ".")
         }
 
         Section(
@@ -410,12 +426,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-            } else if (style.scenarios.isEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Hint(
-                    "Puedes copiar escenarios de canciones de la comunidad en " +
-                        "Modificar y elegirlos aquí."
-                )
             }
         }
         }
@@ -436,6 +446,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 onUseCustom = styleVm::setUseCustomColors,
                 onPreset = styleVm::applyPreset,
                 onColor = styleVm::setColor,
+                compact = true,
                 coverColors = st.coverColors,
                 onUseCoverColors = {
                     st.coverColors?.let {
@@ -452,21 +463,43 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             )
         }
 
-        GlassPrimaryButton(
-            label = "Crear mapa",
-            enabled = st.canCreate,
-            onClick = {
-                val autoInstaller: (suspend (ByteArray) -> String)? =
-                    if (style.autoInstallCustomLevels && style.customLevels is CustomLevelsStatus.Accessible) {
-                        { bytes -> styleVm.installToCustomLevels(bytes, st.title) }
-                    } else null
-                vm.create(
-                    StyleSettings(style.intensity, if (style.useCustomColors) style.colors else null),
-                    scenario = style.scenarios.firstOrNull { it.id == st.scenarioId },
-                    autoInstaller = autoInstaller,
-                )
-            },
-        )
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            GlassPrimaryButton(
+                label = "Crear mapa",
+                enabled = st.canCreate,
+                modifier = Modifier.fillMaxWidth(if (quest) 0.5f else 0.72f),
+                onClick = {
+                    val autoInstaller: (suspend (ByteArray) -> String)? =
+                        if (style.autoInstallCustomLevels && style.customLevels is CustomLevelsStatus.Accessible) {
+                            { bytes -> styleVm.installToCustomLevels(bytes, st.title) }
+                        } else null
+                    vm.create(
+                        StyleSettings(style.intensity, if (style.useCustomColors) style.colors else null),
+                        scenario = style.scenarios.firstOrNull { it.id == st.scenarioId },
+                        autoInstaller = autoInstaller,
+                    )
+                },
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                when {
+                    style.customLevels is CustomLevelsStatus.Accessible && style.autoInstallCustomLevels ->
+                        "Se instalará solo en CustomLevels."
+                    style.customLevels is CustomLevelsStatus.Accessible ->
+                        "CustomLevels detectada; instalación automática desactivada."
+                    else -> "Sin carpeta CustomLevels: guardarás el .zip a mano."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(8.dp))
+            GlassPill("Ajustes", selected = false, enabled = !busy, onClick = onGoSettings)
+        }
     }
 
     st.busy?.let { msg ->
@@ -562,90 +595,89 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
 }
 
 /** Cantidades de extras, compartidas entre Crear y Ajustes. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) {
-    AmountRow(
-        title = "Notas de punto",
-        detail = "Se cortan en cualquier dirección.",
-        current = st.dotNotes, enabled = !busy, onPick = vm::setDotNotes,
-    )
-    AmountRow(
-        title = "Paredes",
-        detail = "A los lados en las partes fuertes; agacharse o esquivar en las pausas.",
-        current = st.walls, enabled = !busy, onPick = vm::setWalls,
-    )
-    AmountRow(
-        title = "Bombas",
-        detail = "En celdas por las que no pasa ningún sable, desde Difícil.",
-        current = st.bombs, enabled = !busy, onPick = vm::setBombs,
-    )
-    Text("Arcos", fontWeight = FontWeight.SemiBold)
-    Text(
-        "Unen una nota con la siguiente de la misma mano.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ArcMode.entries.forEach { mode ->
-            GlassPill(
-                label = mode.label,
-                selected = st.arcMode == mode,
-                enabled = !busy,
-                onClick = { vm.setArcMode(mode) },
-            )
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    if (st.arcMode != ArcMode.NONE) {
-        AmountRow(
-            title = "Cantidad de arcos",
-            detail = null,
-            current = st.arcs, enabled = !busy, onPick = vm::setArcs,
+    ExtraSwitchRow("Notas de punto", st.dotNotes, !busy, vm::setDotNotes)
+    ExtraSwitchRow("Paredes", st.walls, !busy, vm::setWalls)
+    ExtraSwitchRow("Bombas", st.bombs, !busy, vm::setBombs)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Arcos", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Switch(
+            checked = st.arcMode != ArcMode.NONE,
+            onCheckedChange = { vm.setArcMode(if (it) ArcMode.NORMAL else ArcMode.NONE) },
+            enabled = !busy,
+            colors = glassSwitchColors(),
+            modifier = Modifier.questMinHeight(52.dp),
         )
     }
-    AmountRow(
-        title = "Cadenas",
-        detail = "Varios eslabones en un solo movimiento, desde Difícil.",
-        current = st.chains, enabled = !busy, onPick = vm::setChains,
-    )
+    if (st.arcMode != ArcMode.NONE) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ArcMode.entries.filter { it != ArcMode.NONE }.forEach { mode ->
+                GlassPill(mode.label, selected = st.arcMode == mode, enabled = !busy) {
+                    vm.setArcMode(mode)
+                }
+            }
+            ExtraAmount.entries.filter { it != ExtraAmount.NONE }.forEach { amount ->
+                GlassPill(amount.label, selected = st.arcs == amount, enabled = !busy) {
+                    vm.setArcs(amount)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+    ExtraSwitchRow("Cadenas", st.chains, !busy, vm::setChains)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Extra como en la imagen: nombre e interruptor azul grande. Al encenderlo
+ * aparecen las cantidades (Pocas/Normales/Muchas) en pastillas pequeñas,
+ * para no perder la regulación.
+ */
 @Composable
-private fun AmountRow(
+private fun ExtraSwitchRow(
     title: String,
-    detail: String?,
     current: ExtraAmount,
     enabled: Boolean,
     onPick: (ExtraAmount) -> Unit,
 ) {
-    Text(title, fontWeight = FontWeight.SemiBold)
-    if (detail != null) {
-        Text(
-            detail,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Switch(
+            checked = current != ExtraAmount.NONE,
+            onCheckedChange = { onPick(if (it) ExtraAmount.NORMAL else ExtraAmount.NONE) },
+            enabled = enabled,
+            colors = glassSwitchColors(),
+            modifier = Modifier.questMinHeight(52.dp),
         )
     }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ExtraAmount.entries.forEach { amount ->
-            GlassPill(
-                label = amount.label,
-                selected = current == amount,
-                enabled = enabled,
-                onClick = { onPick(amount) },
-            )
+    if (current != ExtraAmount.NONE) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ExtraAmount.entries.filter { it != ExtraAmount.NONE }.forEach { amount ->
+                GlassPill(amount.label, selected = current == amount, enabled = enabled) {
+                    onPick(amount)
+                }
+            }
         }
+        Spacer(Modifier.height(6.dp))
     }
-    Spacer(Modifier.height(8.dp))
 }
+
+/** Interruptor azul con bola blanca, como los de la imagen. */
+@Composable
+internal fun glassSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = Color(0xFF3D6BFF),
+    checkedBorderColor = Color.Transparent,
+    uncheckedThumbColor = Color.White,
+    uncheckedTrackColor = Color(0xFF3A4566),
+    uncheckedBorderColor = Color.Transparent,
+)
 
 private fun fmtDuration(sec: Double): String {
     val s = sec.toInt()

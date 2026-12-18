@@ -204,11 +204,7 @@ internal fun EnvironmentPicker(
             )
             Spacer(Modifier.height(8.dp))
         }
-        OutlinedButton(
-            onClick = { open = true },
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().questMinHeight(56.dp),
-        ) { Text("Cambiar escenario") }
+        GlassPill("Cambiar escenario", selected = false, enabled = enabled) { open = true }
     }
 
     if (open) {

@@ -3,6 +3,8 @@ package dev.saberlights.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +61,8 @@ fun ColorSection(
     onUseCoverColors: (() -> Unit)? = null,
     /** Vuelve a los colores manuales de antes de aplicar los de la carátula. */
     onRestoreManualColors: (() -> Unit)? = null,
+    /** Aspecto de la imagen en Crear: paletas y círculos, sin textos de más. */
+    compact: Boolean = false,
 ) {
     var editing by remember { mutableStateOf<ColorSlot?>(null) }
 
@@ -68,13 +72,15 @@ fun ColorSection(
     ) {
         Column(Modifier.weight(1f)) {
             Text("Usar mis colores")
-            Text(
-                if (useCustom) "Se aplican a sables, luces y paredes." else "Se mantienen los colores del mapa.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!compact) {
+                Text(
+                    if (useCustom) "Se aplican a sables, luces y paredes." else "Se mantienen los colores del mapa.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Switch(checked = useCustom, onCheckedChange = onUseCustom, enabled = enabled)
+        Switch(checked = useCustom, onCheckedChange = onUseCustom, enabled = enabled, colors = glassSwitchColors())
     }
 
     if (coverColors != null && onUseCoverColors != null) {
@@ -118,42 +124,34 @@ fun ColorSection(
         }
     }
 
-    if (!useCustom) return
+    if (!useCustom && !compact) return
 
     Spacer(Modifier.height(12.dp))
-    Text("Paletas", style = MaterialTheme.typography.labelLarge)
-    Spacer(Modifier.height(6.dp))
-    FlowRow(
+    if (!compact) {
+        Text("Paletas", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(6.dp))
+    }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MapColors.PRESETS.forEach { (name, preset) ->
-            val selected = preset.serialize() == colors.serialize()
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                GlassPill(
-                    label = name,
-                    selected = selected,
-                    enabled = enabled,
-                    dot = preset.saberRight.toColor(),
-                    onClick = { onPreset(preset) },
-                )
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    Modifier
-                        .width(56.dp)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Brush.horizontalGradient(listOf(preset.saberLeft.toColor(), preset.saberRight.toColor())))
-                )
-            }
+        (if (compact) MapColors.PRESETS.take(4) else MapColors.PRESETS).forEach { (name, preset) ->
+            GlassPill(
+                label = name,
+                selected = useCustom && preset.serialize() == colors.serialize(),
+                enabled = enabled,
+                onClick = { onPreset(preset) },
+            )
         }
     }
 
     Spacer(Modifier.height(12.dp))
-    Text("Toca un color para cambiarlo", style = MaterialTheme.typography.labelLarge)
-    Spacer(Modifier.height(8.dp))
+    if (!compact) {
+        Text("Toca un color para cambiarlo", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(8.dp))
+    }
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ColorSlot.entries.forEach { slot ->
@@ -171,22 +169,26 @@ fun ColorSection(
                         .background(colors[slot].toColor())
                         .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(slot.label, style = MaterialTheme.typography.labelSmall)
-                Text(
-                    colors[slot].hex,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!compact) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(slot.label, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        colors[slot].hex,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
+    if (!compact) {
     Spacer(Modifier.height(6.dp))
     Text(
         "Luces A son las luces rojas del show y Luces B las azules. En los subidones se usa una versión más clara de cada una.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    }
 
     editing?.let { slot ->
         ColorDialog(
