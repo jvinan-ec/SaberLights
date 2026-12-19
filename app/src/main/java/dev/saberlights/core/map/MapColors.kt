@@ -107,9 +107,14 @@ data class MapColors(
 
         private fun h(s: String) = Rgb.fromHex(s)!!
 
-        /** Paletas predefinidas. */
+        /**
+         * Paletas predefinidas: primero las propias de SaberLights y después
+         * las que trae Beat Saber por defecto, con sus colores exactos
+         * (BSMG Wiki, «Default Environment Colors»). «Clásico» es The First
+         * del juego, con las luces ya corregidas a sus valores.
+         */
         val PRESETS: List<Pair<String, MapColors>> = listOf(
-            "Clásico" to MapColors(h("#C81414"), h("#288ED2"), h("#C81414"), h("#288ED2"), h("#FF3030")),
+            "Clásico" to MapColors(h("#C81414"), h("#288ED2"), h("#D91616"), h("#30ACFF"), h("#FF3030")),
             "Neón" to MapColors(h("#FF00D4"), h("#00F0FF"), h("#FF00D4"), h("#00F0FF"), h("#B000FF")),
             "Synthwave" to MapColors(h("#FF2A6D"), h("#05D9E8"), h("#D300C5"), h("#01A9F4"), h("#FF8A00")),
             "Fuego" to MapColors(h("#FF3B00"), h("#FFC400"), h("#FF2200"), h("#FF8800"), h("#FF5500")),
@@ -117,6 +122,23 @@ data class MapColors(
             "Matrix" to MapColors(h("#00FF41"), h("#B6FF00"), h("#00C832"), h("#7DFF6A"), h("#00FF41")),
             "Atardecer" to MapColors(h("#FF6B35"), h("#9B5DE5"), h("#FF4D6D"), h("#7B2FF7"), h("#FFB347")),
             "Oro y plata" to MapColors(h("#FFC83D"), h("#D9E2EC"), h("#FFB000"), h("#C0CCDA"), h("#FFD86B")),
+            // Paletas por defecto de Beat Saber (The First es «Clásico»).
+            "Origins" to MapColors(h("#AD9200"), h("#B40089"), h("#7DAFB2"), h("#0AAFE7"), h("#104965")),
+            "K/DA" to MapColors(h("#A84329"), h("#801592"), h("#FF653E"), h("#C220DD"), h("#FF653E")),
+            "Crab Rave" to MapColors(h("#00B614"), h("#0C81BB"), h("#22C128"), h("#0E9EE6"), h("#00CF17")),
+            "Rocket" to MapColors(h("#FF7F00"), h("#0087FF"), h("#E67C53"), h("#66B7FF"), h("#519CB9")),
+            "Green Day" to MapColors(h("#42C805"), h("#00B6AB"), h("#00B6AB"), h("#42C805"), h("#00CF17")),
+            "Timbaland" to MapColors(h("#808080"), h("#1A8DFF"), h("#1A8DFF"), h("#1A8DFF"), h("#808080")),
+            "FitBeat" to MapColors(h("#CC9B28"), h("#CA29AE"), h("#CC8F8F"), h("#8F8FCC"), h("#474766")),
+            "Linkin Park" to MapColors(h("#A92A2B"), h("#63848E"), h("#C0AC97"), h("#9FB0B5"), h("#A92A2C"), h("#EB9841"), h("#48759F")),
+            "BTS" to MapColors(h("#FF1768"), h("#CC00C0"), h("#C82080"), h("#B120DD"), h("#AB2E8D"), h("#E68AFF"), h("#59CEFF")),
+            "Kaleidoscope" to MapColors(h("#A82020"), h("#484848"), h("#A82020"), h("#787878"), h("#404040"), h("#800000"), h("#7E0089")),
+            "Interscope" to MapColors(h("#B9A050"), h("#964CB8"), h("#B952E9"), h("#C3C2E9"), h("#964CB8"), h("#CA6E6E"), h("#B3B7C3")),
+            "Skrillex" to MapColors(h("#B2245E"), h("#545261"), h("#CC4795"), h("#119391"), h("#289A9A"), h("#CF4E4E"), h("#47CC72")),
+            "Billie Eilish" to MapColors(h("#CCA46E"), h("#8C9CA3"), h("#D1712F"), h("#F0B490"), h("#B68FC8"), h("#CC0000"), h("#8EB3C6")),
+            "Spooky" to MapColors(h("#D17F47"), h("#615B66"), h("#E63B00"), h("#7591ED"), h("#D1712F"), h("#56A156"), h("#9A54DB")),
+            "Lady Gaga" to MapColors(h("#D96EC8"), h("#78CC68"), h("#B4A53D"), h("#E429BF"), h("#FD00C5"), h("#C05C38"), h("#00B4FF")),
+            "Noir" to MapColors(h("#2E2E2E"), h("#989898"), h("#676767"), h("#9A9A9A"), h("#3C3C3C")),
         )
 
         val DEFAULT: MapColors get() = PRESETS.first().second

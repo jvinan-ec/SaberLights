@@ -162,6 +162,28 @@ class CoreTest {
         assertEquals("#3366CC", Rgb.fromHsv(hsv[0], hsv[1], hsv[2]).hex)
     }
 
+    @Test
+    fun beatSaberDefaultPalettesArePresent() {
+        val byName = MapColors.PRESETS.toMap()
+        // «Clásico» es The First del juego, con las luces exactas.
+        assertEquals("#D91616", byName.getValue("Clásico").lightLeft.hex)
+        assertEquals("#30ACFF", byName.getValue("Clásico").lightRight.hex)
+        val game = listOf(
+            "Origins", "K/DA", "Crab Rave", "Rocket", "Green Day", "Timbaland",
+            "FitBeat", "Linkin Park", "BTS", "Kaleidoscope", "Interscope",
+            "Skrillex", "Billie Eilish", "Spooky", "Lady Gaga", "Noir",
+        )
+        assertTrue(byName.keys.containsAll(game))
+        // Sin duplicados y con boost propio donde el juego lo tiene.
+        assertEquals(MapColors.PRESETS.size, byName.size)
+        assertEquals("#E68AFF", byName.getValue("BTS").boostLeft.hex)
+        assertEquals("#59CEFF", byName.getValue("BTS").boostRight.hex)
+        // Todas se guardan y se recuperan igual (preferencias intactas).
+        for ((_, preset) in MapColors.PRESETS) {
+            assertEquals(preset.serialize(), MapColors.deserialize(preset.serialize())!!.serialize())
+        }
+    }
+
     // ---------- Mapas desde cero ----------
 
     @Test

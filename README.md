@@ -1,4 +1,4 @@
-# SaberLights — v0.15.10
+# SaberLights — v1.0.1
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -60,8 +60,9 @@ sin partir palabras.
    ver abajo). En la tarjeta **«Colores»**, el interruptor
    **«Colores de la carátula»** aplica a sables, luces y paredes los colores
    detectados de la portada elegida; al desactivarlo vuelven tus colores
-   manuales o la paleta elegida (Clásico, Neón, Synthwave, Fuego o Carátula),
-   y tocando una fila cambias ese color.
+   manuales o la paleta elegida (Clásico, Neón, Synthwave, Fuego, Carátula y,
+   deslizando la fila, el resto de paletas propias y las que trae Beat Saber
+   por defecto), y tocando una fila cambias ese color.
 6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
@@ -325,9 +326,18 @@ de un solo color) y paredes con un tercer tono si lo hay. Los colores se
 hacen vivos aunque la portada sea oscura, para que se vean en el juego. Se
 activan con el interruptor **«Colores de la carátula»** (o tocando la paleta
 **Carátula**); al desactivarlo recuperas los colores manuales o la paleta
-que tenías. Las paletas **Clásico**, **Neón**, **Synthwave** y **Fuego** se
-eligen en la misma tarjeta, y tocando una fila (Sable izquierdo, Sable
-derecho, Luces A, Luces B, Paredes) cambias ese color.
+que tenías. Las paletas se eligen en la misma tarjeta, en una fila
+deslizable: primero **Clásico**, **Neón**, **Synthwave**, **Fuego** y
+**Carátula**, y deslizando, el resto de paletas propias (**Hielo**,
+**Matrix**, **Atardecer**, **Oro y plata**) y las que trae Beat Saber por
+defecto con sus colores exactos de sables, luces, paredes y boost
+(**Origins**, **K/DA**, **Crab Rave**, **Rocket**, **Green Day**,
+**Timbaland**, **FitBeat**, **Linkin Park**, **BTS**, **Kaleidoscope**,
+**Interscope**, **Skrillex**, **Billie Eilish**, **Spooky**, **Lady Gaga** y
+**Noir**; **Clásico** ya es **The First** del juego, con las luces corregidas
+a sus valores). En Modificar están las mismas paletas. Tocando una fila
+(Sable izquierdo, Sable derecho, Luces A, Luces B, Paredes) cambias ese
+color.
 
 ### Cómo se generan las luces
 

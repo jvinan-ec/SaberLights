@@ -138,7 +138,7 @@ fun ColorSection(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        (if (compact) MapColors.PRESETS.take(4) else MapColors.PRESETS).forEach { (name, preset) ->
+        MapColors.PRESETS.forEach { (name, preset) ->
             GlassPill(
                 label = name,
                 selected = useCustom && preset.serialize() == colors.serialize(),
@@ -206,7 +206,8 @@ fun ColorSection(
 /**
  * Tarjeta «Colores» de Crear, como la imagen de Jonathan: título pequeño
  * COLORES, interruptor «Colores de la carátula», paletas con degradado
- * (Clásico, Neón, Synthwave, Fuego y Carátula) y filas tocables por color
+ * (Clásico, Neón, Synthwave, Fuego, Carátula y, deslizando, el resto de
+ * paletas propias y las por defecto de Beat Saber) y filas tocables por color
  * con su código hex. Al activar el interruptor, sables, luces y paredes
  * toman los colores detectados de la carátula; al desactivarlo vuelven
  * los manuales o la paleta elegida.
@@ -317,6 +318,17 @@ fun ColorsCard(
                 enabled = enabled && coverColors != null,
                 onClick = { setCoverColors(true) },
             )
+            // Resto de paletas propias y las por defecto de Beat Saber,
+            // en la misma fila para deslizar y elegir rápido.
+            MapColors.PRESETS.drop(4).forEach { (name, preset) ->
+                PaletteCard(
+                    name = name,
+                    gradient = listOf(preset.saberLeft.toColor(), preset.saberRight.toColor()),
+                    selected = useCustom && preset.serialize() == colors.serialize(),
+                    enabled = enabled,
+                    onClick = { manualBackup = null; onPreset(preset) },
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -418,7 +430,7 @@ private fun PaletteCard(
         Spacer(Modifier.height(6.dp))
         Text(
             name,
-            fontSize = 14.sp,
+            fontSize = if (name.length > 10) 12.sp else 14.sp,
             color = Color.White,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
