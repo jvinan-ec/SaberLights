@@ -63,6 +63,9 @@ object DifficultyManager {
             low = features.low,
             durationSec = features.durationSec + shiftSec,
             latencySec = features.latencySec + shiftSec,
+            mid = features.mid,
+            high = features.high,
+            centroid = features.centroid,
         )
 
     /**

@@ -123,15 +123,24 @@ generado con él.
 - **Ritmo**: autocorrelación de los golpes para el BPM aproximado. Después se recorre la
   canción entera para afinar BPM y fase (prefiere BPM enteros). Se añade un silencio
   inicial de menos de un beat para que los golpes caigan en beats enteros del mapa.
-- **Cuándo**: se puntúa cada posición de la rejilla (1, 1/2 o 1/4 de beat según la
-  dificultad) por la fuerza del golpe y la energía de la parte. Se eligen las mejores
-  respetando una separación mínima y unas notas por segundo objetivo. Los silencios
-  quedan sin notas y se rellenan los huecos largos mientras suena música.
+- **Cuándo** (cortes más al ritmo, v1.0.1): el oído escucha por bandas —golpe
+  total, melodía/voz (~250-3400 Hz, normalizada por su cuenta) y agudos—, así
+  una nota cantada también es momento de corte aunque no haya golpe fuerte.
+  Cada posición de la rejilla (1, 1/2 o 1/4 de beat según la dificultad) se
+  puntúa por esa fuerza, la energía de la sección, el acento del compás (el
+  primer tiempo manda; la síncopa de cuarto de beat solo entra si la música
+  la marca) y el principio de frase (entrada tras pausa o subida clara de
+  energía). El cupo de notas se reparte por frases de 4 compases según su
+  energía: la parte suave respira y el estribillo aprieta. Los silencios y
+  los colchones suaves sin golpes quedan sin notas inventadas; los huecos
+  largos solo se rellenan donde la música marca algo.
 - **Flow**: cada mano alterna golpe de derecha (abajo, o lateral hacia dentro) y revés
   (arriba, o lateral hacia fuera). Cada corte vuelve por el camino contrario al anterior
   o se desvía como mucho 45° (90° en Experto+). Tras una pausa, la mano vuelve a cortar
   hacia abajo.
-- **Posiciones**: cada nota aparece cerca de donde quedó la mano tras el corte anterior
+- **Posiciones**: la mano sigue a la melodía (centroide espectral de la banda
+  media): si la línea sube, el corte tiende a la fila de arriba; si baja, a
+  la de abajo. Cada nota aparece cerca de donde quedó la mano tras el corte anterior
   (después de un corte hacia abajo, la siguiente sale abajo; después de uno hacia arriba,
   arriba). Rojo siempre a la izquierda y azul a la derecha. La fila del medio solo se usa
   en las columnas exteriores.

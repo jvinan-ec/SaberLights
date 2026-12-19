@@ -130,7 +130,13 @@ class NoteGenerator(
 ) {
     private val dance = DanceParams.of(danceStyle)
 
-    internal class Candidate(val beat: Double, val time: Double, val weight: Double)
+    internal class Candidate(
+        val beat: Double,
+        val time: Double,
+        val weight: Double,
+        /** Subida melódica alrededor del corte (-1 baja, +1 sube); 0 sin dato. */
+        val rise: Double = 0.0,
+    )
 
     fun generate(features: AudioFeatures, bpm: Double, d: MapDifficulty): List<ColorNote> {
         val times = pickTimes(features, bpm, d)
@@ -164,12 +170,51 @@ class NoteGenerator(
             val t = k * step
             if (!isSilent(f, t)) {
                 activeSec += step
-                val strength = f.maxIn(f.onset, t - 0.035, t + 0.035).toDouble()
+                val beat = k.toDouble() / d.sub
+                // Oído por bandas: el golpe total manda, pero una nota de la
+                // melodía o la voz (banda media, normalizada por su cuenta)
+                // también es momento de corte aunque no haya golpe fuerte.
+                val hit = f.maxIn(f.onset, t - 0.035, t + 0.035).toDouble()
+                val melodic = f.maxIn(f.mid, t - 0.035, t + 0.035).toDouble()
+                val bright = f.maxIn(f.high, t - 0.035, t + 0.035).toDouble()
+                val strength = min(1.15, max(hit, 0.82 * melodic) + 0.18 * min(hit, melodic) + 0.08 * bright)
                 val e = energy(f, t, 1.5)
+                // Energía de la sección (ventana ancha): el estribillo aprieta
+                // y la parte suave respira, sin apagarla del todo.
+                val section = energy(f, t, 3.0)
                 val onBeat = k % d.sub == 0L
                 val halfBeat = d.sub >= 2 && (k * 2) % d.sub == 0L
+                // Acentos: el primer tiempo del compás manda; la síncopa
+                // (cuarto de beat) solo entra si la música la marca de verdad.
+                val beatInBar = ((beat % 4.0) + 4.0) % 4.0
+                val accent = when {
+                    beatInBar < 1e-6 -> 1.20
+                    abs(beatInBar - 2.0) < 1e-6 -> 1.10
+                    onBeat -> 1.0
+                    halfBeat -> 0.92
+                    strength >= 0.45 -> 0.95
+                    else -> 0.50
+                }
                 val bonus = when { onBeat -> 0.12; halfBeat -> 0.04; else -> 0.0 }
-                cands += Candidate(k.toDouble() / d.sub, t, strength * (0.35 + 0.65 * e) + bonus * e)
+                // Frases: entrada tras pausa o subida clara de energía en un
+                // tiempo fuerte = principio de frase, corte con sentido.
+                var phraseBonus = 0.0
+                if (onBeat) {
+                    val before = energy(f, t - 1.1, 0.55)
+                    val after = energy(f, t + 0.55, 0.55)
+                    val lift = after - before
+                    if (lift > 0.14) phraseBonus += (lift - 0.14) * 0.55
+                    if (before < 0.07 && e > 0.14) phraseBonus += 0.16
+                    phraseBonus *= 0.4 + 0.6 * e
+                }
+                val rise = if (f.centroid.isEmpty()) 0.0 else
+                    ((f.valueAt(f.centroid, t + 0.18) - f.valueAt(f.centroid, t - 0.18)).toDouble() * 2.5)
+                        .coerceIn(-1.0, 1.0)
+                cands += Candidate(
+                    beat, t,
+                    strength * (0.30 + 0.70 * section) * accent + bonus * e + phraseBonus,
+                    rise,
+                )
             }
             k++
         }
@@ -190,10 +235,39 @@ class NoteGenerator(
             val b = chosenTimes.ceiling(t)
             return (a == null || t - a >= gap - 1e-6) && (b == null || b - t >= gap - 1e-6)
         }
-        for (c in cands.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })) {
+        val byWeight = cands.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })
+        fun take(c: Candidate): Boolean {
+            if (chosen.size >= target || c.weight < 0.05 || c.time in chosenTimes) return false
+            if (!fits(c.time, noteGap)) return false
+            chosenTimes += c.time; chosen += c
+            return true
+        }
+        // Reparto por frases de 4 compases: cada ventana recibe notas según
+        // su energía, así la densidad respira en lo suave y aprieta en el
+        // estribillo en vez de gastar todo el cupo en la parte fuerte.
+        val windowBeats = 16.0
+        val windows = cands.groupBy { (it.beat / windowBeats).toInt() }
+        val windowShare = windows.mapValues { (_, cs) ->
+            val e = cs.sumOf { energy(f, it.time, 3.0) } / cs.size
+            cs.size * (0.30 + 0.70 * e)
+        }
+        val totalShare = windowShare.values.sum()
+        if (totalShare > 0) {
+            for ((w, cs) in windows) {
+                val quota = (target * windowShare.getValue(w) / totalShare).toInt()
+                var taken = 0
+                for (c in cs.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })) {
+                    if (taken >= quota) break
+                    if (take(c)) taken++
+                }
+            }
+        }
+        // El cupo que sobre (ventanas sin candidatos suficientes) va a los
+        // momentos más fuertes que queden, como antes.
+        for (c in byWeight) {
             if (chosen.size >= target) break
             if (c.weight < 0.05) break
-            if (fits(c.time, noteGap)) { chosenTimes += c.time; chosen += c }
+            take(c)
         }
 
         // Relleno: no dejar huecos largos mientras suena música
@@ -208,7 +282,9 @@ class NoteGenerator(
             while (beat * period < b - noteGap) {
                 val t = beat * period
                 val c = byBeat[beat]
-                if (c != null && fits(t, max(noteGap, 0.5))) { chosenTimes += t; chosen += c }
+                // Rellenar solo donde la música marca algo: nada de notas
+                // inventadas en un colchón suave o un silencio con eco.
+                if (c != null && c.weight >= 0.12 && fits(t, max(noteGap, 0.5))) { chosenTimes += t; chosen += c }
                 beat += fillStepBeats
             }
         }
@@ -365,11 +441,14 @@ class NoteGenerator(
     }
 
     /** Peso de una celda para un corte: cerca de donde quedó la mano, estilo de la frase y que el gesto quepa. */
-    private fun cellWeight(style: Style, hand: Hand, dir: Int, x: Int, y: Int, beat: Double = 0.0): Double {
+    private fun cellWeight(style: Style, hand: Hand, dir: Int, x: Int, y: Int, beat: Double = 0.0, rise: Double = 0.0): Double {
         if (x < hand.minX() || x > hand.maxX() || !allowedCell(x, y)) return 0.0
         val outerCol = x == 0 || x == 3
         var w = if (outerCol) style.outer * dance.outer else 1.0
         w *= when (y) { 2 -> 0.55 * style.top * dance.top; 1 -> 0.6; else -> 1.0 / (style.top * dance.top) }
+        // La mano sigue a la melodía: si la línea sube, el corte tiende a
+        // la fila de arriba; si baja, a la de abajo. Suave, sin romper flow.
+        if (rise != 0.0) w *= exp(rise * (y - 1) * 1.1)
         if (dance.sideSteps) {
             // Latino: paso fuera en los beats enteros, dentro en los medios.
             val onBeat = abs(beat - Math.round(beat)) < 1e-6
@@ -447,7 +526,7 @@ class NoteGenerator(
                 val dir = weighted(rng, dirOptions)
                 if (dir != null) {
                     val cells = (0..1).flatMap { x -> (0..2).map { y -> x to y } }.map { (x, y) ->
-                        (x to y) to cellWeight(style, red, dir, x, y, c.beat) * cellWeight(style, blue, Cut.mirror(dir), 3 - x, y, c.beat)
+                        (x to y) to cellWeight(style, red, dir, x, y, c.beat, c.rise) * cellWeight(style, blue, Cut.mirror(dir), 3 - x, y, c.beat, c.rise)
                     }
                     val cell = weighted(rng, cells)
                     if (cell != null) {
@@ -469,7 +548,7 @@ class NoteGenerator(
             val hand = hands[h]
             val dir = weighted(rng, Cut.ALL.map { it to dirWeight(d, style, hand, it, t) }) ?: continue
             val cells = (hand.minX()..hand.maxX()).flatMap { x -> (0..2).map { y -> x to y } }
-                .map { it to cellWeight(style, hand, dir, it.first, it.second, c.beat) }
+                .map { it to cellWeight(style, hand, dir, it.first, it.second, c.beat, c.rise) }
             val (x, y) = weighted(rng, cells) ?: continue
 
             // Torre: dos notas de la misma mano en la misma columna exterior, cortadas en una sola estocada
