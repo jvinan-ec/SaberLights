@@ -8,6 +8,8 @@ import android.os.Build
 import dev.saberlights.core.QuestDetection
 import dev.saberlights.core.WifiHttp
 import dev.saberlights.core.WifiProtocol
+import dev.saberlights.core.WifiSavedDevice
+import dev.saberlights.core.WifiSavedDevices
 import dev.saberlights.core.map.MapPackage
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -20,6 +22,8 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Un dispositivo SaberLights encontrado en la red local. */
@@ -27,8 +31,17 @@ data class WifiPeer(
     val name: String,
     val host: String,
     val port: Int,
+    /** Identificador estable del receptor (vacío si es una versión antigua). */
+    val id: String = "",
 ) {
-    val key: String get() = "$host:$port"
+    val key: String get() = if (id.isNotBlank()) "id:$id" else "$host:$port"
+
+    /** ¿Es el mismo dispositivo que otro visto antes, aunque cambie puerto/nombre? */
+    fun isSameDevice(other: WifiPeer): Boolean =
+        WifiSavedDevices.sameDevice(
+            WifiSavedDevice(id = id, name = name, host = host, port = port),
+            WifiSavedDevice(id = other.id, name = other.name, host = other.host, port = other.port),
+        )
 }
 
 /** Resultado de una instalación recibida por WiFi. */
@@ -51,6 +64,8 @@ object WifiPairingStore {
     private const val PREFS = "saberlights"
     private const val KEY_RECEIVER_HASHES = "wifiReceiverTokenHashes"
     private const val KEY_SENDER_TOKENS = "wifiSenderTokens"
+    private const val KEY_SAVED_DEVICES = "wifiSavedDevices"
+    private const val KEY_DEVICE_ID = "wifiDeviceId"
 
     fun receiverHashes(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_RECEIVER_HASHES, emptySet())?.toSet() ?: emptySet()
@@ -60,21 +75,77 @@ object WifiPairingStore {
         prefs(context).edit().putStringSet(KEY_RECEIVER_HASHES, updated).apply()
     }
 
-    /** Token guardado para un receptor, buscado por nombre de dispositivo. */
-    fun senderToken(context: Context, peerName: String): String? =
-        senderTokens(context)[peerName]
-
-    fun saveSenderToken(context: Context, peerName: String, token: String) {
-        val updated = senderTokens(context) + (peerName to token)
-        val encoded = updated.entries.joinToString("\n") {
-            URLEncoder.encode(it.key, "UTF-8") + "=" + it.value
-        }
-        prefs(context).edit().putString(KEY_SENDER_TOKENS, encoded).apply()
+    /** Identificador estable de este dispositivo como receptor. */
+    fun deviceId(context: Context): String {
+        val existing = prefs(context).getString(KEY_DEVICE_ID, null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = UUID.randomUUID().toString()
+        prefs(context).edit().putString(KEY_DEVICE_ID, created).apply()
+        return created
     }
 
-    fun pairedPeerNames(context: Context): Set<String> = senderTokens(context).keys
+    /**
+     * Dispositivos emparejados guardados, ya sin duplicados. Migra el
+     * formato antiguo (token por nombre, donde «Quest 3 (2)» creaba una
+     * entrada nueva en cada emparejamiento) fusionando por nombre.
+     */
+    fun savedDevices(context: Context): List<WifiSavedDevice> {
+        val stored = WifiSavedDevices.decode(prefs(context).getString(KEY_SAVED_DEVICES, null))
+        val legacy = legacySenderTokens(context).map { (name, token) ->
+            WifiSavedDevice(name = name, token = token)
+        }
+        val merged = WifiSavedDevices.dedupe(stored + legacy)
+        if (merged != stored || legacy.isNotEmpty()) {
+            persistDevices(context, merged)
+            if (legacy.isNotEmpty()) {
+                prefs(context).edit().remove(KEY_SENDER_TOKENS).apply()
+            }
+        }
+        return merged
+    }
 
-    private fun senderTokens(context: Context): Map<String, String> {
+    /** Guarda/actualiza un dispositivo sin duplicarlo; devuelve la lista nueva. */
+    fun upsertDevice(context: Context, device: WifiSavedDevice): List<WifiSavedDevice> {
+        val updated = WifiSavedDevices.upsert(savedDevices(context), device)
+        persistDevices(context, updated)
+        return updated
+    }
+
+    /** Elimina un dispositivo guardado (y su token); devuelve la lista nueva. */
+    fun deleteDevice(context: Context, key: String): List<WifiSavedDevice> {
+        val updated = WifiSavedDevices.remove(savedDevices(context), key)
+        persistDevices(context, updated)
+        return updated
+    }
+
+    /** Token guardado para un dispositivo visto en la red, si lo hay. */
+    fun tokenFor(context: Context, peer: WifiPeer): String? =
+        WifiSavedDevices.find(savedDevices(context), peer.id, peer.name, peer.host)
+            ?.token?.takeIf { it.isNotBlank() }
+
+    /** Olvida el token de un dispositivo que ya no lo acepta (reemparejar). */
+    fun clearToken(context: Context, peer: WifiPeer): List<WifiSavedDevice> {
+        val found = WifiSavedDevices.find(savedDevices(context), peer.id, peer.name, peer.host)
+            ?: return savedDevices(context)
+        return upsertDevice(context, found.copy(token = ""))
+            .let { devices ->
+                // upsert conserva el token si el nuevo viene vacío; aquí sí
+                // hay que borrarlo, así que se persiste la lista a mano.
+                val cleared = devices.map {
+                    if (it.key == found.key) it.copy(token = "") else it
+                }
+                persistDevices(context, cleared)
+                cleared
+            }
+    }
+
+    private fun persistDevices(context: Context, devices: List<WifiSavedDevice>) {
+        prefs(context).edit()
+            .putString(KEY_SAVED_DEVICES, WifiSavedDevices.encode(devices))
+            .apply()
+    }
+
+    private fun legacySenderTokens(context: Context): Map<String, String> {
         val raw = prefs(context).getString(KEY_SENDER_TOKENS, null) ?: return emptyMap()
         return raw.lineSequence().mapNotNull { line ->
             val idx = line.indexOf('=')
@@ -96,10 +167,11 @@ object WifiDeviceInfo {
     fun displayName(): String =
         WifiProtocol.deviceDisplayName(Build.MODEL, isQuest())
 
-    /** Primera IPv4 de una interfaz activa no loopback (la de la WiFi). */
+    /** IPv4 de la WiFi (interfaz wlan primero; VPN/datos después). */
     fun localIpv4(): String? = try {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
+            .sortedByDescending { it.name.startsWith("wlan") }
             .flatMap { it.inetAddresses.toList() }
             .filterIsInstance<Inet4Address>()
             .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
@@ -122,6 +194,7 @@ class WifiReceiverServer(
 ) {
     val pairingCode: String = WifiProtocol.newPairingCode()
     val deviceName: String = WifiDeviceInfo.displayName()
+    val deviceId: String = WifiPairingStore.deviceId(context)
 
     @Volatile
     var port: Int = 0
@@ -140,7 +213,13 @@ class WifiReceiverServer(
     /** Arranca el servidor; devuelve el puerto o lanza con mensaje claro. */
     fun start(): Int {
         check(running.compareAndSet(false, true)) { "El receptor ya está encendido." }
-        val socket = ServerSocket(0)
+        // Puerto fijo para que la dirección guardada siga valiendo en la
+        // siguiente sesión; si está ocupado, uno libre cualquiera.
+        val socket = try {
+            ServerSocket(WifiProtocol.RECEIVER_PORT)
+        } catch (e: Exception) {
+            ServerSocket(0)
+        }
         serverSocket = socket
         port = socket.localPort
         registerNsd()
@@ -186,6 +265,10 @@ class WifiReceiverServer(
                 serviceName = deviceName
                 serviceType = WifiProtocol.SERVICE_TYPE
                 port = this@WifiReceiverServer.port
+                // Id estable: aunque Android renombre el servicio a
+                // «Nombre (2)», el móvil reconoce que son las mismas Quest.
+                setAttribute("id", deviceId)
+                setAttribute("name", deviceName)
             }
             val listener = object : NsdManager.RegistrationListener {
                 override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
@@ -217,6 +300,7 @@ class WifiReceiverServer(
                         WifiHttp.response(
                             200, "OK",
                             "{\"app\":\"SaberLights\",\"name\":${WifiHttp.jsonString(deviceName)}," +
+                                "\"id\":${WifiHttp.jsonString(deviceId)}," +
                                 "\"quest\":${WifiDeviceInfo.isQuest()}}",
                         )
                     )
@@ -267,7 +351,8 @@ class WifiReceiverServer(
             WifiHttp.response(
                 200, "OK",
                 "{\"token\":${WifiHttp.jsonString(token)}," +
-                    "\"name\":${WifiHttp.jsonString(deviceName)}}",
+                    "\"name\":${WifiHttp.jsonString(deviceName)}," +
+                    "\"id\":${WifiHttp.jsonString(deviceId)}}",
             )
         )
     }
@@ -367,15 +452,24 @@ class WifiReceiverServer(
 /** Cliente emisor: empareja (si hace falta) y sube el .zip con progreso. */
 object WifiSender {
 
-    /** Comprueba que en host:port hay un SaberLights recibiendo. */
-    fun probe(peer: WifiPeer): String {
+    /**
+     * Comprueba que en host:port hay un SaberLights recibiendo y devuelve
+     * el dispositivo con su nombre e id reales.
+     */
+    fun probe(peer: WifiPeer): WifiPeer {
         val (status, body) = request(peer, "GET", WifiProtocol.PATH_INFO, null, emptyMap(), null)
         if (status != 200) throw IllegalStateException(errorFrom(body, status))
-        return WifiHttp.jsonField(body, "name") ?: peer.name
+        return peer.copy(
+            name = WifiHttp.jsonField(body, "name") ?: peer.name,
+            id = WifiHttp.jsonField(body, "id") ?: peer.id,
+        )
     }
 
+    /** Resultado de emparejar: token a guardar y dispositivo identificado. */
+    data class PairResult(val token: String, val peer: WifiPeer)
+
     /** Empareja con el código de 6 dígitos y devuelve el token a guardar. */
-    fun pair(peer: WifiPeer, code: String): String {
+    fun pair(peer: WifiPeer, code: String): PairResult {
         val payload = ("{\"code\":${WifiHttp.jsonString(code)}," +
             "\"device\":${WifiHttp.jsonString(WifiDeviceInfo.displayName())}}")
             .toByteArray(Charsets.UTF_8)
@@ -384,9 +478,16 @@ object WifiSender {
             mapOf("Content-Type" to "application/json"), null,
         )
         if (status != 200) throw IllegalStateException(errorFrom(body, status))
-        return WifiHttp.jsonField(body, "token")
+        val token = WifiHttp.jsonField(body, "token")
             ?.takeIf { WifiProtocol.isValidToken(it) }
             ?: throw IllegalStateException("Las Quest no devolvieron un emparejamiento válido.")
+        return PairResult(
+            token = token,
+            peer = peer.copy(
+                name = WifiHttp.jsonField(body, "name") ?: peer.name,
+                id = WifiHttp.jsonField(body, "id") ?: peer.id,
+            ),
+        )
     }
 
     /**
@@ -433,7 +534,7 @@ object WifiSender {
     ): Pair<Int, String> {
         Socket().use { socket ->
             try {
-                socket.connect(InetSocketAddress(peer.host, peer.port), 8_000)
+                socket.connect(InetSocketAddress(peer.host, peer.port), if (onProgress == null) 5_000 else 8_000)
             } catch (e: Exception) {
                 throw IllegalStateException(
                     "No se pudo conectar con «${peer.name}». Comprueba que el móvil y las Quest " +
@@ -477,12 +578,26 @@ object WifiSender {
 /**
  * Descubrimiento de receptores por mDNS/NSD. Si la red no deja pasar
  * mDNS (algunos routers aíslan clientes), queda la IP manual.
+ *
+ * Android solo resuelve un servicio cada vez: si se lanzan varias
+ * resoluciones a la vez, casi todas fallan con ALREADY_ACTIVE y el
+ * dispositivo nunca aparece. Por eso las resoluciones van en cola, una
+ * a una, con un reintento si fallan.
  */
 class WifiDiscovery(private val context: Context) {
     private var listener: NsdManager.DiscoveryListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
+    private val resolveQueue = ConcurrentLinkedQueue<NsdServiceInfo>()
+    private val resolving = AtomicBoolean(false)
+    @Volatile private var active = false
+    private var onPeerCallback: ((WifiPeer) -> Unit)? = null
+    private var onPeerLostCallback: ((String) -> Unit)? = null
 
-    fun start(onPeer: (WifiPeer) -> Unit, onError: (String) -> Unit) {
+    fun start(
+        onPeer: (WifiPeer) -> Unit,
+        onPeerLost: (String) -> Unit = {},
+        onError: (String) -> Unit,
+    ) {
         stop()
         val nsd = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
         if (nsd == null) {
@@ -499,6 +614,9 @@ class WifiDiscovery(private val context: Context) {
         } catch (e: Exception) {
             // Sin bloqueo multicast la búsqueda puede no ver respuestas.
         }
+        active = true
+        onPeerCallback = onPeer
+        onPeerLostCallback = onPeerLost
         val discovery = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {}
             override fun onDiscoveryStopped(serviceType: String) {}
@@ -506,18 +624,15 @@ class WifiDiscovery(private val context: Context) {
                 onError("No se pudo buscar en la red; usa la IP manual de las Quest.")
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                // Quitar de la lista el anuncio que ya no existe (p. ej. el
+                // puerto viejo de la sesión anterior).
+                serviceInfo.serviceName?.let { name -> onPeerLostCallback?.invoke(name) }
+            }
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
                 if (serviceInfo.serviceType?.contains("saberlights") != true) return
-                nsd.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
-                    override fun onServiceResolved(info: NsdServiceInfo) {
-                        val host = info.host?.hostAddress ?: return
-                        // No nos listamos a nosotros mismos.
-                        if (host == WifiDeviceInfo.localIpv4()) return
-                        onPeer(WifiPeer(info.serviceName ?: "SaberLights", host, info.port))
-                    }
-                })
+                resolveQueue.add(serviceInfo)
+                pumpResolveQueue(nsd)
             }
         }
         listener = discovery
@@ -528,12 +643,82 @@ class WifiDiscovery(private val context: Context) {
         }
     }
 
+    private fun pumpResolveQueue(nsd: NsdManager) {
+        if (!resolving.compareAndSet(false, true)) return
+        val next = resolveQueue.poll()
+        if (next == null) {
+            resolving.set(false)
+            return
+        }
+        resolveOne(nsd, next, attempt = 0)
+    }
+
+    private fun resolveOne(nsd: NsdManager, info: NsdServiceInfo, attempt: Int) {
+        val listener = object : NsdManager.ResolveListener {
+            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                if (active && attempt < 2) {
+                    // Reintento breve: ALREADY_ACTIVE y fallos pasajeros de
+                    // mDNS son frecuentes justo al empezar a buscar.
+                    Thread {
+                        Thread.sleep(600)
+                        if (active) resolveOne(nsd, serviceInfo, attempt + 1)
+                        else finishResolve(nsd)
+                    }.apply { isDaemon = true }.start()
+                } else {
+                    finishResolve(nsd)
+                }
+            }
+
+            override fun onServiceResolved(resolved: NsdServiceInfo) {
+                try {
+                    val host = ipv4Of(resolved)
+                    if (host != null && host != WifiDeviceInfo.localIpv4()) {
+                        val attrs = resolved.attributes ?: emptyMap()
+                        val id = attrs["id"]?.toString(Charsets.UTF_8).orEmpty()
+                        val realName = attrs["name"]?.toString(Charsets.UTF_8)
+                            ?: WifiSavedDevices.normalizeName(resolved.serviceName ?: "SaberLights")
+                        onPeerCallback?.invoke(
+                            WifiPeer(realName, host, resolved.port, id)
+                        )
+                    }
+                } finally {
+                    finishResolve(nsd)
+                }
+            }
+        }
+        try {
+            @Suppress("DEPRECATION")
+            nsd.resolveService(info, listener)
+        } catch (e: Exception) {
+            finishResolve(nsd)
+        }
+    }
+
+    private fun finishResolve(nsd: NsdManager) {
+        resolving.set(false)
+        if (active) pumpResolveQueue(nsd)
+    }
+
+    private fun ipv4Of(info: NsdServiceInfo): String? {
+        if (Build.VERSION.SDK_INT >= 34) {
+            info.hostAddresses.firstOrNull { it is Inet4Address }?.hostAddress
+                ?.let { return it }
+        }
+        @Suppress("DEPRECATION")
+        return info.host?.hostAddress
+    }
+
     fun stop() {
+        active = false
+        resolveQueue.clear()
+        resolving.set(false)
         listener?.let { l ->
             val nsd = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
             runCatching { nsd?.stopServiceDiscovery(l) }
         }
         listener = null
+        onPeerCallback = null
+        onPeerLostCallback = null
         runCatching { multicastLock?.release() }
         multicastLock = null
     }

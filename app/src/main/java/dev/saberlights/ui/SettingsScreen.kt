@@ -30,15 +30,16 @@ import java.util.Date
 
 /**
  * «Ajustes»: carpeta CustomLevels e instalación automática, biblioteca de
- * música del dispositivo, estilo por defecto, extras de Crear mapas y
- * actualizaciones. Todo lo que hay aquí hace algo real y se recuerda entre
+ * música del dispositivo, notificaciones y actualizaciones. La intensidad,
+ * los colores, los extras y el estilo de baile se editan en «Crear mapas»
+ * (aquí se repetían y se quitaron en la v0.15.10); sus valores guardados se
+ * conservan. Todo lo que hay aquí hace algo real y se recuerda entre
  * sesiones.
  */
 @Composable
-fun SettingsTab(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel) {
+fun SettingsTab(vm: MainViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel) {
     val st by vm.state.collectAsStateWithLifecycle()
-    val create by createVm.state.collectAsStateWithLifecycle()
-    val busy = st.busy != null || create.busy != null
+    val busy = st.busy != null
 
     SectionColumn {
         CustomLevelsSection(
@@ -50,35 +51,6 @@ fun SettingsTab(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicView
         )
 
         MusicLibrarySection(musicVm)
-
-        Section(
-            "Estilo por defecto",
-            help = "La intensidad y los colores con los que empiezan Crear mapas y Modificar. " +
-                "Puedes cambiarlos también en cada sección; lo último que elijas es lo que se recuerda.",
-        ) {
-            Text("Intensidad de luces", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            IntensityPicker(st.intensity, enabled = !busy, onPick = vm::setIntensity)
-            Spacer(Modifier.height(10.dp))
-            ColorSection(
-                useCustom = st.useCustomColors,
-                colors = st.colors,
-                enabled = !busy,
-                onUseCustom = vm::setUseCustomColors,
-                onPreset = vm::applyPreset,
-                onColor = vm::setColor,
-            )
-        }
-
-        Section(
-            "Extras al crear mapas",
-            help = "Cuánto de cada cosa llevan los mapas nuevos, por separado: nada, " +
-                "pocas, normales o muchas. Pocas es suave para ritmos tranquilos.\n\n" +
-                "En Fácil no hay paredes, bombas, arcos ni cadenas. Las bombas y " +
-                "cadenas salen desde Difícil y los arcos desde Normal.",
-        ) {
-            ExtrasAmounts(create, busy, createVm)
-        }
 
         NotificationsSection(wifiVm)
 

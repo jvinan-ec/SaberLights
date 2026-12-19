@@ -28,6 +28,9 @@ object WifiProtocol {
     /** Tipo de servicio mDNS/NSD con el que el receptor se anuncia. */
     const val SERVICE_TYPE = "_saberlights._tcp"
 
+    /** Puerto fijo del receptor: la dirección guardada sigue valiendo entre sesiones. */
+    const val RECEIVER_PORT = 47821
+
     const val PATH_INFO = "/info"
     const val PATH_PAIR = "/pair"
     const val PATH_UPLOAD = "/upload"
@@ -190,4 +193,127 @@ object WifiHttp {
             .replace("\\r", "\r")
             .replace("\\t", "\t")
     }
+}
+
+/**
+ * Dispositivo emparejado guardado en el emisor. [id] es un identificador
+ * estable que el receptor genera una vez y anuncia por mDNS y en /info;
+ * así el mismo Quest no se duplica aunque Android renombre el servicio
+ * mDNS («Quest 3 (2)») o cambie su IP/puerto. En dispositivos guardados
+ * por versiones antiguas [id] puede venir vacío y se identifica por
+ * nombre normalizado o por IP.
+ */
+data class WifiSavedDevice(
+    val id: String = "",
+    val name: String,
+    val host: String = "",
+    val port: Int = 0,
+    val token: String = "",
+    val lastSeenEpochMs: Long = 0L,
+) {
+    /** Clave estable para listas y borrado. */
+    val key: String get() = WifiSavedDevices.identityKey(this)
+}
+
+/** Lógica pura de la lista de dispositivos guardados: sin duplicados. */
+object WifiSavedDevices {
+
+    /** Quita el sufijo « (2)» que Android añade al renombrar un servicio mDNS. */
+    fun normalizeName(name: String): String =
+        name.trim().replace(Regex("""\s*\(\d+\)\s*\z"""), "").trim()
+
+    fun identityKey(device: WifiSavedDevice): String = when {
+        device.id.isNotBlank() -> "id:" + device.id
+        normalizeName(device.name).isNotBlank() ->
+            "name:" + normalizeName(device.name).lowercase()
+        device.host.isNotBlank() -> "host:" + device.host
+        else -> "name:"
+    }
+
+    /** ¿Son el mismo dispositivo físico? Por id, nombre normalizado o IP. */
+    fun sameDevice(a: WifiSavedDevice, b: WifiSavedDevice): Boolean {
+        if (a.id.isNotBlank() && b.id.isNotBlank()) return a.id == b.id
+        val nameA = normalizeName(a.name).lowercase()
+        val nameB = normalizeName(b.name).lowercase()
+        if (nameA.isNotBlank() && nameA == nameB) return true
+        return a.host.isNotBlank() && a.host == b.host
+    }
+
+    /**
+     * Añade o actualiza un dispositivo sin duplicarlo: si ya existe el
+     * mismo (id, nombre o IP), se fusiona quedándose con los datos más
+     * recientes y sin perder id ni token si el nuevo dato viene vacío.
+     */
+    fun upsert(list: List<WifiSavedDevice>, device: WifiSavedDevice): List<WifiSavedDevice> {
+        val clean = device.copy(name = normalizeName(device.name).ifBlank { device.name.trim() })
+        val index = list.indexOfFirst { sameDevice(it, clean) }
+        if (index < 0) return (list + clean).sortedBy { it.name.lowercase() }
+        val old = list[index]
+        val merged = WifiSavedDevice(
+            id = clean.id.ifBlank { old.id },
+            name = clean.name.ifBlank { old.name },
+            host = clean.host.ifBlank { old.host },
+            port = if (clean.port > 0) clean.port else old.port,
+            token = clean.token.ifBlank { old.token },
+            lastSeenEpochMs = maxOf(clean.lastSeenEpochMs, old.lastSeenEpochMs),
+        )
+        return list.toMutableList().apply { this[index] = merged }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * Limpia duplicados ya guardados (p. ej. «Quest 3», «Quest 3 (2)» y
+     * «Quest 3 (3)» de emparejamientos anteriores), conservando el token
+     * y la dirección más recientes de cada dispositivo.
+     */
+    fun dedupe(list: List<WifiSavedDevice>): List<WifiSavedDevice> =
+        list.sortedBy { it.lastSeenEpochMs }
+            .fold(emptyList()) { acc, device -> upsert(acc, device) }
+
+    fun remove(list: List<WifiSavedDevice>, key: String): List<WifiSavedDevice> =
+        list.filterNot { it.key == key }
+
+    /** Busca el guardado que corresponde a un dispositivo visto en la red. */
+    fun find(
+        list: List<WifiSavedDevice>,
+        id: String = "",
+        name: String = "",
+        host: String = "",
+    ): WifiSavedDevice? {
+        val probe = WifiSavedDevice(id = id, name = name, host = host)
+        return list.firstOrNull { sameDevice(it, probe) }
+    }
+
+    // Codificación sencilla para preferencias: campos separados por
+    // tabulador con escape de % y saltos de línea, un dispositivo por línea.
+    fun encode(list: List<WifiSavedDevice>): String = list.joinToString("\n") { d ->
+        listOf(
+            d.id, d.name, d.host, d.port.toString(), d.token,
+            d.lastSeenEpochMs.toString(),
+        ).joinToString("\t") { escape(it) }
+    }
+
+    fun decode(raw: String?): List<WifiSavedDevice> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.lineSequence().mapNotNull { line ->
+            val fields = line.split("\t").map { unescape(it) }
+            if (fields.size < 6 || fields[1].isBlank()) null
+            else WifiSavedDevice(
+                id = fields[0],
+                name = fields[1],
+                host = fields[2],
+                port = fields[3].toIntOrNull() ?: 0,
+                token = fields[4],
+                lastSeenEpochMs = fields[5].toLongOrNull() ?: 0L,
+            )
+        }.toList()
+    }
+
+    private fun escape(value: String): String = value
+        .replace("%", "%25").replace("\t", "%09")
+        .replace("\n", "%0A").replace("\r", "%0D")
+
+    private fun unescape(value: String): String = value
+        .replace("%09", "\t").replace("%0A", "\n")
+        .replace("%0D", "\r").replace("%25", "%")
 }

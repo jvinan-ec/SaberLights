@@ -1,4 +1,4 @@
-# SaberLights — v0.15.8
+# SaberLights — v0.15.10
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -145,7 +145,7 @@ generado con él.
 
 ### Extras opcionales
 
-En **Extras** avanzado de «Crear mapas» (y en Ajustes) cada cosa tiene su
+En **Extras** avanzado de «Crear mapas» cada cosa tiene su
 interruptor y, debajo, una barra de cantidad **Pocas**, **Normales** (por
 defecto) o **Muchas**, para **notas de punto**, **paredes**, **bombas**,
 **arcos** y **cadenas**. Interruptor apagado = ninguno de ese extra (por eso
@@ -430,14 +430,21 @@ dispositivo al otro dentro de tu red local.
    Modificar, o un **.zip** cualquiera desde la propia sección WiFi.
 3. Pulsa **«Buscar mis Quest»** y toca tu dispositivo en la lista. La
    primera vez te pedirá el código de 6 dígitos que se ve en las Quest;
-   después el emparejamiento queda guardado y ya no hará falta.
+   después el emparejamiento queda guardado y ya no hará falta. Si el
+   emparejamiento guardado deja de valer, la app lo olvida y te pide el
+   código nuevo: al teclearlo se empareja otra vez. Los dispositivos
+   guardados no se duplican aunque cambien de dirección o Android
+   renombre el anuncio; en **«Dispositivos guardados»** puedes enviar a
+   uno directamente o eliminarlo de la lista con **«Eliminar»** (pide
+   confirmación y olvida su emparejamiento). Si la búsqueda no encuentra
+   nada en unos segundos, se para y te lo dice en vez de buscar sin fin.
 4. El envío muestra el progreso y, al terminar, las Quest confirman la
    instalación con el título y el artista. El mapa queda instalado en una
    carpeta nueva de CustomLevels, listo para jugar.
 
 Si tus Quest no aparecen en la lista (algunos routers bloquean el
 descubrimiento mDNS o aíslan los clientes WiFi), escribe a mano en el móvil
-la dirección que se ve en las Quest, por ejemplo `192.168.1.50:54321`.
+la dirección que se ve en las Quest, por ejemplo `192.168.1.50:47821` (el puerto es fijo, así la dirección guardada sigue valiendo).
 Ambos dispositivos tienen que estar en la **misma WiFi**.
 
 ### Avisos con sonido y notificación
@@ -489,10 +496,12 @@ y notificaciones para los avisos de envío/recepción.
 Carpeta **CustomLevels** (elegir o cambiar, con su estado) e instalación automática,
 **Biblioteca** (carpetas de música del dispositivo para la sección «Música»:
 añadir, quitar, **Guardar y escanear** y **Volver a escanear**, con el conteo de
-carpetas y canciones escaneadas), estilo por defecto (intensidad de luces y
-colores), extras al crear mapas (paredes, bombas y arcos/cadenas),
-**Notificaciones** (avisos y sonido al enviar/recibir mapas por WiFi, cada
-uno con su interruptor) y **Actualizaciones**. Todo se recuerda entre sesiones.
+carpetas y canciones escaneadas), **Notificaciones** (avisos y sonido al
+enviar/recibir mapas por WiFi, cada uno con su interruptor) y **Actualizaciones**. Todo se recuerda entre sesiones.
+La intensidad de luces, los colores, los extras y el estilo de baile se editan
+en «Crear mapas» (antes se repetían aquí como «Estilo por defecto» y «Extras al
+crear mapas»; se quitaron de Ajustes en la v0.15.10 y los valores guardados se
+conservan).
 
 ## Colores
 
