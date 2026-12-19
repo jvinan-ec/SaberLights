@@ -248,6 +248,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             autoCoverNotice = null,
             stats = null, savedTo = null, installedTo = null, installError = null,
         )
+        }
     }
 
     /** Vuelve a la portada generada con los colores del mapa. */
