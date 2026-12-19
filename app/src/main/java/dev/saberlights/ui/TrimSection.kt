@@ -86,14 +86,14 @@ internal fun TrimDialog(
                     )
                     Text(
                         st.artist.ifBlank { "Artista desconocido" },
-                        color = Color(0xFF9AA6C7),
+                        color = Color(0xFFA7B0C2),
                         fontSize = if (quest) 18.sp else 15.sp,
                         maxLines = 1,
                     )
                 }
                 Text(
                     Trim.formatTime(st.durationSec),
-                    color = Color(0xFFC7D0EA),
+                    color = Color(0xFFD6DCEA),
                     fontSize = if (quest) 20.sp else 17.sp,
                 )
                 Spacer(Modifier.width(10.dp))
@@ -101,7 +101,7 @@ internal fun TrimDialog(
                     Modifier
                         .size(if (quest) 56.dp else 44.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF232E52))
+                        .background(Color(0xFF20242E))
                         .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         .clickable(enabled = enabled) { onDismiss() },
                     contentAlignment = Alignment.Center,
@@ -195,7 +195,7 @@ internal fun TrimDialog(
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             if (inside) listOf(Color(0xFF7C8CFF), Color(0xFF4D6BFF))
-                            else listOf(Color(0xFF39466B), Color(0xFF2A3554))
+                            else listOf(Color(0xFF343B4A), Color(0xFF252B37))
                         ),
                         topLeft = Offset(i * gap + (gap - barW) / 2, (size.height - h) / 2),
                         size = Size(barW, h),

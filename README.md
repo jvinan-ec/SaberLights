@@ -4,21 +4,20 @@ App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el m
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
 
 La app se organiza en siete secciones —**Crear mapas**, **Música**,
-**Modificar música**, **Escenarios**, **Mis músicas**, **WiFi** y **Ajustes**— con
-barra inferior en el móvil
-y barra lateral de objetivos grandes en el panel de Quest. Los textos largos de
-ayuda están tras el icono ℹ️ de cada sección, para mantener la pantalla limpia.
+**Modificar música**, **Escenarios**, **Mis músicas**, **WiFi** y **Ajustes**—,
+sin barra inferior ni lateral: se cambia de sección desde el menú de tres
+rayitas del encabezado, junto a la ayuda ℹ️ de la sección.
 
-La interfaz sigue el aspecto «cristal» de la imagen de referencia de Jonathan:
-fondo azul marino, tarjetas redondeadas con borde suave, pastillas para elegir
-y poco texto. La pantalla **Crear** ya va así —canción con carátula y
-reproductor arriba, estilo de
-baile y dificultades como pastillas (con punto de color por nivel), extras con
-sus cantidades, intensidad de luces y entorno en dos tarjetas, colores como
-pastillas de paleta con muestras redondas y botón grande **«Crear mapa»**— y
-el resto de pantallas se irá aplicando por partes con el mismo tema. Todo el
-texto va en claro sobre el fondo oscuro y las pastillas caben en una línea
-sin partir palabras; en la foto del escenario no se repite su nombre.
+La interfaz sigue el prototipo oscuro de Jonathan: fondo casi negro, tarjetas
+oscuras con borde fino, bloque grande con degradado violeta-azul y botones
+verde menta. En **Crear mapas**, de arriba abajo: escenario en grande
+deslizable con miniaturas; carátula con play en el centro, título, artista,
+tiempo, onda y botones verdes (cambiar carátula, editar título/artista y
+recortar); dificultad, intensidad de luces y sables; colores; **Extras**
+como avanzado desplegable (con el estilo de baile dentro; apagado, todo en
+normal) y botón verde grande **«Crear mapa»**. Todo el texto va en claro
+sobre el fondo oscuro y las pastillas caben en una línea sin partir palabras;
+en la foto del escenario no se repite su nombre.
 
 ## Sección «Crear mapas»
 
@@ -74,7 +73,7 @@ dificultades de un solo sable a una canción instalada, igual que las de dos.
 
 ### Estilos de baile
 
-En **«Estilo de baile»** eliges a mano cómo te hace moverte el mapa, en
+En **Extras** (avanzado), **«Estilo de baile»** eliges a mano cómo te hace moverte el mapa, en
 tarjetas: **Sin estilo** (el mapa de siempre, sin ritmo impuesto; es la
 opción por defecto), **Fluido**, **Latino**, **Boxeo** y **Agresivo**. La
 elección se recuerda entre sesiones. La app **no recomienda estilo** al
@@ -136,7 +135,7 @@ generado con él.
 
 ### Extras opcionales
 
-En la tarjeta **Extras** de «Crear mapas» (y en Ajustes) cada cosa tiene su
+En **Extras** avanzado de «Crear mapas» (y en Ajustes) cada cosa tiene su
 interruptor y, debajo, una barra de cantidad **Pocas**, **Normales** (por
 defecto) o **Muchas**, para **notas de punto**, **paredes**, **bombas**,
 **arcos** y **cadenas**. Interruptor apagado = ninguno de ese extra (por eso
@@ -627,4 +626,4 @@ app/src/test/      Tests del núcleo
 ```
 
 
-La pantalla Crear sigue la imagen de referencia de Jonathan: fondo azul marino casi negro, tarjetas cristal redondeadas, título centrado «Crear mapa de ritmo», canción con carátula grande, play en su centro y onda de audio, icono ♫ que abre la ventana flotante de recorte sobre la onda, pastillas ovaladas (violeta la elegida), extras con interruptores azules y cantidades al encenderlos, colores en pastillas y círculos, y botón ovalado «Crear mapa» centrado.
+La pantalla Crear sigue el prototipo oscuro de Jonathan: encabezado «Crear mapas» con ayuda y menú de tres rayitas sin barra inferior, escenario en grande deslizable con miniaturas, carátula con play en el centro y botones verdes, onda bajo el título, dificultad/intensidad/sables, colores, Extras avanzado desplegable con estilo de baile dentro y botón verde grande «Crear mapa».

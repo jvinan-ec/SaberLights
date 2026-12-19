@@ -66,6 +66,8 @@ data class CreateState(
     val arcMode: ArcMode = ArcMode.CURVED,
     val arcs: ExtraAmount = ExtraAmount.NORMAL,
     val chains: ExtraAmount = ExtraAmount.NORMAL,
+    /** Extras avanzados desplegados; apagado = todo en normal y sin estilo. */
+    val advancedExtras: Boolean = false,
     val environment: String = "BigMirrorEnvironment",
     /** Escenario guardado elegido (manda sobre [environment], que guarda su base). */
     val scenarioId: String? = null,
@@ -102,7 +104,7 @@ data class CreateState(
     val parsedBpm: Double? get() = bpmText.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it in 40.0..400.0 }
     val trimSpec get() = TrimSpec(trimStartSec, trimEndSec, trimFadeSec)
     /** Estilo concreto con el que se creará el mapa: el elegido a mano. */
-    val effectiveDanceStyle get() = danceStyle
+    val effectiveDanceStyle get() = if (advancedExtras) danceStyle else DanceStyle.NONE
     /** Error del recorte si está activado y no vale; null si vale o está apagado. */
     val trimError: String? get() = if (trimEnabled) Trim.validate(trimSpec, durationSec) else null
     val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null && trimError == null
@@ -129,6 +131,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             ),
             arcs = amount("extrasArcsAmount", "extrasArcsChains"),
             chains = amount("extrasChainsAmount", "extrasArcsChains"),
+            advancedExtras = prefs.getBoolean("advancedExtras", false),
         )
     )
     val state: StateFlow<CreateState> = _state
@@ -154,7 +157,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 busy = "Leyendo la canción…", progress = 0f,
                 sourceUri = uri,
                 danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
-                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
+                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                 environment = keep.environment, scenarioId = keep.scenarioId,
             )
             pcm = null; analysis = null; grid = null; output = null
@@ -188,7 +191,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = CreateState(
                     danceStyle = keep.danceStyle, saberMode = keep.saberMode,
                     dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
-                    arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
+                    arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     sourceName = name,
                     sourceUri = uri,
@@ -204,7 +207,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = CreateState(
                     error = t.message ?: "No se pudo abrir la canción.",
                     danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
-                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
+                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                 )
             }
@@ -319,6 +322,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(chains = amount, stats = null, savedTo = null) }
     }
 
+    /** Despliega u oculta Extras avanzado; se recuerda entre sesiones. */
+    fun setAdvancedExtras(on: Boolean) {
+        prefs.edit().putBoolean("advancedExtras", on).apply()
+        _state.update { it.copy(advancedExtras = on, stats = null, savedTo = null) }
+    }
+
     /** Elige el estilo de baile; se recuerda entre sesiones. */
     fun setDanceStyle(style: DanceStyle) {
         prefs.edit().putString("danceStyle", style.name).apply()
@@ -411,7 +420,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         environment = st.environment,
                         colors = style.colors,
                         scenario = scenario,
-                        extras = MapExtras(st.dotNotes, st.walls, st.bombs, st.arcMode, st.arcs, st.chains),
+                        extras = if (st.advancedExtras) MapExtras(st.dotNotes, st.walls, st.bombs, st.arcMode, st.arcs, st.chains) else MapExtras(ExtraAmount.NORMAL, ExtraAmount.NORMAL, ExtraAmount.NORMAL, ArcMode.CURVED, ExtraAmount.NORMAL, ExtraAmount.NORMAL),
                         danceStyle = st.effectiveDanceStyle,
                         saberMode = st.saberMode,
                     )

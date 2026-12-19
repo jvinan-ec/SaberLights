@@ -38,10 +38,12 @@ import androidx.compose.ui.unit.sp
  * al resto de pantallas.
  */
 
-val GlassBorder = Color(0xFF46598C)
-val GlassCardColor = Color(0xFF17223F)
-val GlassPillColor = Color(0xFF1E2947)
-val GlassSelected = Color(0xFF34348F)
+val GlassBorder = Color(0xFF343B4A)
+val MintGreen = Color(0xFF7CF2B0)
+val MintDark = Color(0xFF06281A)
+val GlassCardColor = Color(0xFF171A21)
+val GlassPillColor = Color(0xFF20242E)
+val GlassSelected = Color(0xFF3A348F)
 
 /** Tarjeta cristal: fondo azulado semitransparente, borde suave y esquinas redondas. */
 @Composable
@@ -49,17 +51,17 @@ internal fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier
             .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.55f))
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF182444).copy(alpha = 0.97f), Color(0xFF0E1730).copy(alpha = 0.97f))
+                    listOf(Color(0xFF1A1E27), Color(0xFF13161D))
                 )
             )
-            .border(1.2.dp, Color.White.copy(alpha = 0.22f), shape),
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape),
     ) {
         Column(Modifier.padding(if (LocalQuestUi.current) 18.dp else 14.dp)) { content() }
     }
@@ -102,14 +104,14 @@ internal fun GlassPill(
             .clip(shape)
             .background(
                 if (selected) {
-                    Brush.horizontalGradient(listOf(Color(0xFF2B2B7A), GlassSelected))
+                    Brush.horizontalGradient(listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8)))
                 } else {
                     Brush.horizontalGradient(listOf(GlassPillColor, GlassPillColor))
                 }
             )
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Color(0xFF8B7CFF) else Color.White.copy(alpha = 0.18f),
+                color = if (selected) Color(0xFF9BE7FF) else Color.White.copy(alpha = 0.16f),
                 shape = shape,
             )
             .clickable(enabled = enabled) { onClick() }
@@ -155,18 +157,18 @@ internal fun GlassPrimaryButton(
             .clip(shape)
             .background(
                 if (enabled) {
-                    Brush.horizontalGradient(listOf(Color(0xFF2F6BFF), Color(0xFF6A4DFF)))
+                    Brush.horizontalGradient(listOf(Color(0xFF7CF2B0), Color(0xFF4ADE80)))
                 } else {
-                    Brush.horizontalGradient(listOf(Color(0xFF2A3352), Color(0xFF2A3352)))
+                    Brush.horizontalGradient(listOf(Color(0xFF2A2F3A), Color(0xFF2A2F3A)))
                 }
             )
-            .border(1.dp, if (enabled) Color(0xFF8FA8FF) else GlassBorder, shape)
+            .border(1.dp, if (enabled) Color(0xFFB7FFD2) else GlassBorder, shape)
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            color = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (enabled) MintDark else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.titleMedium,
         )

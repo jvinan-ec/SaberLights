@@ -67,6 +67,7 @@ internal fun TappableCover(
     /** Si no es null, play/pausa en el centro de la carátula (Crear). */
     playing: Boolean? = null,
     onPlayToggle: (() -> Unit)? = null,
+    showEditBadge: Boolean = true,
 ) {
     Box(
         modifier
@@ -94,7 +95,7 @@ internal fun TappableCover(
                 )
             }
         }
-        Box(
+        if (showEditBadge) Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .padding(4.dp)

@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -414,7 +416,7 @@ internal fun ScenarioLightsCard(
         Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
-                .background(Color(0xFF1E2947).copy(alpha = 0.85f))
+                .background(Color(0xFF20242E).copy(alpha = 0.85f))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -439,7 +441,7 @@ internal fun ScenarioLightsCard(
                             if (sel) Brush.horizontalGradient(
                                 listOf(Color(0xFF5B4DFF), Color(0xFF9B6BFF))
                             ) else Brush.horizontalGradient(
-                                listOf(Color(0xFF2A3352), Color(0xFF2A3352))
+                                listOf(Color(0xFF2A2F3A), Color(0xFF2A2F3A))
                             )
                         )
                         .border(
@@ -463,5 +465,253 @@ internal fun ScenarioLightsCard(
             }
         }
         belowIntensity()
+    }
+}
+
+/**
+ * Bloque grande de escenario del prototipo: foto en grande arriba,
+ * deslizando a los lados (o con las flechas) se elige otro escenario y
+ * las miniaturas desplazables de abajo también eligen. Sin etiqueta
+ * «ESCENARIO ACTUAL» dentro de la foto; el nombre va encima.
+ */
+@Composable
+internal fun ScenarioHero(
+    options: List<ScenarioOption>,
+    current: String?,
+    enabled: Boolean,
+    onPick: (String?) -> Unit,
+    detail: @Composable () -> Unit = {},
+) {
+    val selected = options.firstOrNull { it.id == current }
+        ?: current?.let { ScenarioOption(it, EnvironmentCatalog.labelFor(it) ?: prettyEnv(it)) }
+        ?: options.firstOrNull()
+    val quest = LocalQuestUi.current
+    val selectedIndex = options.indexOfFirst { it.id == current }.coerceAtLeast(0)
+    fun move(delta: Int) {
+        if (options.isEmpty()) return
+        val next = (selectedIndex + delta).mod(options.size)
+        onPick(options[next].id)
+    }
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Escenario: ${selected?.label ?: ""}",
+                fontSize = if (quest) 20.sp else 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${selectedIndex + 1} / ${options.size}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = if (quest) 17.sp else 13.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        if (selected != null) {
+            val preview = rememberEnvironmentPreview(selected.previewEnvironment)
+            val shape = RoundedCornerShape(14.dp)
+            var drag by remember(selected.id) { mutableStateOf(0f) }
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(if (quest) 2.6f else 2.15f)
+                    .clip(shape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                    .then(
+                        if (enabled) Modifier.pointerInput(selected.id, options.size) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    when {
+                                        drag < -70f -> move(1)
+                                        drag > 70f -> move(-1)
+                                    }
+                                    drag = 0f
+                                },
+                                onDragCancel = { drag = 0f },
+                            ) { _, amount -> drag += amount }
+                        } else Modifier
+                    ),
+            ) {
+                if (preview != null) {
+                    Image(
+                        bitmap = preview,
+                        contentDescription = "Escenario: ${selected.label}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                selected.badge?.let { badge ->
+                    Text(
+                        badge,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                // Flechas laterales como en el prototipo.
+                listOf(Alignment.CenterStart to -1, Alignment.CenterEnd to 1).forEach { (align, delta) ->
+                    Box(
+                        Modifier.align(align).padding(horizontal = 8.dp)
+                            .size(if (quest) 58.dp else 42.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
+                            .clickable(enabled = enabled) { move(delta) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (delta < 0) "‹" else "›",
+                            color = Color.White,
+                            fontSize = if (quest) 34.sp else 26.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                // Puntos de paginación (ventana de 5 alrededor del elegido).
+                Row(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    val from = (selectedIndex - 2).coerceIn(0, (options.size - 5).coerceAtLeast(0))
+                    (from until minOf(from + 5, options.size)).forEach { i ->
+                        Box(
+                            Modifier.size(if (i == selectedIndex) 8.dp else 6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (i == selectedIndex) Color.White
+                                    else Color.White.copy(alpha = 0.45f)
+                                )
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            val listState = rememberLazyListState()
+            LaunchedEffect(selectedIndex) {
+                if (selectedIndex > 0) listState.animateScrollToItem(selectedIndex)
+            }
+            LazyRow(
+                state = listState,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(options, key = { it.id ?: "keep" }) { option ->
+                    val isSel = option.id == current
+                    val thumb = rememberEnvironmentPreview(option.previewEnvironment)
+                    val tShape = RoundedCornerShape(10.dp)
+                    Box(
+                        Modifier.width(if (quest) 110.dp else 76.dp)
+                            .aspectRatio(16f / 10f)
+                            .clip(tShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8))
+                                )
+                            )
+                            .border(
+                                width = if (isSel) 2.5.dp else 1.dp,
+                                color = if (isSel) Color.White else Color.White.copy(alpha = 0.25f),
+                                shape = tShape,
+                            )
+                            .clickable(enabled = enabled) { onPick(option.id) },
+                    ) {
+                        if (thumb != null) {
+                            Image(
+                                bitmap = thumb,
+                                contentDescription = option.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        option.badge?.let { badge ->
+                            Text(
+                                badge.substringBefore(" ·"),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        detail()
+    }
+}
+
+/** Barra de intensidad de luces en una línea: etiqueta y tres pastillas. */
+@Composable
+internal fun IntensityRow(
+    intensity: Intensity,
+    enabled: Boolean,
+    onIntensity: (Intensity) -> Unit,
+) {
+    val quest = LocalQuestUi.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+            .background(Color(0xFF20242E))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            "Intensidad de luces",
+            color = Color.White,
+            fontWeight = FontWeight.Medium,
+            fontSize = if (quest) 17.sp else 12.sp,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.weight(1.25f),
+        )
+        Intensity.entries.forEach { i ->
+            val sel = intensity == i
+            val pShape = RoundedCornerShape(50)
+            Box(
+                Modifier.weight(0.82f)
+                    .heightIn(min = if (quest) 56.dp else 38.dp)
+                    .clip(pShape)
+                    .background(
+                        if (sel) Brush.horizontalGradient(
+                            listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8))
+                        ) else Brush.horizontalGradient(
+                            listOf(Color(0xFF2A2F3A), Color(0xFF2A2F3A))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        if (sel) Color(0xFF9BE7FF) else Color.White.copy(alpha = 0.10f),
+                        pShape,
+                    )
+                    .clickable(enabled = enabled) { onIntensity(i) }
+                    .padding(horizontal = 3.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (sel) "✓ ${i.label}" else i.label,
+                    color = Color.White,
+                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = if (quest) 17.sp else 12.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }

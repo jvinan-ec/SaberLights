@@ -35,10 +35,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,7 +67,7 @@ private fun environmentOptions(): List<ScenarioOption> =
     listOf(ScenarioOption(null, "Mantener el del mapa", previewEnvironment = null)) +
         officialScenarioOptions()
 
-/** Secciones de la app. El orden es el de la barra de navegación. */
+/** Secciones de la app. El orden es el del menú de tres rayitas. */
 internal enum class AppSection(val label: String, val glyph: String, val title: String, val help: String) {
     CREATE(
         "Crear", "＋", "Crear mapas",
@@ -144,10 +142,8 @@ internal enum class AppSection(val label: String, val glyph: String, val title: 
 }
 
 /**
- * Pantalla principal: navegación por secciones (Crear · Música · Modificar ·
- * Escenarios · Mis músicas · Ajustes). En pantallas anchas y en el panel de
- * Quest la barra va a la izquierda con objetivos grandes para el láser; en el
- * móvil va abajo.
+ * Pantalla principal: navegación por secciones desde el menú de tres
+ * rayitas del encabezado, sin barra inferior ni lateral.
  */
 @Composable
 fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel, tab: Int, onTab: (Int) -> Unit) {
@@ -206,117 +202,73 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                     AppSection.SETTINGS -> SettingsTab(vm, createVm, musicVm, wifiVm)
                 }
             }
-            if (wide) {
-                Row(Modifier.fillMaxSize()) {
-                    NavigationRail(
-                        containerColor = Color(0xFF0A1226),
-                        modifier = Modifier.fillMaxHeight().width(if (quest) 128.dp else 96.dp),
-                    ) {
-                        Spacer(Modifier.height(12.dp))
-                        AppSection.entries.forEach { s ->
-                            NavigationRailItem(
-                                selected = s == section,
-                                onClick = { onTab(s.ordinal) },
-                                modifier = Modifier.questMinHeight(76.dp),
-                                icon = { Text(s.glyph, fontSize = if (quest) 26.sp else 22.sp) },
-                                label = {
-                                    Text(
-                                        s.label,
-                                        fontSize = if (quest) 14.sp else 12.sp,
-                                        maxLines = 2,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                        Column(
-                            Modifier
-                                .fillMaxHeight()
-                                .widthIn(max = 980.dp)
-                                .fillMaxWidth()
-                                .padding(horizontal = if (quest) 28.dp else 20.dp)
-                        ) {
-                            Header(section, onBack = { onTab(AppSection.MUSIC.ordinal) })
-                            Box(Modifier.weight(1f)) { content() }
-                        }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.padding(horizontal = 16.dp)) { Header(section, onBack = { onTab(AppSection.MUSIC.ordinal) }) }
-                    Box(Modifier.weight(1f).padding(horizontal = 16.dp)) { content() }
-                    NavigationBar(containerColor = Color(0xFF0A1226)) {
-                        AppSection.entries.forEach { s ->
-                            NavigationBarItem(
-                                selected = s == section,
-                                onClick = { onTab(s.ordinal) },
-                                icon = { Text(s.glyph, fontSize = 19.sp) },
-                                label = {
-                                    Text(
-                                        s.label,
-                                        fontSize = 8.sp,
-                                        lineHeight = 10.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    )
-                                },
-                            )
-                        }
-                    }
+            // Sin barra inferior ni lateral: las secciones viven en el
+            // menú de tres rayitas del encabezado, como el prototipo.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier.fillMaxHeight()
+                        .widthIn(max = if (wide) 980.dp else 720.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = if (quest) 28.dp else 16.dp)
+                ) {
+                    Header(section, onTab = onTab)
+                    Box(Modifier.weight(1f)) { content() }
                 }
             }
         }
     }
 }
 
-/** Cabecera compacta: marca, título de la sección y su ayuda tras ℹ️. */
+/** Encabezado del prototipo: título de la sección, ayuda y menú de secciones. */
 @Composable
-private fun Header(section: AppSection, onBack: () -> Unit = {}) {
-    if (section == AppSection.CREATE) {
-        // Como en la imagen de referencia: flecha atrás y título centrado.
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp)) {
+private fun Header(section: AppSection, onTab: (Int) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (section == AppSection.CREATE) "⌂" else section.glyph,
+            color = Color.White,
+            fontSize = if (LocalQuestUi.current) 30.sp else 24.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            section.title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.weight(1f),
+        )
+        HelpButton(section.title, section.help)
+        Box {
             Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .size(if (LocalQuestUi.current) 64.dp else 48.dp)
-                    .clickable { onBack() },
+                Modifier.size(if (LocalQuestUi.current) 64.dp else 48.dp)
+                    .clickable { menuOpen = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("‹", fontSize = if (LocalQuestUi.current) 44.sp else 36.sp, color = Color.White)
+                Text("☰", color = Color.White, fontSize = if (LocalQuestUi.current) 34.sp else 27.sp, fontWeight = FontWeight.Bold)
             }
-            Text(
-                "Crear mapa de ritmo",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Box(Modifier.align(Alignment.CenterEnd)) { HelpButton(section.title, section.help) }
-        }
-        return
-    }
-    Column(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(Brush.horizontalGradient(listOf(SaberRed, SaberBlue)), RoundedCornerShape(2.dp))
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("SaberLights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(
-                    section.title,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleMedium,
-                )
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                AppSection.entries.forEach { s ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "${s.glyph}  ${s.label}" + if (s == section) "  ✓" else "",
+                                color = Color.White,
+                                fontSize = if (LocalQuestUi.current) 20.sp else 16.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        onClick = { menuOpen = false; onTab(s.ordinal) },
+                        modifier = Modifier.questMinHeight(60.dp),
+                    )
+                }
             }
-            HelpButton(section.title, section.help)
         }
     }
 }
