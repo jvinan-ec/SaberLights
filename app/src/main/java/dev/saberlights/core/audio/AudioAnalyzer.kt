@@ -13,6 +13,11 @@ import kotlin.math.sqrt
  *  - onset: fuerza de "golpe" (flujo espectral), útil para destellos.
  *  - rms: energía, útil para saber si la canción está tranquila o en un drop.
  *  - low: energía de graves (bombo/bajo).
+ *  - mid: golpes en la banda de la melodía y la voz (~250-3400 Hz), normalizados
+ *    por su cuenta: una nota cantada cuenta aunque no haya un golpe fuerte.
+ *  - high: golpes agudos (charles, brillo).
+ *  - centroid: altura melódica aproximada 0-1 (centroide espectral de la banda
+ *    media, en escala logarítmica); su subida/bajada sigue la melodía.
  */
 class AudioFeatures(
     val sampleRate: Int,
@@ -21,6 +26,9 @@ class AudioFeatures(
     val rms: FloatArray,
     val low: FloatArray,
     val durationSec: Double,
+    val mid: FloatArray = FloatArray(0),
+    val high: FloatArray = FloatArray(0),
+    val centroid: FloatArray = FloatArray(0),
     /**
      * Retraso entre el inicio de un frame y el instante real del golpe que detecta
      * (medido: ~media ventana + medio salto).
@@ -37,7 +45,7 @@ class AudioFeatures(
 
     /** Valor interpolado de un rasgo en un instante. */
     fun valueAt(arr: FloatArray, sec: Double): Float {
-        if (frameCount == 0) return 0f
+        if (frameCount == 0 || arr.isEmpty()) return 0f
         val x = (sec - latencySec) / frameSec
         if (x <= 0) return arr[0]
         val i = x.toInt()
@@ -48,7 +56,7 @@ class AudioFeatures(
 
     /** Máximo de un rasgo en una ventana de tiempo. */
     fun maxIn(arr: FloatArray, fromSec: Double, toSec: Double): Float {
-        if (frameCount == 0) return 0f
+        if (frameCount == 0 || arr.isEmpty()) return 0f
         val a = frameAt(fromSec)
         val b = max(a, frameAt(toSec))
         var m = 0f
@@ -57,7 +65,7 @@ class AudioFeatures(
     }
 
     fun meanIn(arr: FloatArray, fromSec: Double, toSec: Double): Float {
-        if (frameCount == 0) return 0f
+        if (frameCount == 0 || arr.isEmpty()) return 0f
         val a = frameAt(fromSec)
         val b = max(a, frameAt(toSec))
         var s = 0f
@@ -80,9 +88,12 @@ object AudioAnalyzer {
         val onset = FloatArray(frames)
         val rms = FloatArray(frames)
         val low = FloatArray(frames)
+        val mid = FloatArray(frames)
+        val high = FloatArray(frames)
+        val centroid = FloatArray(frames)
         val duration = samples.size.toDouble() / sampleRate
         val latency = (FFT_SIZE / 2 + HOP_SIZE / 2).toDouble() / sampleRate
-        if (frames == 0) return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, latency)
+        if (frames == 0) return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency)
 
         val window = FloatArray(FFT_SIZE) { (0.5 - 0.5 * cos(2 * PI * it / FFT_SIZE)).toFloat() }
         val re = FloatArray(FFT_SIZE)
@@ -91,6 +102,8 @@ object AudioAnalyzer {
         var prevMag = FloatArray(bins)
         var curMag = FloatArray(bins)
         val lowBin = max(1, (150.0 * FFT_SIZE / sampleRate).toInt()) // graves < ~150 Hz
+        val midLowBin = max(1, (250.0 * FFT_SIZE / sampleRate).toInt())
+        val midHighBin = minOf(bins - 1, (3400.0 * FFT_SIZE / sampleRate).toInt())
         val fft = Fft(FFT_SIZE)
 
         for (f in 0 until frames) {
@@ -106,28 +119,55 @@ object AudioAnalyzer {
             fft.transform(re, im)
 
             var flux = 0f
+            var midFlux = 0f
+            var highFlux = 0f
             var lowE = 0f
+            var centNum = 0.0
+            var centDen = 0.0
             for (k in 1 until bins) {
                 // Compresión logarítmica: hace el flujo menos sensible al volumen global
                 val mag = ln(1f + 100f * sqrt(re[k] * re[k] + im[k] * im[k]))
                 curMag[k] = mag
                 val d = mag - prevMag[k]
-                if (d > 0) flux += d
+                if (d > 0) {
+                    flux += d
+                    // Flujo por bandas: la melodía/voz cuenta por su cuenta,
+                    // no solo cuando el golpe total es fuerte.
+                    if (k in midLowBin..midHighBin) midFlux += d
+                    else if (k > midHighBin) highFlux += d
+                }
                 if (k <= lowBin) lowE += mag
+                if (k in midLowBin..midHighBin) {
+                    // Centroide melódico: altura media ponderada, en octavas
+                    // sobre 250 Hz (250-4000 Hz = 0-4), guardado en 0-1.
+                    val w = (mag * mag).toDouble()
+                    val freq = k.toDouble() * sampleRate / FFT_SIZE
+                    centNum += w * (ln(freq / 250.0) / ln(2.0))
+                    centDen += w
+                }
             }
             onset[f] = flux
+            mid[f] = midFlux
+            high[f] = highFlux
             low[f] = lowE / lowBin
+            centroid[f] = if (centDen > 0) (centNum / centDen / 4.0).toFloat().coerceIn(0f, 1f) else 0f
             val t = prevMag; prevMag = curMag; curMag = t
             if (f % 256 == 0) progress(f.toFloat() / frames)
         }
 
         onset[0] = 0f
-        removeLocalMean(onset, (0.25 / (HOP_SIZE.toDouble() / sampleRate)).toInt())
+        val meanRadius = (0.25 / (HOP_SIZE.toDouble() / sampleRate)).toInt()
+        removeLocalMean(onset, meanRadius)
+        removeLocalMean(mid, meanRadius)
+        removeLocalMean(high, meanRadius)
         normalize(onset, 0.99)
+        normalize(mid, 0.99)
+        normalize(high, 0.99)
         normalize(rms, 0.98)
         normalize(low, 0.98)
+        smooth(centroid, 5)
         progress(1f)
-        return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, latency)
+        return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency)
     }
 
     /** Resta la media local y recorta a >= 0: deja solo los picos que destacan. */
@@ -141,6 +181,20 @@ object AudioAnalyzer {
             val b = minOf(x.size - 1, i + radius)
             val mean = (prefix[b + 1] - prefix[a]) / (b - a + 1)
             out[i] = max(0.0, x[i] - mean).toFloat()
+        }
+        out.copyInto(x)
+    }
+
+    /** Media móvil simple: el centroide melódico sin saltos frame a frame. */
+    private fun smooth(x: FloatArray, radius: Int) {
+        if (x.isEmpty() || radius <= 0) return
+        val prefix = DoubleArray(x.size + 1)
+        for (i in x.indices) prefix[i + 1] = prefix[i] + x[i]
+        val out = FloatArray(x.size)
+        for (i in x.indices) {
+            val a = max(0, i - radius)
+            val b = minOf(x.size - 1, i + radius)
+            out[i] = ((prefix[b + 1] - prefix[a]) / (b - a + 1)).toFloat()
         }
         out.copyInto(x)
     }

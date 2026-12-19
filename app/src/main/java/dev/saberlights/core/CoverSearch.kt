@@ -14,6 +14,8 @@ data class CoverCandidate(
     val source: String,
     val thumbnailUrl: String,
     val imageUrl: String,
+    /** Duración de la pista en el catálogo, si la fuente la da. */
+    val durationSec: Double? = null,
 )
 
 /**
@@ -68,6 +70,7 @@ object CoverSearchLogic {
                 source = SOURCE_DEEZER,
                 thumbnailUrl = https(thumb),
                 imageUrl = https(image),
+                durationSec = track.int("duration")?.takeIf { it > 0 }?.toDouble(),
             )
         }
     }
@@ -88,6 +91,7 @@ object CoverSearchLogic {
                 source = SOURCE_ITUNES,
                 thumbnailUrl = https(artwork),
                 imageUrl = https(itunesArtworkAtSize(artwork, 600)),
+                durationSec = track.int("trackTimeMillis")?.takeIf { it > 0 }?.div(1000.0),
             )
         }
     }
@@ -151,6 +155,187 @@ object CoverSearchLogic {
 
     private fun https(url: String): String =
         if (url.startsWith("http://", ignoreCase = true)) "https://" + url.substring(7) else url
+
+    private fun normalize(s: String): String =
+        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+}
+
+/** Datos con los que se busca sola la canción elegida en Crear. */
+data class AutoCoverQuery(
+    val title: String,
+    val artist: String,
+    val durationSec: Double = 0.0,
+)
+
+/**
+ * Decisión pura de la carátula automática: solo se aplica sola si la
+ * coincidencia es clara y segura. Título y artista deben encajar muy
+ * bien (sin acentos ni «feat.»), la duración debe acompañar si el
+ * catálogo la da, una versión distinta (remix, directo, karaoke…) no
+ * vale para la original, y no puede haber otra canción distinta casi
+ * igual de probable. Ante la duda devuelve null y no se toca nada:
+ * Jonathan elige a mano en la ventana de carátula.
+ */
+object AutoCoverLogic {
+
+    /**
+     * Consulta desde lo que se sabe al elegir la canción: título/artista
+     * leídos o de la sección Música y, si falta alguno, el nombre del
+     * archivo («Artista - Título.mp3», con número de pista o coletillas
+     * tipo «(official video)» fuera).
+     */
+    fun query(title: String, artist: String, fileName: String?, durationSec: Double): AutoCoverQuery {
+        var t = cleanForSearch(title)
+        var a = cleanForSearch(artist)
+        if (t.isBlank() || a.isBlank()) {
+            val stem = cleanForSearch(
+                fileName.orEmpty().substringBeforeLast('.').replace('_', ' ')
+            )
+            val parts = stem.split(Regex("\\s+-\\s+"), limit = 2)
+            if (parts.size == 2) {
+                if (a.isBlank()) a = parts[0].trim()
+                if (t.isBlank()) t = parts[1].trim()
+            } else if (t.isBlank()) {
+                t = stem
+            }
+        }
+        return AutoCoverQuery(t, a, durationSec)
+    }
+
+    /**
+     * La única coincidencia segura, o null. Con [manualEdited] (Jonathan
+     * ya editó título/artista o eligió carátula a mano en esta canción)
+     * nunca se aplica nada automático.
+     */
+    fun confidentMatch(
+        query: AutoCoverQuery,
+        candidates: List<CoverCandidate>,
+        manualEdited: Boolean = false,
+    ): CoverCandidate? {
+        if (manualEdited) return null
+        if (query.title.isBlank() || candidates.isEmpty()) return null
+        val scored = candidates
+            .mapNotNull { c -> score(query, c)?.let { c to it } }
+            .sortedByDescending { it.second }
+        val best = scored.firstOrNull() ?: return null
+        if (best.second < 0.88) return null
+        // Otra canción distinta casi igual de probable = duda, no se toca.
+        // La misma canción en otro álbum/fuente no es duda.
+        val rival = scored.drop(1).firstOrNull { (c, _) ->
+            songKey(c.title, c.artist) != songKey(best.first.title, best.first.artist)
+        }
+        if (rival != null && best.second - rival.second < 0.07) return null
+        return best.first
+    }
+
+    /** Puntuación 0..1 de un candidato, o null si queda descartado. */
+    internal fun score(query: AutoCoverQuery, c: CoverCandidate): Double? {
+        if (c.title.isBlank() || c.artist.isBlank()) return null
+        if (versionMarkers(query.title) != versionMarkers(c.title)) return null
+        val titleSim = similarity(baseTitle(query.title), baseTitle(c.title))
+        if (titleSim < 0.86) return null
+        var total = titleSim * 0.55
+        var weight = 0.55
+        if (query.artist.isNotBlank()) {
+            val artistSim = similarity(primaryArtist(query.artist), primaryArtist(c.artist))
+            if (artistSim < 0.75) return null
+            total += artistSim * 0.35
+            weight += 0.35
+        } else if (titleSim < 0.98) {
+            // Sin artista conocido solo vale el título exacto.
+            return null
+        }
+        val dur = c.durationSec
+        if (query.durationSec > 0 && dur != null && dur > 0) {
+            val diff = kotlin.math.abs(query.durationSec - dur)
+            if (diff > 20.0 && diff > query.durationSec * 0.15) return null
+            val durSim = when {
+                diff <= 3.0 -> 1.0
+                diff <= 8.0 -> 0.9
+                diff <= 15.0 -> 0.7
+                else -> 0.45
+            }
+            total += durSim * 0.10
+            weight += 0.10
+        }
+        return total / weight
+    }
+
+    private fun songKey(title: String, artist: String): String =
+        normalize(baseTitle(title)) + "|" + normalize(primaryArtist(artist))
+
+    /** Título sin «(feat. …)», «[remix]» ni coletillas de vídeo oficial. */
+    internal fun baseTitle(s: String): String {
+        var t = s.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+        t = t.replace(Regex("(?i)\\b(feat|ft|featuring|con)\\b.*$"), " ")
+        t = t.replace(
+            Regex("(?i)\\b(official|oficial|video|audio|lyrics?|letra|hd|4k|remaster(ed)?|\\d{4})\\b"),
+            " ",
+        )
+        return t.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /** Artista principal, sin invitados ni segundos nombres. */
+    internal fun primaryArtist(s: String): String {
+        var a = s.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+        a = a.split(Regex("(?i)\\b(feat|ft|featuring)\\b|&|,|\\bx\\b|\\by\\b"))[0]
+        return a.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /** Versiones que no son la canción original tal cual. */
+    private fun versionMarkers(title: String): Set<String> {
+        val n = " " + normalize(title) + " "
+        val markers = listOf(
+            "remix", "live", "directo", "acoustic", "acustico", "instrumental",
+            "karaoke", "cover", "sped up", "slowed", "nightcore", "demo",
+            "radio edit", "extended", "club mix", "unplugged",
+        )
+        return markers.filter { " $it " in n }.toSet()
+    }
+
+    /** Parecido 0..1: exacto, contención, palabras comunes y letras. */
+    internal fun similarity(aRaw: String, bRaw: String): Double {
+        val a = normalize(aRaw)
+        val b = normalize(bRaw)
+        if (a.isBlank() || b.isBlank()) return 0.0
+        if (a == b) return 1.0
+        val aWords = a.split(' ').toSet()
+        val bWords = b.split(' ').toSet()
+        val dice = 2.0 * aWords.intersect(bWords).size / (aWords.size + bWords.size)
+        val lev = 1.0 - levenshtein(a, b).toDouble() / maxOf(a.length, b.length)
+        val containment = if (a in b || b in a) {
+            minOf(a.length, b.length).toDouble() / maxOf(a.length, b.length)
+        } else 0.0
+        return maxOf(dice, lev, containment * 0.95)
+    }
+
+    private fun levenshtein(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+            }
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    /** Limpieza para buscar: sin número de pista ni coletillas de vídeo. */
+    private fun cleanForSearch(s: String): String {
+        var t = s.trim().replace('_', ' ')
+        t = t.replace(Regex("^\\d{1,3}[\\s.\\-_]+"), "")
+        t = t.replace(
+            Regex("(?i)[\\(\\[][^)\\]]*\\b(official|oficial|video|audio|lyrics?|letra|hd|4k)\\b[^)\\]]*[\\)\\]]"),
+            " ",
+        )
+        return t.replace(Regex("\\s+"), " ").trim()
+    }
 
     private fun normalize(s: String): String =
         Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)

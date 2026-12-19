@@ -1,4 +1,4 @@
-# SaberLights — v0.15.10
+# SaberLights — v1.0.1
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -48,9 +48,14 @@ sin partir palabras.
    misma ventana puedes **elegir otra canción**.
 3. La app lee el título y el artista, y detecta el BPM sola por dentro al crear
    el mapa (ya no hay tarjeta Ritmo/BPM en la pantalla).
-4. Si quieres, toca la **carátula** junto al audio (lleva un ✎) y busca la
-   portada real en la ventana flotante (ver «Buscador de carátulas»); si no,
-   se genera una con los colores del mapa.
+4. Al elegir la música, la app la busca sola en Deezer e iTunes y, solo si
+   la coincidencia es clara y segura, actualiza automáticamente la
+   **carátula**, el **título** y el **artista** (la tarjeta de música toma
+   el degradado de la nueva carátula). Si hay varias parecidas no toca nada
+   y eliges tú con el botón **+** en la ventana flotante (ver «Buscador de
+   carátulas»); sin conexión deja los datos como estaban. Nunca pisa un
+   título, artista o carátula editados a mano. Se apaga en **Ajustes →
+   Carátula automática**.
 5. Elige el **estilo de baile** (ver abajo), extras (cuánto de notas de punto,
    paredes, bombas, arcos y cadenas) y colores. En la tarjeta **«Escenario»**
    eliges el escenario con su foto en grande y las miniaturas desplazables
@@ -60,8 +65,9 @@ sin partir palabras.
    ver abajo). En la tarjeta **«Colores»**, el interruptor
    **«Colores de la carátula»** aplica a sables, luces y paredes los colores
    detectados de la portada elegida; al desactivarlo vuelven tus colores
-   manuales o la paleta elegida (Clásico, Neón, Synthwave, Fuego o Carátula),
-   y tocando una fila cambias ese color.
+   manuales o la paleta elegida (Clásico, Neón, Synthwave, Fuego, Carátula y,
+   deslizando la fila, el resto de paletas propias y las que trae Beat Saber
+   por defecto), y tocando una fila cambias ese color.
 6. **Crear mapa**: convierte el audio a OGG, genera las notas, el show de luces, los colores
    y la portada (la elegida en el buscador o la generada).
 7. Si has elegido la carpeta **CustomLevels** (ver abajo), el mapa se instala solo:
@@ -117,15 +123,24 @@ generado con él.
 - **Ritmo**: autocorrelación de los golpes para el BPM aproximado. Después se recorre la
   canción entera para afinar BPM y fase (prefiere BPM enteros). Se añade un silencio
   inicial de menos de un beat para que los golpes caigan en beats enteros del mapa.
-- **Cuándo**: se puntúa cada posición de la rejilla (1, 1/2 o 1/4 de beat según la
-  dificultad) por la fuerza del golpe y la energía de la parte. Se eligen las mejores
-  respetando una separación mínima y unas notas por segundo objetivo. Los silencios
-  quedan sin notas y se rellenan los huecos largos mientras suena música.
+- **Cuándo** (cortes más al ritmo, v1.0.1): el oído escucha por bandas —golpe
+  total, melodía/voz (~250-3400 Hz, normalizada por su cuenta) y agudos—, así
+  una nota cantada también es momento de corte aunque no haya golpe fuerte.
+  Cada posición de la rejilla (1, 1/2 o 1/4 de beat según la dificultad) se
+  puntúa por esa fuerza, la energía de la sección, el acento del compás (el
+  primer tiempo manda; la síncopa de cuarto de beat solo entra si la música
+  la marca) y el principio de frase (entrada tras pausa o subida clara de
+  energía). El cupo de notas se reparte por frases de 4 compases según su
+  energía: la parte suave respira y el estribillo aprieta. Los silencios y
+  los colchones suaves sin golpes quedan sin notas inventadas; los huecos
+  largos solo se rellenan donde la música marca algo.
 - **Flow**: cada mano alterna golpe de derecha (abajo, o lateral hacia dentro) y revés
   (arriba, o lateral hacia fuera). Cada corte vuelve por el camino contrario al anterior
   o se desvía como mucho 45° (90° en Experto+). Tras una pausa, la mano vuelve a cortar
   hacia abajo.
-- **Posiciones**: cada nota aparece cerca de donde quedó la mano tras el corte anterior
+- **Posiciones**: la mano sigue a la melodía (centroide espectral de la banda
+  media): si la línea sube, el corte tiende a la fila de arriba; si baja, a
+  la de abajo. Cada nota aparece cerca de donde quedó la mano tras el corte anterior
   (después de un corte hacia abajo, la siguiente sale abajo; después de uno hacia arriba,
   arriba). Rojo siempre a la izquierda y azul a la derecha. La fila del medio solo se usa
   en las columnas exteriores.
@@ -295,6 +310,19 @@ no desde un .zip.
 
 ### Buscador de carátulas
 
+En «Crear mapas», al seleccionar la música (desde archivo o desde «Música»)
+la búsqueda es **automática**: con el título/artista leídos, el nombre del
+archivo si falta alguno y la duración, se consulta Deezer/iTunes y solo se
+aplica sola una coincidencia clara y segura (título y artista encajan muy
+bien, la duración acompaña, no es un remix/directo/karaoke de la original y
+no hay otra canción distinta casi igual de probable). Entonces se ponen la
+carátula (JPEG cuadrado 512×512, como la ventana manual), el título y el
+artista correctos, con un aviso discreto de una línea bajo la tarjeta. Si
+hay duda no se toca nada; sin resultados o sin conexión tampoco, sin error
+bloqueante. Lo editado a mano en esa canción nunca se sobrescribe. El
+interruptor está en **Ajustes → Carátula automática** (activado por defecto
+y recordado entre sesiones).
+
 En la ficha de una canción instalada («Modificar música») y en «Crear mapas»,
 tocar la **carátula junto al audio** (con un ✎) abre una **ventana flotante**
 que busca la portada por título y artista —editables antes de
@@ -325,9 +353,18 @@ de un solo color) y paredes con un tercer tono si lo hay. Los colores se
 hacen vivos aunque la portada sea oscura, para que se vean en el juego. Se
 activan con el interruptor **«Colores de la carátula»** (o tocando la paleta
 **Carátula**); al desactivarlo recuperas los colores manuales o la paleta
-que tenías. Las paletas **Clásico**, **Neón**, **Synthwave** y **Fuego** se
-eligen en la misma tarjeta, y tocando una fila (Sable izquierdo, Sable
-derecho, Luces A, Luces B, Paredes) cambias ese color.
+que tenías. Las paletas se eligen en la misma tarjeta, en una fila
+deslizable: primero **Clásico**, **Neón**, **Synthwave**, **Fuego** y
+**Carátula**, y deslizando, el resto de paletas propias (**Hielo**,
+**Matrix**, **Atardecer**, **Oro y plata**) y las que trae Beat Saber por
+defecto con sus colores exactos de sables, luces, paredes y boost
+(**Origins**, **K/DA**, **Crab Rave**, **Rocket**, **Green Day**,
+**Timbaland**, **FitBeat**, **Linkin Park**, **BTS**, **Kaleidoscope**,
+**Interscope**, **Skrillex**, **Billie Eilish**, **Spooky**, **Lady Gaga** y
+**Noir**; **Clásico** ya es **The First** del juego, con las luces corregidas
+a sus valores). En Modificar están las mismas paletas. Tocando una fila
+(Sable izquierdo, Sable derecho, Luces A, Luces B, Paredes) cambias ese
+color.
 
 ### Cómo se generan las luces
 

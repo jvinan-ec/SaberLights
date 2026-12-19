@@ -30,14 +30,15 @@ import java.util.Date
 
 /**
  * «Ajustes»: carpeta CustomLevels e instalación automática, biblioteca de
- * música del dispositivo, notificaciones y actualizaciones. La intensidad,
+ * música del dispositivo, carátula automática, notificaciones y
+ * actualizaciones. La intensidad,
  * los colores, los extras y el estilo de baile se editan en «Crear mapas»
  * (aquí se repetían y se quitaron en la v0.15.10); sus valores guardados se
  * conservan. Todo lo que hay aquí hace algo real y se recuerda entre
  * sesiones.
  */
 @Composable
-fun SettingsTab(vm: MainViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel) {
+fun SettingsTab(vm: MainViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel, createVm: CreateViewModel) {
     val st by vm.state.collectAsStateWithLifecycle()
     val busy = st.busy != null
 
@@ -51,6 +52,8 @@ fun SettingsTab(vm: MainViewModel, musicVm: MusicViewModel, wifiVm: WifiViewMode
         )
 
         MusicLibrarySection(musicVm)
+
+        AutoCoverSection(createVm)
 
         NotificationsSection(wifiVm)
 
@@ -228,6 +231,33 @@ private fun NotificationsSection(wifiVm: WifiViewModel) {
             onToggle = wifiVm::setNotificationSoundEnabled,
             title = "Sonido de los avisos",
             detail = "Tono de éxito o de error, además del aviso en pantalla.",
+        )
+    }
+}
+
+/**
+ * «Carátula automática»: al elegir la música en Crear, la app busca sola
+ * en Deezer/iTunes y, solo si la coincidencia es clara, pone la carátula,
+ * el título y el artista. Aquí se apaga si Jonathan prefiere elegir a mano.
+ */
+@Composable
+private fun AutoCoverSection(createVm: CreateViewModel) {
+    val st by createVm.state.collectAsStateWithLifecycle()
+    Section(
+        "Carátula automática",
+        help = "Al seleccionar la música en «Crear mapas», la app la busca sola " +
+            "en Deezer e iTunes. Solo si la coincidencia es clara y segura " +
+            "actualiza la carátula, el título y el artista; si hay varias " +
+            "parecidas, no toca nada y eliges tú con el botón + de la tarjeta " +
+            "de música. Nunca pisa un título, artista o carátula que hayas " +
+            "editado a mano, y sin conexión deja los datos como estaban.",
+    ) {
+        SwitchRow(
+            checked = st.autoCoverEnabled,
+            enabled = true,
+            onToggle = createVm::setAutoCoverEnabled,
+            title = "Buscar carátula, título y artista al elegir la música",
+            detail = "Solo se aplica si la coincidencia es segura; ante la duda, no toca nada.",
         )
     }
 }

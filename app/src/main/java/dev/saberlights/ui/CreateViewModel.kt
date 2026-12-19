@@ -12,6 +12,8 @@ import dev.saberlights.android.CoverColorsExtractor
 import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.PcmAudio
 import dev.saberlights.android.VorbisEncoder
+import dev.saberlights.android.CoverSearchClient
+import dev.saberlights.core.AutoCoverLogic
 import dev.saberlights.core.CoverCandidate
 import dev.saberlights.core.Trim
 import dev.saberlights.core.TrimSpec
@@ -35,6 +37,7 @@ import dev.saberlights.core.mapping.SongMeta
 import dev.saberlights.core.preview.MapPreview
 import dev.saberlights.core.preview.MapPreviewReader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -77,6 +80,10 @@ data class CreateState(
     val coverJpeg: ByteArray? = null,
     /** Qué carátula se eligió (álbum · fuente), para mostrarlo en Crear. */
     val coverLabel: String? = null,
+    /** Buscar sola carátula, título y artista al elegir la música. */
+    val autoCoverEnabled: Boolean = true,
+    /** Aviso discreto de la búsqueda automática (una línea bajo la tarjeta). */
+    val autoCoverNotice: String? = null,
     /** Colores propuestos a juego con la carátula (elegida o la de la canción). */
     val coverColors: MapColors? = null,
     /** Recorte de la música para el mapa: solo entra el trozo elegido. */
@@ -132,6 +139,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             arcs = amount("extrasArcsAmount", "extrasArcsChains"),
             chains = amount("extrasChainsAmount", "extrasArcsChains"),
             advancedExtras = prefs.getBoolean("advancedExtras", false),
+            autoCoverEnabled = prefs.getBoolean("autoCoverEnabled", true),
         )
     )
     val state: StateFlow<CreateState> = _state
@@ -144,6 +152,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     private var analysis: AudioFeatures? = null
     private var grid: BeatGrid? = null
     private var output: ByteArray? = null
+    /** Canción actual: una búsqueda automática vieja nunca pisa la nueva. */
+    private var songGeneration = 0
+    private var autoCoverJob: Job? = null
+    /** Jonathan ya tocó título/artista o carátula a mano en esta canción. */
+    private var manualMetaEdited = false
+    private var manualCoverEdited = false
 
     /**
      * Elige la canción para crear el mapa. Desde la sección «Música» ya se
@@ -151,6 +165,10 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
      * y se pasan como pista; si vienen, mandan sobre los leídos aquí.
      */
     fun pickAudio(uri: Uri, titleHint: String? = null, artistHint: String? = null) {
+        val generation = ++songGeneration
+        autoCoverJob?.cancel()
+        manualMetaEdited = false
+        manualCoverEdited = false
         viewModelScope.launch {
             val keep = _state.value
             _state.value = CreateState(
@@ -159,6 +177,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                 environment = keep.environment, scenarioId = keep.scenarioId,
+                autoCoverEnabled = keep.autoCoverEnabled,
             )
             pcm = null; analysis = null; grid = null; output = null
             try {
@@ -193,6 +212,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                     arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
+                    autoCoverEnabled = keep.autoCoverEnabled,
                     sourceName = name,
                     sourceUri = uri,
                     title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
@@ -203,31 +223,104 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     bpmText = fmtBpm(beatGrid.bpm),
                     coverColors = embeddedCoverColors,
                 )
+                if (generation == songGeneration) searchCoverAutomatically(generation)
             } catch (t: Throwable) {
                 _state.value = CreateState(
                     error = t.message ?: "No se pudo abrir la canción.",
                     danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
+                    autoCoverEnabled = keep.autoCoverEnabled,
                 )
             }
         }
     }
 
-    /** Guarda la carátula elegida en el buscador para el mapa nuevo. */
-    fun setCover(jpeg: ByteArray, candidate: CoverCandidate) = _state.update {
+    /** Guarda la carátula elegida a mano en el buscador para el mapa nuevo. */
+    fun setCover(jpeg: ByteArray, candidate: CoverCandidate) {
+        manualCoverEdited = true
+        _state.update {
         it.copy(
             coverJpeg = jpeg,
             coverColors = CoverColorsExtractor.fromBytes(jpeg) ?: it.coverColors,
             coverLabel = listOf(candidate.album, candidate.artist, candidate.source)
                 .filter { part -> part.isNotBlank() }.joinToString(" · "),
+            autoCoverNotice = null,
             stats = null, savedTo = null, installedTo = null, installError = null,
         )
+        }
     }
 
     /** Vuelve a la portada generada con los colores del mapa. */
-    fun clearCover() = _state.update {
-        it.copy(coverJpeg = null, coverColors = null, coverLabel = null, stats = null, savedTo = null)
+    fun clearCover() {
+        manualCoverEdited = true
+        _state.update {
+            it.copy(coverJpeg = null, coverColors = null, coverLabel = null, autoCoverNotice = null, stats = null, savedTo = null)
+        }
+    }
+
+    /** Activa o apaga la búsqueda automática; se recuerda entre sesiones. */
+    fun setAutoCoverEnabled(on: Boolean) {
+        prefs.edit().putBoolean("autoCoverEnabled", on).apply()
+        if (!on) autoCoverJob?.cancel()
+        _state.update { it.copy(autoCoverEnabled = on, autoCoverNotice = if (on) it.autoCoverNotice else null) }
+    }
+
+    /**
+     * Al elegir la música, busca sola en Deezer/iTunes. Solo si la
+     * coincidencia es clara y segura aplica carátula, título y artista;
+     * si hay duda, no hay resultados o no hay conexión, no toca nada.
+     * Nunca pisa una edición manual hecha mientras buscaba.
+     */
+    private fun searchCoverAutomatically(generation: Int) {
+        val st = _state.value
+        if (!st.autoCoverEnabled || st.title.isBlank()) return
+        val query = AutoCoverLogic.query(st.title, st.artist, st.sourceName, st.durationSec)
+        if (query.title.isBlank()) return
+        _state.update { it.copy(autoCoverNotice = "Buscando carátula automáticamente…") }
+        autoCoverJob = viewModelScope.launch {
+            try {
+                val candidates = withContext(Dispatchers.IO) {
+                    CoverSearchClient.search(query.title, query.artist)
+                }
+                val match = AutoCoverLogic.confidentMatch(
+                    query, candidates,
+                    manualEdited = manualMetaEdited || manualCoverEdited,
+                )
+                if (match == null) {
+                    if (generation == songGeneration && !manualMetaEdited && !manualCoverEdited) {
+                        _state.update {
+                            it.copy(autoCoverNotice = if (candidates.isEmpty()) null else
+                                "Sin coincidencia segura: elige la carátula con el botón +.")
+                        }
+                    }
+                    return@launch
+                }
+                val jpeg = withContext(Dispatchers.IO) {
+                    CoverSearchClient.downloadAsCoverJpeg(match)
+                }
+                if (generation != songGeneration || manualMetaEdited || manualCoverEdited ||
+                    !_state.value.autoCoverEnabled
+                ) return@launch
+                _state.update {
+                    it.copy(
+                        title = match.title.ifBlank { it.title },
+                        artist = match.artist.ifBlank { it.artist },
+                        coverJpeg = jpeg,
+                        coverColors = CoverColorsExtractor.fromBytes(jpeg) ?: it.coverColors,
+                        coverLabel = listOf(match.album, match.artist, match.source)
+                            .filter { part -> part.isNotBlank() }.joinToString(" · "),
+                        autoCoverNotice = "Carátula, título y artista actualizados automáticamente · ${match.source}",
+                        stats = null, savedTo = null, installedTo = null, installError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                // Sin conexión o catálogo caído: datos y portada como estaban.
+                if (generation == songGeneration) {
+                    _state.update { it.copy(autoCoverNotice = null) }
+                }
+            }
+        }
     }
 
     fun setTrimEnabled(on: Boolean) = _state.update {
@@ -246,8 +339,14 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(trimFadeSec = sec, stats = null, savedTo = null, installedTo = null, installError = null)
     }
 
-    fun setTitle(v: String) = _state.update { it.copy(title = v, stats = null, savedTo = null, installedTo = null, installError = null) }
-    fun setArtist(v: String) = _state.update { it.copy(artist = v, stats = null, savedTo = null, installedTo = null, installError = null) }
+    fun setTitle(v: String) {
+        manualMetaEdited = true
+        _state.update { it.copy(title = v, autoCoverNotice = null, stats = null, savedTo = null, installedTo = null, installError = null) }
+    }
+    fun setArtist(v: String) {
+        manualMetaEdited = true
+        _state.update { it.copy(artist = v, autoCoverNotice = null, stats = null, savedTo = null, installedTo = null, installError = null) }
+    }
     fun setBpmText(v: String) = _state.update { it.copy(bpmText = v, stats = null, savedTo = null, installedTo = null, installError = null) }
     fun setEnvironment(v: String) {
         prefs.edit().putString("createEnvironment", v).remove("createScenarioId").apply()
