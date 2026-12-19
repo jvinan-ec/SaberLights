@@ -227,7 +227,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Vuelve a la portada generada con los colores del mapa. */
     fun clearCover() = _state.update {
-        it.copy(coverJpeg = null, coverLabel = null, stats = null, savedTo = null)
+        it.copy(coverJpeg = null, coverColors = null, coverLabel = null, stats = null, savedTo = null)
     }
 
     fun setTrimEnabled(on: Boolean) = _state.update {

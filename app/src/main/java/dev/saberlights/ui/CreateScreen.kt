@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -161,103 +162,140 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             },
         )
 
-        // Zona avatar del prototipo: carátula, título/artista, onda y botones verdes.
-        GlassCard(Modifier.fillMaxWidth()) {
-            var editingMeta by remember(st.sourceUri) { mutableStateOf(false) }
-            var draftTitle by remember(st.sourceUri) { mutableStateOf(st.title) }
-            var draftArtist by remember(st.sourceUri) { mutableStateOf(st.artist) }
-            val coverSize = if (quest) 140.dp else 104.dp
-            Row(verticalAlignment = Alignment.Top) {
-                // Sin etiqueta «Canción»: la carátula ocupa ese espacio, más grande.
-                TappableCover(
-                    cover = st.coverJpeg,
-                    enabled = !busy,
-                    onClick = { coverDialog = true },
-                    modifier = Modifier.size(coverSize),
-                    playing = coverPlaying,
-                    onPlayToggle = { playToggle++ },
-                    showEditBadge = false,
-                    circular = true,
+        // Zona de música como la imagen de Jonathan: tarjeta con degradado
+        // celeste a violeta, esquinas redondeadas y borde claro fino. Sin el
+        // texto «CANCIÓN» de la imagen, para que la carátula sea más grande;
+        // el play sigue en el centro de la carátula y debajo van la onda
+        // tocable (no la barra lineal de la imagen) y la duración/tiempo.
+        val songShape = RoundedCornerShape(20.dp)
+        // El degradado sale de los colores dominantes de la carátula (los
+        // mismos que detecta «Colores de la carátula»), oscurecidos un poco
+        // para que el texto blanco se lea; al cambiar la carátula se
+        // actualiza solo. Sin carátula o sin colores detectados, reserva
+        // celeste a violeta como la imagen.
+        val songGradient = st.coverColors?.let { cc ->
+            listOf(cc.saberLeft, cc.saberRight).map { c ->
+                Color(c.r * 0.72f, c.g * 0.72f, c.b * 0.72f)
+            }
+        } ?: listOf(Color(0xFF1FA8C9), Color(0xFF4A7DE0), Color(0xFF7B3FE4))
+        Box(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = if (quest) 24.dp else 14.dp, vertical = 14.dp)
+                .clip(songShape)
+                .background(
+Brush.horizontalGradient(songGradient)
                 )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    if (editingMeta) {
-                        // Edición en el mismo sitio: canción arriba, artista abajo.
-                        OutlinedTextField(
-                            value = draftTitle, onValueChange = { draftTitle = it },
-                            label = { Text("Canción") },
-                            singleLine = true, enabled = !busy,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = draftArtist, onValueChange = { draftArtist = it },
-                            label = { Text("Artista") },
-                            singleLine = true, enabled = !busy,
-                            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassPill("✓ Guardar", selected = true, enabled = !busy) {
-                                vm.setTitle(draftTitle.trim())
-                                vm.setArtist(draftArtist.trim())
-                                editingMeta = false
-                            }
-                            GlassPill("✕ Cancelar", selected = false, enabled = !busy) {
-                                draftTitle = st.title
-                                draftArtist = st.artist
-                                editingMeta = false
-                            }
-                        }
-                    } else {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Text(
-                                        st.title.ifBlank { "Sin título" },
-                                        fontSize = if (quest) 26.sp else 20.sp,
-                                        lineHeight = if (quest) 30.sp else 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        maxLines = 2,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "${fmtDuration(playerPositionMs / 1000.0)} / ${fmtDuration(st.durationSec)}",
-                                        fontSize = if (quest) 18.sp else 14.sp,
-                                        color = Color(0xFFC9CED6),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    st.artist.ifBlank { "Artista desconocido" },
-                                    fontSize = if (quest) 19.sp else 15.sp,
-                                    color = Color(0xFF9AA1AA),
-                                    maxLines = 1,
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            // Botón discreto para cambiar de canción.
-                            Box(
-                                Modifier.size(if (quest) 52.dp else 38.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(ProtoPill)
-                                    .border(1.dp, ProtoDivider, RoundedCornerShape(6.dp))
-                                    .clickable(enabled = !busy) {
-                                        openLauncher.launch(arrayOf("audio/*", "application/ogg"))
-                                    },
-                                contentAlignment = Alignment.Center,
+                .border(1.5.dp, Color.White.copy(alpha = 0.55f), songShape),
+        ) {
+            Column(
+                Modifier.padding(
+                    horizontal = if (quest) 24.dp else 18.dp,
+                    vertical = if (quest) 22.dp else 18.dp,
+                )
+            ) {
+                var editingMeta by remember(st.sourceUri) { mutableStateOf(false) }
+                var draftTitle by remember(st.sourceUri) { mutableStateOf(st.title) }
+                var draftArtist by remember(st.sourceUri) { mutableStateOf(st.artist) }
+                val coverSize = if (quest) 168.dp else 124.dp
+                Row(verticalAlignment = Alignment.Top) {
+                    TappableCover(
+                        cover = st.coverJpeg,
+                        enabled = !busy,
+                        onClick = { coverDialog = true },
+                        modifier = Modifier.size(coverSize),
+                        playing = coverPlaying,
+                        onPlayToggle = { playToggle++ },
+                        showEditBadge = false,
+                        circular = false,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        if (editingMeta) {
+                            // Edición en el mismo sitio: canción arriba, artista
+                            // abajo, sobre fondo oscuro translúcido para leerse
+                            // bien encima del degradado.
+                            Column(
+                                Modifier.clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.35f))
+                                    .padding(10.dp)
                             ) {
-                                Text("♫", color = Color.White, fontSize = if (quest) 23.sp else 18.sp)
+                                OutlinedTextField(
+                                    value = draftTitle, onValueChange = { draftTitle = it },
+                                    label = { Text("Canción") },
+                                    singleLine = true, enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = draftArtist, onValueChange = { draftArtist = it },
+                                    label = { Text("Artista") },
+                                    singleLine = true, enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GlassPill("✓ Guardar", selected = true, enabled = !busy) {
+                                        vm.setTitle(draftTitle.trim())
+                                        vm.setArtist(draftArtist.trim())
+                                        editingMeta = false
+                                    }
+                                    GlassPill("✕ Cancelar", selected = false, enabled = !busy) {
+                                        draftTitle = st.title
+                                        draftArtist = st.artist
+                                        editingMeta = false
+                                    }
+                                }
                             }
+                        } else {
+                            Text(
+                                st.title.ifBlank { "Sin título" },
+                                fontSize = if (quest) 30.sp else 24.sp,
+                                lineHeight = if (quest) 34.sp else 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 2,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                st.artist.ifBlank { "Artista desconocido" },
+                                fontSize = if (quest) 21.sp else 17.sp,
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "${fmtDuration(playerPositionMs / 1000.0)} / " +
+                                    "Duración ${fmtDuration(st.durationSec)}",
+                                fontSize = if (quest) 18.sp else 15.sp,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(14.dp))
+                st.sourceUri?.let { uri ->
+                    AudioPlayerRow(
+                        uri,
+                        toggleSignal = playToggle,
+                        onPlayingChanged = { coverPlaying = it },
+                        onPositionChanged = { playerPositionMs = it },
+                        segmentStartMs = (st.trimStartSec * 1000).toInt(),
+                        segmentEndMs = (st.trimEndSec * 1000).toInt(),
+                        segmentSignal = segmentSignal,
+                        waveform = true,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                // Fila inferior como las pastillas de la imagen: botones
+                // verdes de carátula, editar título y recortar a la
+                // izquierda, y «Elegir otra canción» translúcida a la derecha.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     GreenActionButton("+", !busy) { coverDialog = true }
                     GreenActionButton("✎", !busy) {
                         draftTitle = st.title
@@ -265,21 +303,26 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                         editingMeta = true
                     }
                     GreenActionButton("✂", !busy) { audioDialog = true }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    st.sourceUri?.let { uri ->
-                        AudioPlayerRow(
-                            uri,
-                            toggleSignal = playToggle,
-                            onPlayingChanged = { coverPlaying = it },
-                            onPositionChanged = { playerPositionMs = it },
-                            segmentStartMs = (st.trimStartSec * 1000).toInt(),
-                            segmentEndMs = (st.trimEndSec * 1000).toInt(),
-                            segmentSignal = segmentSignal,
-                            waveform = true,
+                    Spacer(Modifier.weight(1f))
+                    val pickShape = RoundedCornerShape(50)
+                    Box(
+                        Modifier.heightIn(min = if (quest) 56.dp else 44.dp)
+                            .clip(pickShape)
+                            .background(Color.White.copy(alpha = 0.22f))
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), pickShape)
+                            .clickable(enabled = !busy) {
+                                openLauncher.launch(arrayOf("audio/*", "application/ogg"))
+                            }
+                            .padding(horizontal = if (quest) 20.dp else 10.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Elegir otra canción",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (quest) 18.sp else 13.sp,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -333,7 +376,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
             IntensityRow(
                 intensity = style.intensity,
                 enabled = !busy && !styleBusy,
@@ -787,7 +829,7 @@ private fun LabeledPillRow(label: String, pills: @Composable () -> Unit) {
 private fun GreenActionButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(4.dp)
     Box(
-        Modifier.size(width = if (LocalQuestUi.current) 68.dp else 52.dp, height = if (LocalQuestUi.current) 54.dp else 40.dp)
+        Modifier.size(width = if (LocalQuestUi.current) 64.dp else 40.dp, height = if (LocalQuestUi.current) 56.dp else 44.dp)
             .clip(shape)
             .background(if (enabled) MintGreen else Color(0xFF23272E))
             .clickable(enabled = enabled) { onClick() },

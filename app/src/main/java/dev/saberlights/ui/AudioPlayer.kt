@@ -234,7 +234,7 @@ internal fun AudioPlayerRow(
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             if (played) listOf(Color(0xFF7CF2B0), Color(0xFF55D6E8))
-                            else listOf(Color(0xFF4A5058), Color(0xFF343A42))
+                            else listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.35f))
                         ),
                         topLeft = Offset(i * gap + (gap - barW) / 2, (size.height - h) / 2),
                         size = Size(barW, h),

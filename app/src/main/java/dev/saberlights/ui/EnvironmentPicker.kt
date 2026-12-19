@@ -658,7 +658,11 @@ internal fun ScenarioHero(
     }
 }
 
-/** Barra de intensidad de luces en una línea: etiqueta y tres pastillas. */
+/**
+ * Intensidad de luces igual que Dificultad y Sables (pedido de Jonathan):
+ * arriba el texto «Intensidad de luces» y debajo la selección
+ * Suave/Normal/Intenso en pastillas, en dos filas y no en una línea.
+ */
 @Composable
 internal fun IntensityRow(
     intensity: Intensity,
@@ -666,40 +670,39 @@ internal fun IntensityRow(
     onIntensity: (Intensity) -> Unit,
 ) {
     val quest = LocalQuestUi.current
+    Spacer(Modifier.height(12.dp))
+    Text(
+        "Intensidad de luces",
+        fontSize = if (quest) 19.sp else 15.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+        maxLines = 1,
+        softWrap = false,
+    )
+    Spacer(Modifier.height(8.dp))
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(ProtoPill)
-            .border(1.dp, ProtoDivider, RoundedCornerShape(8.dp))
-            .padding(4.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            "Intensidad de luces",
-            color = Color.White,
-            fontWeight = FontWeight.Medium,
-            fontSize = if (quest) 17.sp else 12.sp,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.weight(1.25f),
-        )
         Intensity.entries.forEach { i ->
             val sel = intensity == i
-            val pShape = RoundedCornerShape(50)
+            val pShape = RoundedCornerShape(8.dp)
             Box(
-                Modifier.weight(0.82f)
-                    .heightIn(min = if (quest) 56.dp else 38.dp)
+                Modifier.weight(1f)
+                    .heightIn(min = if (quest) 60.dp else 42.dp)
                     .clip(pShape)
-                    .background(if (sel) MintGreen else Color.Transparent)
+                    .background(if (sel) MintGreen else ProtoPill)
+                    .border(1.dp, if (sel) MintGreen else ProtoDivider, pShape)
                     .clickable(enabled = enabled) { onIntensity(i) }
-                    .padding(horizontal = 3.dp, vertical = 7.dp),
+                    .padding(horizontal = 6.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (sel) "✓ ${i.label}" else i.label,
                     color = if (sel) MintDark else Color.White,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = if (quest) 17.sp else 12.sp,
+                    fontSize = if (quest) 17.sp else 14.sp,
                     maxLines = 1,
                     softWrap = false,
                 )

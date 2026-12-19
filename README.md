@@ -13,12 +13,15 @@ apariencia anterior: una sola columna continua sobre negro casi puro
 (#0B0D10), sin tarjetas flotantes azul marino. Encabezado negro plano con
 casa, «Crear mapas», ayuda y menú de tres rayitas; bloque de escenario a
 todo el ancho, pegado a los bordes, con nombre sobre la foto, flechas en
-círculos translúcidos, puntitos de paginación y miniaturas; franja negra de
-canción con carátula circular de borde degradado y play en el centro,
-título/artista, tiempo a la derecha del título, onda debajo y botones verde
-menta rectangulares (cambiar carátula, editar título/artista y recortar);
+círculos translúcidos, puntitos de paginación y miniaturas; tarjeta de
+música con degradado de los colores dominantes de la carátula (celeste a
+violeta de reserva si no hay carátula), carátula grande sin el texto
+«CANCIÓN» y con play en el centro, título/artista, duración/tiempo, onda
+tocable debajo y fila inferior con botones verdes (cambiar carátula, editar
+título/artista y recortar) y «Elegir otra canción»;
 bloques oscuros separados por líneas finas para dificultad, intensidad de
-luces y sables, con la opción elegida en verde menta; **Colores** en tarjeta
+luces (texto arriba y selección debajo, como sables) y sables, con la
+opción elegida en verde menta; **Colores** en tarjeta
 interior gris muy oscura tipo publicación; **Extras** como avanzado
 desplegable (con el estilo de baile dentro; apagado, todo en normal) y botón
 verde menta grande **«Crear mapa»** tipo «Post», con el aviso de CustomLevels
@@ -633,4 +636,4 @@ app/src/test/      Tests del núcleo
 ```
 
 
-La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, carátula circular con borde degradado y play en el centro, botones verde menta rectangulares, onda bajo el título, bloques con líneas finas para dificultad/intensidad/sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».
+La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, tarjeta de música con degradado de los colores de la carátula y carátula grande con play en el centro, onda tocable, bloques con líneas finas para dificultad, intensidad de luces en dos filas y sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».
