@@ -93,7 +93,7 @@ object AudioAnalyzer {
         val centroid = FloatArray(frames)
         val duration = samples.size.toDouble() / sampleRate
         val latency = (FFT_SIZE / 2 + HOP_SIZE / 2).toDouble() / sampleRate
-        if (frames == 0) return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, latency, mid, high, centroid)
+        if (frames == 0) return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency)
 
         val window = FloatArray(FFT_SIZE) { (0.5 - 0.5 * cos(2 * PI * it / FFT_SIZE)).toFloat() }
         val re = FloatArray(FFT_SIZE)
@@ -167,7 +167,7 @@ object AudioAnalyzer {
         normalize(low, 0.98)
         smooth(centroid, 5)
         progress(1f)
-        return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, latency, mid, high, centroid)
+        return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency)
     }
 
     /** Resta la media local y recorta a >= 0: deja solo los picos que destacan. */

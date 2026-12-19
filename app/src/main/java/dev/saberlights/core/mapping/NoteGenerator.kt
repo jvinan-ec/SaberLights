@@ -208,11 +208,11 @@ class NoteGenerator(
                     phraseBonus *= 0.4 + 0.6 * e
                 }
                 val rise = if (f.centroid.isEmpty()) 0.0 else
-                    ((f.valueAt(f.centroid, t + 0.18) - f.valueAt(f.centroid, t - 0.18)).toDouble() * 2.5)
+                    ((f.valueAt(f.centroid, t + 0.18) - f.valueAt(f.centroid, t - 0.18)).toDouble() * 4.0)
                         .coerceIn(-1.0, 1.0)
                 cands += Candidate(
                     beat, t,
-                    strength * (0.30 + 0.70 * section) * accent + bonus * e + phraseBonus,
+                    strength * (0.30 + 0.70 * section) * accent + bonus * e * min(1.0, strength * 2.5) + phraseBonus,
                     rise,
                 )
             }
@@ -236,37 +236,45 @@ class NoteGenerator(
             return (a == null || t - a >= gap - 1e-6) && (b == null || b - t >= gap - 1e-6)
         }
         val byWeight = cands.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })
+        val windowBeats = 16.0
+        val windowTaken = HashMap<Int, Int>()
         fun take(c: Candidate): Boolean {
             if (chosen.size >= target || c.weight < 0.05 || c.time in chosenTimes) return false
             if (!fits(c.time, noteGap)) return false
             chosenTimes += c.time; chosen += c
+            val w = (c.beat / windowBeats).toInt()
+            windowTaken[w] = (windowTaken[w] ?: 0) + 1
             return true
         }
         // Reparto por frases de 4 compases: cada ventana recibe notas según
         // su energía, así la densidad respira en lo suave y aprieta en el
         // estribillo en vez de gastar todo el cupo en la parte fuerte.
-        val windowBeats = 16.0
         val windows = cands.groupBy { (it.beat / windowBeats).toInt() }
         val windowShare = windows.mapValues { (_, cs) ->
             val e = cs.sumOf { energy(f, it.time, 3.0) } / cs.size
-            cs.size * (0.30 + 0.70 * e)
+            cs.size * (0.15 + 0.85 * e)
         }
         val totalShare = windowShare.values.sum()
-        if (totalShare > 0) {
-            for ((w, cs) in windows) {
-                val quota = (target * windowShare.getValue(w) / totalShare).toInt()
-                var taken = 0
-                for (c in cs.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })) {
-                    if (taken >= quota) break
-                    if (take(c)) taken++
-                }
+        val windowQuota = if (totalShare > 0) windows.keys.associateWith {
+            (target * windowShare.getValue(it) / totalShare).toInt()
+        } else emptyMap()
+        for ((w, cs) in windows) {
+            val quota = windowQuota[w] ?: 0
+            var taken = 0
+            for (c in cs.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })) {
+                if (taken >= quota) break
+                if (take(c)) taken++
             }
         }
-        // El cupo que sobre (ventanas sin candidatos suficientes) va a los
-        // momentos más fuertes que queden, como antes.
+        // El cupo que sobre va a los momentos más fuertes que queden, pero
+        // sin rellenar una ventana suave por encima de su cuota: si no, el
+        // reparto por energía se deshace y todo vuelve a sonar igual de denso.
         for (c in byWeight) {
             if (chosen.size >= target) break
             if (c.weight < 0.05) break
+            val w = (c.beat / windowBeats).toInt()
+            val quota = windowQuota[w] ?: Int.MAX_VALUE
+            if ((windowTaken[w] ?: 0) >= quota + 1) continue
             take(c)
         }
 
@@ -448,7 +456,7 @@ class NoteGenerator(
         w *= when (y) { 2 -> 0.55 * style.top * dance.top; 1 -> 0.6; else -> 1.0 / (style.top * dance.top) }
         // La mano sigue a la melodía: si la línea sube, el corte tiende a
         // la fila de arriba; si baja, a la de abajo. Suave, sin romper flow.
-        if (rise != 0.0) w *= exp(rise * (y - 1) * 1.1)
+        if (rise != 0.0) w *= exp(rise * (y - 1) * 2.6)
         if (dance.sideSteps) {
             // Latino: paso fuera en los beats enteros, dentro en los medios.
             val onBeat = abs(beat - Math.round(beat)) < 1e-6

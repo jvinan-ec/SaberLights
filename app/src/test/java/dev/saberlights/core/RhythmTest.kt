@@ -149,11 +149,11 @@ class RhythmTest {
             mid = peaks(0.5, 2.0, 62.0, 0.8f),
             centroid = centroid,
         )
-        // Línea que sube y baja en frases de 8 s, frente a su espejo.
+        // Línea que sube en frases de 8 s, frente a su espejo que baja.
         val rising = NoteGenerator().generate(
-            song { t -> (0.15 + 0.7 * ((t % 16.0) / 16.0)).toFloat() }, bpm, MapDifficulty.EXPERT)
+            song { t -> (0.15 + 0.7 * ((t % 8.0) / 8.0)).toFloat() }, bpm, MapDifficulty.EXPERT)
         val falling = NoteGenerator().generate(
-            song { t -> (0.85 - 0.7 * ((t % 16.0) / 16.0)).toFloat() }, bpm, MapDifficulty.EXPERT)
+            song { t -> (0.85 - 0.7 * ((t % 8.0) / 8.0)).toFloat() }, bpm, MapDifficulty.EXPERT)
         val avgRise = rising.map { it.y }.average()
         val avgFall = falling.map { it.y }.average()
         assertTrue("sube $avgRise, baja $avgFall", avgRise > avgFall + 0.08)
