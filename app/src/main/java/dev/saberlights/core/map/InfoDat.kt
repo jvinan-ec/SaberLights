@@ -13,7 +13,12 @@ data class DifficultyRef(
     val difficulty: String,
     val fileName: String,
 ) {
-    val label get() = if (characteristic == "Standard") difficulty else "$difficulty ($characteristic)"
+    val label: String
+        get() = when (characteristic) {
+            "Standard" -> difficulty
+            "OneSaber" -> "$difficulty · un sable"
+            else -> "$difficulty ($characteristic)"
+        }
 }
 
 /** Info.dat en formato v2 (el que usan BeatSage y la mayoría de mapas v2/v3). */
@@ -159,26 +164,37 @@ class InfoDat private constructor(val root: JsonObject) {
             }
         }
 
-    /** Características que no son el conjunto estándar (360, 90, Lawless…). */
+    /**
+     * Características especiales que no tratamos (360, 90, Lawless…):
+     * ni el conjunto estándar ni el de un solo sable.
+     */
     val otherCharacteristics: List<String>
         get() = root.array("_difficultyBeatmapSets")
             ?.mapNotNull { (it as? JsonObject)?.string("_beatmapCharacteristicName") }
-            ?.filter { !it.equals("Standard", ignoreCase = true) }
+            ?.filter {
+                !it.equals("Standard", ignoreCase = true) &&
+                    !it.equals("OneSaber", ignoreCase = true)
+            }
             ?.distinct()
             ?: emptyList()
 
-    private fun standardSet(create: Boolean = false): JsonObject? {
+    private fun characteristicSet(
+        characteristic: String,
+        create: Boolean = false,
+    ): JsonObject? {
         val sets = root.array("_difficultyBeatmapSets") ?: return null
         val existing = sets.firstOrNull {
             (it as? JsonObject)?.string("_beatmapCharacteristicName")
-                ?.equals("Standard", ignoreCase = true) == true
+                ?.equals(characteristic, ignoreCase = true) == true
         } as? JsonObject
         if (existing != null || !create) return existing
         val created = jsonObj(
-            "_beatmapCharacteristicName" to "Standard",
+            "_beatmapCharacteristicName" to characteristic,
             "_difficultyBeatmaps" to emptyList<Any>(),
         )
-        sets.add(0, created)
+        // El estándar va primero; los demás conjuntos, detrás.
+        if (characteristic.equals("Standard", ignoreCase = true)) sets.add(0, created)
+        else sets.add(created)
         return created
     }
 
@@ -187,8 +203,17 @@ class InfoDat private constructor(val root: JsonObject) {
      * heredando índices de entorno/color de una dificultad estándar ya
      * presente si los hubiera. Los demás conjuntos no se tocan.
      */
-    fun addStandardDifficulty(difficulty: String, rank: Int, fileName: String, njs: Double) {
-        val set = standardSet(create = true)
+    fun addStandardDifficulty(difficulty: String, rank: Int, fileName: String, njs: Double) =
+        addDifficulty("Standard", difficulty, rank, fileName, njs)
+
+    fun addDifficulty(
+        characteristic: String,
+        difficulty: String,
+        rank: Int,
+        fileName: String,
+        njs: Double,
+    ) {
+        val set = characteristicSet(characteristic, create = true)
             ?: throw UnsupportedMapException("El Info.dat no tiene conjuntos de dificultad.")
         val beatmaps = set.array("_difficultyBeatmaps")
             ?: JsonArray().also { set["_difficultyBeatmaps"] = it }
@@ -202,7 +227,10 @@ class InfoDat private constructor(val root: JsonObject) {
             "_noteJumpMovementSpeed" to njs,
             "_noteJumpStartBeatOffset" to 0,
         )
-        val donor = beatmaps.firstOrNull() as? JsonObject
+        val donor = (beatmaps.firstOrNull() as? JsonObject)
+            ?: root.array("_difficultyBeatmapSets")
+                ?.flatMap { ((it as? JsonObject)?.array("_difficultyBeatmaps") ?: emptyList()) }
+                ?.firstOrNull() as? JsonObject
         donor?.get("_environmentNameIdx")?.let { entry["_environmentNameIdx"] = it }
         donor?.get("_beatmapColorSchemeIdx")?.let { entry["_beatmapColorSchemeIdx"] = it }
         val insertAt = beatmaps.indexOfFirst {
@@ -215,8 +243,11 @@ class InfoDat private constructor(val root: JsonObject) {
      * Quita una dificultad del conjunto estándar y devuelve su archivo.
      * Los demás conjuntos quedan intactos.
      */
-    fun removeStandardDifficulty(difficulty: String): String? {
-        val set = standardSet() ?: return null
+    fun removeStandardDifficulty(difficulty: String): String? =
+        removeDifficulty("Standard", difficulty)
+
+    fun removeDifficulty(characteristic: String, difficulty: String): String? {
+        val set = characteristicSet(characteristic) ?: return null
         val beatmaps = set.array("_difficultyBeatmaps") ?: return null
         val index = beatmaps.indexOfFirst {
             (it as? JsonObject)?.string("_difficulty")?.equals(difficulty, ignoreCase = true) == true

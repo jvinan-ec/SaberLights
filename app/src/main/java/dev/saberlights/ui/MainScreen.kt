@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -33,10 +35,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,7 +67,7 @@ private fun environmentOptions(): List<ScenarioOption> =
     listOf(ScenarioOption(null, "Mantener el del mapa", previewEnvironment = null)) +
         officialScenarioOptions()
 
-/** Secciones de la app. El orden es el de la barra de navegación. */
+/** Secciones de la app. El orden es el del menú de tres rayitas. */
 internal enum class AppSection(val label: String, val glyph: String, val title: String, val help: String) {
     CREATE(
         "Crear", "＋", "Crear mapas",
@@ -141,10 +142,8 @@ internal enum class AppSection(val label: String, val glyph: String, val title: 
 }
 
 /**
- * Pantalla principal: navegación por secciones (Crear · Música · Modificar ·
- * Escenarios · Mis músicas · Ajustes). En pantallas anchas y en el panel de
- * Quest la barra va a la izquierda con objetivos grandes para el láser; en el
- * móvil va abajo.
+ * Pantalla principal: navegación por secciones desde el menú de tres
+ * rayitas del encabezado, sin barra inferior ni lateral.
  */
 @Composable
 fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewModel, wifiVm: WifiViewModel, tab: Int, onTab: (Int) -> Unit) {
@@ -203,92 +202,75 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                     AppSection.SETTINGS -> SettingsTab(vm, createVm, musicVm, wifiVm)
                 }
             }
-            if (wide) {
-                Row(Modifier.fillMaxSize()) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxHeight().width(if (quest) 128.dp else 96.dp),
-                    ) {
-                        Spacer(Modifier.height(12.dp))
-                        AppSection.entries.forEach { s ->
-                            NavigationRailItem(
-                                selected = s == section,
-                                onClick = { onTab(s.ordinal) },
-                                modifier = Modifier.questMinHeight(76.dp),
-                                icon = { Text(s.glyph, fontSize = if (quest) 26.sp else 22.sp) },
-                                label = {
-                                    Text(
-                                        s.label,
-                                        fontSize = if (quest) 14.sp else 12.sp,
-                                        maxLines = 2,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                        Column(
-                            Modifier
-                                .fillMaxHeight()
-                                .widthIn(max = 980.dp)
-                                .fillMaxWidth()
-                                .padding(horizontal = if (quest) 28.dp else 20.dp)
-                        ) {
-                            Header(section)
-                            Box(Modifier.weight(1f)) { content() }
-                        }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.padding(horizontal = 16.dp)) { Header(section) }
-                    Box(Modifier.weight(1f).padding(horizontal = 16.dp)) { content() }
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        AppSection.entries.forEach { s ->
-                            NavigationBarItem(
-                                selected = s == section,
-                                onClick = { onTab(s.ordinal) },
-                                icon = { Text(s.glyph, fontSize = 19.sp) },
-                                label = {
-                                    Text(
-                                        s.label,
-                                        fontSize = 9.sp,
-                                        lineHeight = 11.sp,
-                                        maxLines = 2,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    )
-                                },
-                            )
-                        }
-                    }
+            // Sin barra inferior ni lateral: las secciones viven en el
+            // menú de tres rayitas del encabezado, como el prototipo.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier.fillMaxHeight()
+                        .widthIn(max = if (wide) 980.dp else 720.dp)
+                        .fillMaxWidth()
+                ) {
+                    Header(section, onTab = onTab)
+                    Box(Modifier.weight(1f)) { content() }
                 }
             }
         }
     }
 }
 
-/** Cabecera compacta: marca, título de la sección y su ayuda tras ℹ️. */
+/** Encabezado del prototipo: título de la sección, ayuda y menú de secciones. */
 @Composable
-private fun Header(section: AppSection) {
-    Column(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(Brush.horizontalGradient(listOf(SaberRed, SaberBlue)), RoundedCornerShape(2.dp))
+private fun Header(section: AppSection, onTab: (Int) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(ProtoHeader)
+            .padding(
+                horizontal = if (LocalQuestUi.current) 28.dp else 18.dp,
+                vertical = if (LocalQuestUi.current) 16.dp else 12.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (section == AppSection.CREATE) "⌂" else section.glyph,
+            color = Color.White,
+            fontSize = if (LocalQuestUi.current) 30.sp else 24.sp,
+            fontWeight = FontWeight.Bold,
         )
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("SaberLights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    section.title,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleMedium,
-                )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            section.title,
+            fontSize = if (LocalQuestUi.current) 28.sp else 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.weight(1f),
+        )
+        HelpButton(section.title, section.help)
+        Box {
+            Box(
+                Modifier.size(if (LocalQuestUi.current) 64.dp else 48.dp)
+                    .clickable { menuOpen = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("☰", color = Color.White, fontSize = if (LocalQuestUi.current) 34.sp else 27.sp, fontWeight = FontWeight.Bold)
             }
-            HelpButton(section.title, section.help)
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                AppSection.entries.forEach { s ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "${s.glyph}  ${s.label}" + if (s == section) "  ✓" else "",
+                                color = Color.White,
+                                fontSize = if (LocalQuestUi.current) 20.sp else 16.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        onClick = { menuOpen = false; onTab(s.ordinal) },
+                    )
+                }
+            }
         }
     }
 }
@@ -303,7 +285,21 @@ internal fun HelpButton(title: String, text: String) {
             .clickable { open = true },
         contentAlignment = Alignment.Center,
     ) {
-        Text("ℹ️", fontSize = if (LocalQuestUi.current) 26.sp else 20.sp)
+        // Círculo con borde y «i» clara, como en las imágenes objetivo
+        // (el emoji ℹ️ salía como círculo gris macizo).
+        Box(
+            Modifier
+                .size(if (LocalQuestUi.current) 40.dp else 30.dp)
+                .border(1.5.dp, Color.White.copy(alpha = 0.75f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "i",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (LocalQuestUi.current) 22.sp else 17.sp,
+            )
+        }
     }
     if (open) {
         AlertDialog(
@@ -329,126 +325,169 @@ internal fun SectionColumn(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .background(ProtoBackground)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(if (LocalQuestUi.current) 20.dp else 14.dp),
+            .padding(bottom = 20.dp),
+        // Columna continua del prototipo: bloques pegados, sin huecos
+        // entre tarjetas flotantes.
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) { content() }
 }
 
 /**
- * Dificultades estándar de la canción instalada: añadir las que falten
- * (generadas con el audio y el BPM del mapa) o quitar las que sobren,
- * siempre con respaldo. Solo carpeta instalada, no .zip.
+ * Dificultades de la canción instalada, en los dos modos (dos sables y un
+ * solo sable): añadir las que falten, generadas con el audio y el BPM del
+ * mapa, o quitar las que sobren, siempre con respaldo. Solo carpeta
+ * instalada, no .zip. Los conjuntos especiales no se tocan.
  */
 @Composable
 private fun DifficultySection(st: UiState, vm: MainViewModel) {
     val summary = st.summary ?: return
     val plan = summary.difficultyPlan
-    var toAdd by remember(st.songFolderName, plan.missing) {
-        mutableStateOf<Set<MapDifficulty>>(emptySet())
-    }
-    var toRemove by remember(st.songFolderName, plan.present) {
-        mutableStateOf<Set<MapDifficulty>>(emptySet())
-    }
-    var confirmRemove by remember { mutableStateOf(false) }
     val enabled = st.busy == null
-    val remainingAfterRemove = plan.present.size - toRemove.size
+    val totalPresent = plan.present.size + plan.oneSaberPresent.size
 
     Section(
         "Dificultades",
-        help = "Añade las dificultades estándar que le falten al mapa: se generan con el audio " +
-            "y el BPM de la canción, con tus extras de paredes, bombas, arcos y cadenas, y con " +
-            "luces. Las que ya tienes no se tocan. También puedes quitar dificultades que sobren. " +
-            "Todo se guarda en la misma carpeta con copia de seguridad previa.",
+        help = "Añade las dificultades que le falten al mapa, con dos sables o " +
+            "con un solo sable: se generan con el audio y el BPM de la canción, " +
+            "con tus extras de paredes, bombas, arcos y cadenas, y con luces. " +
+            "Las que ya tienes no se tocan. También puedes quitar dificultades " +
+            "que sobren. Todo se guarda en la misma carpeta con copia de " +
+            "seguridad previa.",
     ) {
         if (plan.otherCharacteristics.isNotEmpty()) {
             Text(
                 "Este mapa también trae conjuntos especiales (${plan.otherCharacteristics.joinToString(", ")}): " +
-                    "no se tocan, esto solo trata el conjunto estándar.",
+                    "no se tocan.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
             )
             Spacer(Modifier.height(8.dp))
         }
-        MapDifficulty.entries.forEach { d ->
-            val present = d in plan.present
-            val checked = if (present) d in toRemove else d in toAdd
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .questMinHeight(64.dp)
-                    .clickable(enabled = enabled) {
-                        if (present) {
-                            toRemove = if (checked) toRemove - d else toRemove + d
-                        } else {
-                            toAdd = if (checked) toAdd - d else toAdd + d
-                        }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = checked,
-                    onCheckedChange = {
-                        if (present) {
-                            toRemove = if (checked) toRemove - d else toRemove + d
-                        } else {
-                            toAdd = if (checked) toAdd - d else toAdd + d
-                        }
-                    },
-                    enabled = enabled,
-                )
-                Column {
-                    Text(d.label)
-                    Text(
-                        when {
-                            present && checked -> "En el mapa · se quitará"
-                            present -> "En el mapa"
-                            checked -> "Falta · se añadirá"
-                            else -> "Falta"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Text("Dos sables", fontWeight = FontWeight.SemiBold)
+        DifficultySetRows(
+            keyPrefix = "standard",
+            songFolderName = st.songFolderName,
+            present = plan.present,
+            missing = plan.missing,
+            totalPresent = totalPresent,
+            enabled = enabled,
+            allPresentText = "El mapa ya tiene las cinco dificultades de dos sables.",
+            onAdd = { vm.addDifficulties(it) },
+            onRemove = { vm.removeDifficulties(it) },
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("Un solo sable", fontWeight = FontWeight.SemiBold)
+        DifficultySetRows(
+            keyPrefix = "onesaber",
+            songFolderName = st.songFolderName,
+            present = plan.oneSaberPresent,
+            missing = plan.oneSaberMissing,
+            totalPresent = totalPresent,
+            enabled = enabled,
+            allPresentText = "El mapa ya tiene las cinco dificultades de un solo sable.",
+            onAdd = { vm.addDifficulties(it, oneSaber = true) },
+            onRemove = { vm.removeDifficulties(it, oneSaber = true) },
+        )
+    }
+}
+
+/** Filas de un conjunto de dificultades (un modo) con añadir/quitar. */
+@Composable
+private fun DifficultySetRows(
+    keyPrefix: String,
+    songFolderName: String?,
+    present: List<MapDifficulty>,
+    missing: List<MapDifficulty>,
+    totalPresent: Int,
+    enabled: Boolean,
+    allPresentText: String,
+    onAdd: (Set<MapDifficulty>) -> Unit,
+    onRemove: (Set<MapDifficulty>) -> Unit,
+) {
+    var toAdd by remember(keyPrefix, songFolderName, missing) {
+        mutableStateOf<Set<MapDifficulty>>(emptySet())
+    }
+    var toRemove by remember(keyPrefix, songFolderName, present) {
+        mutableStateOf<Set<MapDifficulty>>(emptySet())
+    }
+    var confirmRemove by remember(keyPrefix) { mutableStateOf(false) }
+    val remainingAfterRemove = totalPresent - toRemove.size
+
+    MapDifficulty.entries.forEach { d ->
+        val isPresent = d in present
+        val checked = if (isPresent) d in toRemove else d in toAdd
+        fun toggle() {
+            if (isPresent) {
+                toRemove = if (checked) toRemove - d else toRemove + d
+            } else {
+                toAdd = if (checked) toAdd - d else toAdd + d
             }
         }
-        if (plan.missing.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { vm.addDifficulties(toAdd) },
-                enabled = enabled && toAdd.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text("Añadir seleccionadas") }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { vm.addDifficulties(plan.missing.toSet()) },
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .questMinHeight(64.dp)
+                .clickable(enabled = enabled) { toggle() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = { toggle() },
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text("Añadir todas las que faltan") }
-        } else {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "El mapa ya tiene las cinco dificultades estándar.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        if (toRemove.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            if (remainingAfterRemove < 1) {
+            Column {
+                Text(d.label)
                 Text(
-                    "Debe quedar al menos una dificultad: desmarca alguna para poder quitar el resto.",
+                    when {
+                        isPresent && checked -> "En el mapa · se quitará"
+                        isPresent -> "En el mapa"
+                        checked -> "Falta · se añadirá"
+                        else -> "Falta"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
             }
-            OutlinedButton(
-                onClick = { confirmRemove = true },
-                enabled = enabled && remainingAfterRemove >= 1,
-                modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-            ) { Text("Quitar seleccionadas") }
         }
+    }
+    if (missing.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { onAdd(toAdd) },
+            enabled = enabled && toAdd.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Añadir seleccionadas") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { onAdd(missing.toSet()) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Añadir todas las que faltan") }
+    } else {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            allPresentText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (toRemove.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        if (remainingAfterRemove < 1) {
+            Text(
+                "Debe quedar al menos una dificultad: desmarca alguna para poder quitar el resto.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        OutlinedButton(
+            onClick = { confirmRemove = true },
+            enabled = enabled && remainingAfterRemove >= 1,
+            modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
+        ) { Text("Quitar seleccionadas") }
     }
 
     if (confirmRemove) {
@@ -465,7 +504,7 @@ private fun DifficultySection(st: UiState, vm: MainViewModel) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false
-                    vm.removeDifficulties(toRemove)
+                    onRemove(toRemove)
                     toRemove = emptySet()
                 }) { Text("Quitar") }
             },
@@ -855,7 +894,7 @@ internal fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(title)
+            Text(title, color = Color.White, fontSize = 15.sp)
             if (detail != null) {
                 Text(
                     detail,
@@ -864,7 +903,7 @@ internal fun SwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onToggle, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = onToggle, enabled = enabled, colors = glassSwitchColors())
     }
 }
 
@@ -884,19 +923,10 @@ internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Inte
             )
         }
     }
-    Spacer(Modifier.height(6.dp))
-    Text(
-        when (current) {
-            Intensity.SUAVE -> "Pocos destellos y sin boost. Ideal para canciones tranquilas."
-            Intensity.NORMAL -> "Destellos con cada golpe y boost de color en los subidones."
-            Intensity.INTENSO -> "Todo a tope: más destellos, giros y luces centrales en los drops."
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+
 }
 
-/** Tarjeta de sección cristal; la ayuda larga va tras el ℹ️ del título. */
+/** Bloque de sección del prototipo; la ayuda larga va tras el ℹ️. */
 @Composable
 internal fun Section(title: String, help: String? = null, content: @Composable () -> Unit) {
     GlassCard(Modifier.fillMaxWidth()) {
@@ -908,10 +938,11 @@ internal fun Section(title: String, help: String? = null, content: @Composable (
 @Composable
 internal fun ErrorCard(msg: String, onDismiss: () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.15f)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1418)),
+        shape = RoundedCornerShape(0.dp),
         modifier = Modifier.fillMaxWidth().questMinHeight(56.dp).clickable(onClick = onDismiss),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, RoundedCornerShape(4.dp)))
             Spacer(Modifier.width(10.dp))
             Text(msg, color = MaterialTheme.colorScheme.onSurface)
@@ -921,7 +952,12 @@ internal fun ErrorCard(msg: String, onDismiss: () -> Unit) {
 
 @Composable
 internal fun Hint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+    )
 }
 
 internal fun fmtBpm(bpm: Double) =

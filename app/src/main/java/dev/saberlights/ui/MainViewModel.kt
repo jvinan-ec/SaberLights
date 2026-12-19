@@ -342,7 +342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * generadas con el audio y el BPM del mapa. Solo carpeta instalada:
      * desde .zip no se ofrece, porque el destino sería otro archivo.
      */
-    fun addDifficulties(toAdd: Set<MapDifficulty>) {
+    fun addDifficulties(toAdd: Set<MapDifficulty>, oneSaber: Boolean = false) {
         val ref = songFolderRef ?: return
         val files = originalFiles ?: return
         val summary = _state.value.summary ?: return
@@ -382,6 +382,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val shifted = DifficultyManager.shiftedFeatures(feats, shift)
                     val stats = DifficultyManager.addDifficulties(
                         pkg, toAdd, shifted, extras, LightOptions(st.intensity),
+                        oneSaber = oneSaber,
                     )
                     val detected = AudioAnalyzer.estimateBpm(feats)
                     val warning = if (DifficultyManager.bpmLooksReliable(info.bpm, detected)) null
@@ -398,7 +399,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 reloadAfterDifficultyChange(
                     ref,
                     notice = "Dificultades añadidas en CustomLevels/${result.folderName}: " +
-                        statsAndWarning.first.joinToString(", ") { "${it.difficulty.label} (${it.notes} notas)" } +
+                        statsAndWarning.first.joinToString(", ") {
+                            "${it.difficulty.label}" +
+                                (if (it.characteristic == "OneSaber") " · un sable" else "") +
+                                " (${it.notes} notas)"
+                        } +
                         ". Respaldo en ${result.backupPath}." +
                         (statsAndWarning.second?.let { "\n$it" } ?: ""),
                     backupPath = result.backupPath,
@@ -412,7 +417,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Quita dificultades estándar de la canción instalada, con respaldo. */
-    fun removeDifficulties(toRemove: Set<MapDifficulty>) {
+    fun removeDifficulties(toRemove: Set<MapDifficulty>, oneSaber: Boolean = false) {
         val ref = songFolderRef ?: return
         val files = originalFiles ?: return
         if (toRemove.isEmpty()) return
@@ -421,7 +426,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (modified, deleted, infoName) = withContext(Dispatchers.Default) {
                     val pkg = MapPackage.fromFiles(files)
-                    val deleted = DifficultyManager.removeDifficulties(pkg, toRemove)
+                    val deleted = DifficultyManager.removeDifficulties(pkg, toRemove, oneSaber = oneSaber)
                     Triple(pkg.modifiedFiles(files), deleted, pkg.infoFileName)
                 }
                 val result = withContext(Dispatchers.IO) {
@@ -432,7 +437,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 reloadAfterDifficultyChange(
                     ref,
                     notice = "Dificultades quitadas en CustomLevels/${result.folderName}: " +
-                        toRemove.sortedBy { it.rank }.joinToString(", ") { it.label } +
+                        toRemove.sortedBy { it.rank }.joinToString(", ") {
+                            it.label + if (oneSaber) " · un sable" else ""
+                        } +
                         ". Respaldo en ${result.backupPath}.",
                     backupPath = result.backupPath,
                 )

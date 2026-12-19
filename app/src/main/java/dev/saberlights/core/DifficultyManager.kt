@@ -11,12 +11,15 @@ import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.mapping.MapExtras
 import kotlin.math.abs
 
-/** Qué dificultades estándar tiene un mapa, cuáles faltan y qué otros conjuntos trae. */
+/** Qué dificultades tiene un mapa en cada modo, cuáles faltan y qué otros conjuntos trae. */
 data class DifficultyPlan(
     val present: List<MapDifficulty>,
     val missing: List<MapDifficulty>,
-    /** Conjuntos no estándar (360, 90, Lawless…): no se tocan. */
+    /** Conjuntos especiales (360, 90, Lawless…): no se tocan. */
     val otherCharacteristics: List<String>,
+    /** Dificultades de un solo sable presentes y que faltan. */
+    val oneSaberPresent: List<MapDifficulty> = emptyList(),
+    val oneSaberMissing: List<MapDifficulty> = MapDifficulty.entries,
 )
 
 /**
@@ -31,13 +34,19 @@ data class DifficultyPlan(
 object DifficultyManager {
 
     fun plan(info: InfoDat): DifficultyPlan {
-        val presentKeys = info.difficulties
-            .filter { it.characteristic.equals("Standard", ignoreCase = true) }
+        fun keys(characteristic: String) = info.difficulties
+            .filter { it.characteristic.equals(characteristic, ignoreCase = true) }
             .map { it.difficulty.lowercase() }
             .toSet()
-        val present = MapDifficulty.entries.filter { it.key.lowercase() in presentKeys }
-        val missing = MapDifficulty.entries.filter { it.key.lowercase() !in presentKeys }
-        return DifficultyPlan(present, missing, info.otherCharacteristics)
+        val standardKeys = keys("Standard")
+        val oneSaberKeys = keys("OneSaber")
+        return DifficultyPlan(
+            present = MapDifficulty.entries.filter { it.key.lowercase() in standardKeys },
+            missing = MapDifficulty.entries.filter { it.key.lowercase() !in standardKeys },
+            otherCharacteristics = info.otherCharacteristics,
+            oneSaberPresent = MapDifficulty.entries.filter { it.key.lowercase() in oneSaberKeys },
+            oneSaberMissing = MapDifficulty.entries.filter { it.key.lowercase() !in oneSaberKeys },
+        )
     }
 
     /**
@@ -87,23 +96,26 @@ object DifficultyManager {
         features: AudioFeatures,
         extras: MapExtras,
         lightOptions: LightOptions,
+        oneSaber: Boolean = false,
     ): List<DifficultyStats> {
         val info = pkg.readInfo()
         val plan = plan(info)
+        val present = if (oneSaber) plan.oneSaberPresent else plan.present
+        val characteristic = if (oneSaber) "OneSaber" else "Standard"
         val wanted = toAdd.distinct().sortedBy { it.rank }
         require(wanted.isNotEmpty()) { "Elige al menos una dificultad para añadir." }
-        val already = wanted.filter { it in plan.present }
+        val already = wanted.filter { it in present }
         require(already.isEmpty()) {
             "El mapa ya tiene: ${already.joinToString(", ") { it.label }}."
         }
         val stats = mutableListOf<DifficultyStats>()
         for (d in wanted) {
             val (text, stat) = MapBuilder.generateDifficulty(
-                features, info.bpm, d, lightOptions, extras,
+                features, info.bpm, d, lightOptions, extras, oneSaber = oneSaber,
             )
-            val fileName = freeFileName(pkg, d)
+            val fileName = freeFileName(pkg, d, oneSaber)
             pkg.putText(fileName, text)
-            info.addStandardDifficulty(d.key, d.rank, fileName, d.njs)
+            info.addDifficulty(characteristic, d.key, d.rank, fileName, d.njs)
             stats += stat
         }
         pkg.putText(pkg.infoFileName, info.toJsonString())
@@ -117,23 +129,28 @@ object DifficultyManager {
     fun removeDifficulties(
         pkg: MapPackage,
         toRemove: Collection<MapDifficulty>,
+        oneSaber: Boolean = false,
     ): List<String> {
         val info = pkg.readInfo()
         val plan = plan(info)
+        val present = if (oneSaber) plan.oneSaberPresent else plan.present
+        val characteristic = if (oneSaber) "OneSaber" else "Standard"
         val wanted = toRemove.distinct()
         require(wanted.isNotEmpty()) { "Elige al menos una dificultad para quitar." }
-        val notPresent = wanted.filter { it !in plan.present }
+        val notPresent = wanted.filter { it !in present }
         require(notPresent.isEmpty()) {
             "El mapa no tiene: ${notPresent.joinToString(", ") { it.label }}."
         }
-        if (plan.present.size - wanted.size < 1) {
+        // Nunca dejar la canción sin ninguna dificultad entre los dos modos.
+        val totalLeft = plan.present.size + plan.oneSaberPresent.size - wanted.size
+        if (totalLeft < 1) {
             throw UnsupportedMapException(
                 "No se pueden quitar todas las dificultades: debe quedar al menos una."
             )
         }
         val removedFiles = mutableListOf<String>()
         for (d in wanted) {
-            val fileName = info.removeStandardDifficulty(d.key)
+            val fileName = info.removeDifficulty(characteristic, d.key)
             if (fileName != null) {
                 pkg.remove(fileName)
                 removedFiles += fileName
@@ -144,10 +161,12 @@ object DifficultyManager {
     }
 
     /** Nombre libre para el .dat nuevo: nunca sobrescribe un archivo huérfano. */
-    private fun freeFileName(pkg: MapPackage, d: MapDifficulty): String {
-        if (!pkg.has(d.fileName)) return d.fileName
+    private fun freeFileName(pkg: MapPackage, d: MapDifficulty, oneSaber: Boolean = false): String {
+        val base = if (oneSaber) d.oneSaberFileName else d.fileName
+        if (!pkg.has(base)) return base
+        val stem = base.removeSuffix(".dat")
         var n = 2
-        while (pkg.has("${d.key}Standard$n.dat")) n++
-        return "${d.key}Standard$n.dat"
+        while (pkg.has("$stem$n.dat")) n++
+        return "$stem$n.dat"
     }
 }

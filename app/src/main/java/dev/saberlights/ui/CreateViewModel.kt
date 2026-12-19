@@ -30,6 +30,7 @@ import dev.saberlights.core.mapping.DifficultyStats
 import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.mapping.MapExtras
+import dev.saberlights.core.mapping.SaberMode
 import dev.saberlights.core.mapping.SongMeta
 import dev.saberlights.core.preview.MapPreview
 import dev.saberlights.core.preview.MapPreviewReader
@@ -54,6 +55,8 @@ data class CreateState(
     val detectedBpm: Double? = null,
     val bpmText: String = "",
     val difficulties: Set<MapDifficulty> = MapDifficulty.entries.toSet(),
+    /** Dos sables, un solo sable o ambos modos en la misma canción. */
+    val saberMode: SaberMode = SaberMode.TWO,
     /** Estilo de baile elegido a mano; Sin estilo = el mapa de siempre. */
     val danceStyle: DanceStyle = DanceStyle.NONE,
     /** Cuánto de cada extra, por separado. Pocas = suave para ritmos tranquilos. */
@@ -63,6 +66,8 @@ data class CreateState(
     val arcMode: ArcMode = ArcMode.CURVED,
     val arcs: ExtraAmount = ExtraAmount.NORMAL,
     val chains: ExtraAmount = ExtraAmount.NORMAL,
+    /** Extras avanzados desplegados; apagado = todo en normal y sin estilo. */
+    val advancedExtras: Boolean = false,
     val environment: String = "BigMirrorEnvironment",
     /** Escenario guardado elegido (manda sobre [environment], que guarda su base). */
     val scenarioId: String? = null,
@@ -99,7 +104,7 @@ data class CreateState(
     val parsedBpm: Double? get() = bpmText.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it in 40.0..400.0 }
     val trimSpec get() = TrimSpec(trimStartSec, trimEndSec, trimFadeSec)
     /** Estilo concreto con el que se creará el mapa: el elegido a mano. */
-    val effectiveDanceStyle get() = danceStyle
+    val effectiveDanceStyle get() = if (advancedExtras) danceStyle else DanceStyle.NONE
     /** Error del recorte si está activado y no vale; null si vale o está apagado. */
     val trimError: String? get() = if (trimEnabled) Trim.validate(trimSpec, durationSec) else null
     val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null && trimError == null
@@ -117,6 +122,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             environment = prefs.getString("createEnvironment", null) ?: "BigMirrorEnvironment",
             scenarioId = prefs.getString("createScenarioId", null),
             danceStyle = DanceStyle.fromName(prefs.getString("danceStyle", null)),
+            saberMode = SaberMode.fromName(prefs.getString("saberMode", null)),
             dotNotes = amount("extrasDotNotes", "extrasDotNotes"),
             walls = amount("extrasWallsAmount", "extrasWalls"),
             bombs = amount("extrasBombsAmount", "extrasBombs"),
@@ -125,6 +131,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             ),
             arcs = amount("extrasArcsAmount", "extrasArcsChains"),
             chains = amount("extrasChainsAmount", "extrasArcsChains"),
+            advancedExtras = prefs.getBoolean("advancedExtras", false),
         )
     )
     val state: StateFlow<CreateState> = _state
@@ -149,8 +156,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = CreateState(
                 busy = "Leyendo la canción…", progress = 0f,
                 sourceUri = uri,
-                danceStyle = keep.danceStyle, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
-                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
+                danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
+                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                 environment = keep.environment, scenarioId = keep.scenarioId,
             )
             pcm = null; analysis = null; grid = null; output = null
@@ -182,9 +189,9 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 analysis = features
                 grid = beatGrid
                 _state.value = CreateState(
-                    danceStyle = keep.danceStyle,
+                    danceStyle = keep.danceStyle, saberMode = keep.saberMode,
                     dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
-                    arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
+                    arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     sourceName = name,
                     sourceUri = uri,
@@ -199,8 +206,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 _state.value = CreateState(
                     error = t.message ?: "No se pudo abrir la canción.",
-                    danceStyle = keep.danceStyle, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
-                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains,
+                    danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
+                arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                 )
             }
@@ -220,7 +227,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Vuelve a la portada generada con los colores del mapa. */
     fun clearCover() = _state.update {
-        it.copy(coverJpeg = null, coverLabel = null, stats = null, savedTo = null)
+        it.copy(coverJpeg = null, coverColors = null, coverLabel = null, stats = null, savedTo = null)
     }
 
     fun setTrimEnabled(on: Boolean) = _state.update {
@@ -273,6 +280,14 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Elige dos sables, un solo sable o ambos; se recuerda entre sesiones. */
+    fun setSaberMode(mode: SaberMode) {
+        prefs.edit().putString("saberMode", mode.name).apply()
+        _state.update {
+            it.copy(saberMode = mode, stats = null, savedTo = null, installedTo = null, installError = null)
+        }
+    }
+
     fun toggleDifficulty(d: MapDifficulty) = _state.update {
         it.copy(difficulties = if (d in it.difficulties) it.difficulties - d else it.difficulties + d, stats = null, savedTo = null, installedTo = null, installError = null)
     }
@@ -305,6 +320,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     fun setChains(amount: ExtraAmount) {
         prefs.edit().putString("extrasChainsAmount", amount.name).apply()
         _state.update { it.copy(chains = amount, stats = null, savedTo = null) }
+    }
+
+    /** Despliega u oculta Extras avanzado; se recuerda entre sesiones. */
+    fun setAdvancedExtras(on: Boolean) {
+        prefs.edit().putBoolean("advancedExtras", on).apply()
+        _state.update { it.copy(advancedExtras = on, stats = null, savedTo = null) }
     }
 
     /** Elige el estilo de baile; se recuerda entre sesiones. */
@@ -399,8 +420,9 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         environment = st.environment,
                         colors = style.colors,
                         scenario = scenario,
-                        extras = MapExtras(st.dotNotes, st.walls, st.bombs, st.arcMode, st.arcs, st.chains),
+                        extras = if (st.advancedExtras) MapExtras(st.dotNotes, st.walls, st.bombs, st.arcMode, st.arcs, st.chains) else MapExtras(ExtraAmount.NORMAL, ExtraAmount.NORMAL, ExtraAmount.NORMAL, ArcMode.CURVED, ExtraAmount.NORMAL, ExtraAmount.NORMAL),
                         danceStyle = st.effectiveDanceStyle,
+                        saberMode = st.saberMode,
                     )
                     previews = MapPreviewReader.read(map.pkg)
                     Triple(map.pkg.toZip(), map.stats, g.bpm to map.scenarioWarnings)

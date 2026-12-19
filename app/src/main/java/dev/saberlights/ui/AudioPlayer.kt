@@ -2,11 +2,19 @@ package dev.saberlights.ui
 
 import android.media.MediaPlayer
 import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -22,6 +30,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -56,6 +73,10 @@ internal fun AudioPlayerRow(
     segmentStartMs: Int = 0,
     segmentEndMs: Int = 0,
     segmentSignal: Int = 0,
+    /** Aspecto de la imagen de referencia: solo la onda azul/violeta. */
+    waveform: Boolean = false,
+    /** Estado de reproducción, para el play sobre la carátula en Crear. */
+    onPlayingChanged: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var playing by remember(uri) { mutableStateOf(false) }
@@ -178,7 +199,52 @@ internal fun AudioPlayerRow(
         }
     }
 
+    LaunchedEffect(playing) { onPlayingChanged?.invoke(playing) }
     val shownMs = scrubbing?.toInt() ?: positionMs
+    if (waveform) {
+        val progress = if (durationMs > 0) shownMs.toFloat() / durationMs else 0f
+        fun seekFraction(f: Float) {
+            if (prepared && durationMs > 0) {
+                stopAtMs = null
+                val target = (f.coerceIn(0f, 1f) * durationMs).toInt()
+                try {
+                    player.seekTo(target); positionMs = target
+                    onPositionChanged?.invoke(positionMs)
+                } catch (e: Exception) { failed = true }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(
+                Modifier.weight(1f).height(if (LocalQuestUi.current) 64.dp else 54.dp)
+                    .pointerInput(durationMs) {
+                        detectTapGestures { seekFraction(it.x / size.width) }
+                    }
+                    .pointerInput(durationMs) {
+                        detectDragGestures { change, _ -> seekFraction(change.position.x / size.width) }
+                    }
+            ) {
+                val bars = 42
+                val gap = size.width / bars
+                val barW = gap * 0.42f
+                for (i in 0 until bars) {
+                    // Onda decorativa determinista, como la de la imagen.
+                    val hFrac = 0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(i * 1.7f) * kotlin.math.cos(i * 0.63f))
+                    val h = size.height * hFrac
+                    val played = i.toFloat() / bars <= progress
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            if (played) listOf(Color(0xFF7CF2B0), Color(0xFF55D6E8))
+                            else listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.35f))
+                        ),
+                        topLeft = Offset(i * gap + (gap - barW) / 2, (size.height - h) / 2),
+                        size = Size(barW, h),
+                        cornerRadius = CornerRadius(barW / 2, barW / 2),
+                    )
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(

@@ -108,6 +108,8 @@ enum class MapDifficulty(
     EXPERT_PLUS("Experto+", "ExpertPlus", 9, 18.0, 4.6, 0.15, 0.26, 4, 0.14, 0.42, 0.20, 0.08, 1.5, 1.0);
 
     val fileName: String get() = "${key}Standard.dat"
+    /** Archivo de la misma dificultad en el modo de un solo sable. */
+    val oneSaberFileName: String get() = "${key}OneSaber.dat"
 }
 
 /**
@@ -119,6 +121,12 @@ class NoteGenerator(
     private val danceStyle: DanceStyle = DanceStyle.NONE,
     /** Cuántas notas de punto (cualquier dirección) se mezclan. */
     private val dotAmount: ExtraAmount = ExtraAmount.NORMAL,
+    /**
+     * Un solo sable (OneSaber): notas de un solo color (azul, mano derecha)
+     * por toda la rejilla, flujo de una mano, sin dobles ni torres y algo
+     * menos de densidad que con dos sables.
+     */
+    private val oneSaber: Boolean = false,
 ) {
     private val dance = DanceParams.of(danceStyle)
 
@@ -169,7 +177,11 @@ class NoteGenerator(
 
         // Número de notas según la energía media de la canción
         val meanEnergy = cands.sumOf { energy(f, it.time, 1.5) } / cands.size
-        val target = (d.nps * dance.density * activeSec * (0.6 + 0.8 * meanEnergy)).toInt().coerceAtLeast(4)
+        // Con un solo sable, una mano no sigue el ritmo de dos: menos notas
+        // y separación mínima de una mano entre cortes seguidos.
+        val densityFactor = if (oneSaber) 0.78 else 1.0
+        val noteGap = if (oneSaber) d.handGapSec else d.minGapSec
+        val target = (d.nps * dance.density * densityFactor * activeSec * (0.6 + 0.8 * meanEnergy)).toInt().coerceAtLeast(4)
 
         val chosenTimes = TreeSet<Double>()
         val chosen = ArrayList<Candidate>()
@@ -181,7 +193,7 @@ class NoteGenerator(
         for (c in cands.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })) {
             if (chosen.size >= target) break
             if (c.weight < 0.05) break
-            if (fits(c.time, d.minGapSec)) { chosenTimes += c.time; chosen += c }
+            if (fits(c.time, noteGap)) { chosenTimes += c.time; chosen += c }
         }
 
         // Relleno: no dejar huecos largos mientras suena música
@@ -193,10 +205,10 @@ class NoteGenerator(
             val a = bounds[i]; val b = bounds[i + 1]
             if (b - a <= d.maxEmptySec) continue
             var beat = ceil(a / period) + fillStepBeats.coerceAtMost(1.0)
-            while (beat * period < b - d.minGapSec) {
+            while (beat * period < b - noteGap) {
                 val t = beat * period
                 val c = byBeat[beat]
-                if (c != null && fits(t, max(d.minGapSec, 0.5))) { chosenTimes += t; chosen += c }
+                if (c != null && fits(t, max(noteGap, 0.5))) { chosenTimes += t; chosen += c }
                 beat += fillStepBeats
             }
         }
@@ -299,7 +311,7 @@ class NoteGenerator(
     // 3. Qué nota poner (manos, flow y posiciones)
     // ------------------------------------------------------------------
 
-    private class Hand(val color: Int) {
+    private class Hand(val color: Int, private val fullGrid: Boolean = false) {
         var lastDir: Int? = null
         var lastTime = Double.NEGATIVE_INFINITY
         var lastX = -1
@@ -314,8 +326,8 @@ class NoteGenerator(
         fun nextForehand(t: Double, rest: Double): Boolean =
             if (rested(t, rest)) true else !Cut.isForehand(color, lastDir!!)
 
-        fun minX() = if (color == 0) 0 else 2
-        fun maxX() = if (color == 0) 1 else 3
+        fun minX() = if (fullGrid || color == 0) 0 else 2
+        fun maxX() = if (fullGrid || color == 1) 3 else 1
 
         fun swing(dir: Int, x: Int, y: Int, t: Double) {
             lastDir = dir; lastTime = t; lastX = x; lastY = y
@@ -403,7 +415,7 @@ class NoteGenerator(
 
     internal fun assignNotes(times: List<Candidate>, d: MapDifficulty, bpm: Double, f: AudioFeatures?): List<ColorNote> {
         val rng = Random(seed + d.ordinal * 101)
-        val hands = arrayOf(Hand(0), Hand(1))
+        val hands = arrayOf(Hand(0), Hand(1, fullGrid = oneSaber))
         val out = ArrayList<ColorNote>()
         if (times.isEmpty()) return out
         val phraseList = phrases(times, f, bpm, Random(seed * 7 + 3))
@@ -425,7 +437,7 @@ class NoteGenerator(
             // ---- Doble ----
             // Las dos manos deben estar libres (cada una respeta su tiempo mínimo entre cortes);
             // la nota siguiente, si cae demasiado pronto para la mano que le toca, se omite.
-            if (c.weight >= threshold(d.doubleShare * style.doubles * dance.doubles) && t - prevT >= doubleGap &&
+            if (!oneSaber && c.weight >= threshold(d.doubleShare * style.doubles * dance.doubles) && t - prevT >= doubleGap &&
                 bothFree && hands[0].nextForehand(t, d.restSec) == hands[1].nextForehand(t, d.restSec)
             ) {
                 val red = hands[0]; val blue = hands[1]
@@ -451,8 +463,8 @@ class NoteGenerator(
             }
 
             // ---- Nota simple (o torre) ----
-            var h = nextHand
-            if (t - hands[h].lastTime < d.handGapSec) h = 1 - h
+            var h = if (oneSaber) 1 else nextHand
+            if (!oneSaber && t - hands[h].lastTime < d.handGapSec) h = 1 - h
             if (t - hands[h].lastTime < d.handGapSec) continue
             val hand = hands[h]
             val dir = weighted(rng, Cut.ALL.map { it to dirWeight(d, style, hand, it, t) }) ?: continue
@@ -461,7 +473,7 @@ class NoteGenerator(
             val (x, y) = weighted(rng, cells) ?: continue
 
             // Torre: dos notas de la misma mano en la misma columna exterior, cortadas en una sola estocada
-            val stack = Cut.isPure(dir) && (x == 0 || x == 3) && d.stackShare > 0 &&
+            val stack = !oneSaber && Cut.isPure(dir) && (x == 0 || x == 3) && d.stackShare > 0 &&
                 rng.nextDouble() < d.stackShare * style.stacks * dance.stacks
             if (stack) {
                 // Hacia abajo: filas 2-1 o 1-0; hacia arriba: 0-1 o 1-2. La primera nota es la que se toca antes.
@@ -495,13 +507,17 @@ class NoteGenerator(
         }
 
         /** Comprueba reglas de jugabilidad. Devuelve la lista de problemas (vacía = todo bien). */
-        fun validate(notes: List<ColorNote>, bpm: Double, d: MapDifficulty): List<String> {
+        fun validate(
+            notes: List<ColorNote>, bpm: Double, d: MapDifficulty,
+            oneSaber: Boolean = false,
+        ): List<String> {
             val problems = ArrayList<String>()
             val period = 60.0 / bpm
             for (n in notes) {
                 if (n.x !in 0..3 || n.y !in 0..2) problems += "fuera de la rejilla: $n"
-                if (n.color == 0 && n.x > 1) problems += "roja en el lado derecho: $n"
-                if (n.color == 1 && n.x < 2) problems += "azul en el lado izquierdo: $n"
+                if (oneSaber && n.color != 1) problems += "nota que no es del sable único: $n"
+                if (!oneSaber && n.color == 0 && n.x > 1) problems += "roja en el lado derecho: $n"
+                if (!oneSaber && n.color == 1 && n.x < 2) problems += "azul en el lado izquierdo: $n"
                 if (n.y == 1 && n.x in 1..2) problems += "tapa la vista: $n"
                 if (n.dir !in 0..8) problems += "dirección no válida: $n"
             }
@@ -527,6 +543,7 @@ class NoteGenerator(
             }
             for ((beat, group) in notes.groupBy { it.beat }) {
                 if (group.map { it.x to it.y }.toSet().size != group.size) problems += "notas superpuestas en beat $beat"
+                if (oneSaber && group.size > 1) problems += "doble o torre con un solo sable en beat $beat"
                 val reds = group.filter { it.color == 0 }
                 val blues = group.filter { it.color == 1 }
                 if (reds.isNotEmpty() && blues.isNotEmpty()) {
