@@ -3,6 +3,7 @@ package dev.saberlights.ui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -33,7 +34,18 @@ private val Scheme = darkColorScheme(
     onSurfaceVariant = Color(0xFF9AA6C7),
     outline = Color(0xFF2E3B63),
     outlineVariant = Color(0xFF2A3757),
+    surfaceContainerLowest = Color(0xFF070D1F),
+    surfaceContainerLow = Color(0xFF0D1529),
+    surfaceContainer = Color(0xFF111A33),
+    surfaceContainerHigh = Color(0xFF16213F),
+    surfaceContainerHighest = Color(0xFF1C2747),
+    surfaceBright = Color(0xFF24335C),
+    surfaceDim = Color(0xFF0A1226),
+    inverseSurface = Color(0xFFE9EDFA),
+    inverseOnSurface = Color(0xFF111A33),
+    scrim = Color.Black,
     error = Color(0xFFFF6B6B),
+    onError = Color(0xFF2B0A0A),
 )
 
 private val GlassShapes = Shapes(
@@ -46,5 +58,12 @@ private val GlassShapes = Shapes(
 
 @Composable
 fun SaberLightsTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Scheme, shapes = GlassShapes, content = content)
+    MaterialTheme(colorScheme = Scheme, shapes = GlassShapes) {
+        // Sin esta Surface, el color de contenido por defecto es negro y
+        // los Text sin color explícito salían ilegibles sobre el fondo
+        // oscuro (fallo visto en el móvil de Jonathan).
+        Surface(color = Scheme.background, contentColor = Scheme.onBackground) {
+            content()
+        }
+    }
 }

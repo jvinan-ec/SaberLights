@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -254,9 +256,10 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                                 label = {
                                     Text(
                                         s.label,
-                                        fontSize = 9.sp,
-                                        lineHeight = 11.sp,
-                                        maxLines = 2,
+                                        fontSize = 8.sp,
+                                        lineHeight = 10.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     )
                                 },
@@ -288,6 +291,7 @@ private fun Header(section: AppSection, onBack: () -> Unit = {}) {
                 "Crear mapa de ritmo",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = Color.White,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -305,7 +309,7 @@ private fun Header(section: AppSection, onBack: () -> Unit = {}) {
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("SaberLights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("SaberLights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
                     section.title,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -327,7 +331,21 @@ internal fun HelpButton(title: String, text: String) {
             .clickable { open = true },
         contentAlignment = Alignment.Center,
     ) {
-        Text("ℹ️", fontSize = if (LocalQuestUi.current) 26.sp else 20.sp)
+        // Círculo con borde y «i» clara, como en las imágenes objetivo
+        // (el emoji ℹ️ salía como círculo gris macizo).
+        Box(
+            Modifier
+                .size(if (LocalQuestUi.current) 40.dp else 30.dp)
+                .border(1.5.dp, Color.White.copy(alpha = 0.75f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "i",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (LocalQuestUi.current) 22.sp else 17.sp,
+            )
+        }
     }
     if (open) {
         AlertDialog(
@@ -919,7 +937,7 @@ internal fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(title)
+            Text(title, color = Color.White, fontSize = 15.sp)
             if (detail != null) {
                 Text(
                     detail,
@@ -928,7 +946,7 @@ internal fun SwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onToggle, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = onToggle, enabled = enabled, colors = glassSwitchColors())
     }
 }
 

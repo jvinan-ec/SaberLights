@@ -16,7 +16,9 @@ reproductor arriba, estilo de
 baile y dificultades como pastillas (con punto de color por nivel), extras con
 sus cantidades, intensidad de luces y entorno en dos tarjetas, colores como
 pastillas de paleta con muestras redondas y botón grande **«Crear mapa»**— y
-el resto de pantallas se irá aplicando por partes con el mismo tema.
+el resto de pantallas se irá aplicando por partes con el mismo tema. Todo el
+texto va en claro sobre el fondo oscuro y las pastillas caben en una línea
+sin partir palabras; en la foto del escenario no se repite su nombre.
 
 ## Sección «Crear mapas»
 

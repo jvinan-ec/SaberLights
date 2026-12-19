@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -109,7 +110,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             var editingMeta by remember(st.sourceUri) { mutableStateOf(false) }
             var draftTitle by remember(st.sourceUri) { mutableStateOf(st.title) }
             var draftArtist by remember(st.sourceUri) { mutableStateOf(st.artist) }
-            val coverSize = if (quest) 160.dp else 128.dp
+            val coverSize = if (quest) 160.dp else 112.dp
             Row(verticalAlignment = Alignment.Top) {
                 // Sin etiqueta «Canción»: la carátula ocupa ese espacio, más grande.
                 TappableCover(
@@ -155,8 +156,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     st.title.ifBlank { "Sin título" },
-                                    fontSize = if (quest) 28.sp else 24.sp,
-                                    lineHeight = if (quest) 32.sp else 28.sp,
+                                    fontSize = if (quest) 26.sp else 21.sp,
+                                    lineHeight = if (quest) 30.sp else 25.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     maxLines = 2,
@@ -165,14 +166,14 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         st.artist.ifBlank { "Artista desconocido" },
-                                        fontSize = if (quest) 20.sp else 17.sp,
+                                        fontSize = if (quest) 19.sp else 15.sp,
                                         color = Color(0xFF9AA6C7),
                                         maxLines = 1,
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
                                         fmtDuration(st.durationSec),
-                                        fontSize = if (quest) 20.sp else 17.sp,
+                                        fontSize = if (quest) 19.sp else 15.sp,
                                         color = Color(0xFFC7D0EA),
                                     )
                                 }
@@ -181,7 +182,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                             // Nota musical: ventana flotante para modificar el audio (recorte).
                             Box(
                                 Modifier
-                                    .size(if (quest) 56.dp else 44.dp)
+                                    .size(if (quest) 56.dp else 40.dp)
                                     .clip(CircleShape)
                                     .background(if (st.trimEnabled) Color(0xFF34348F) else Color(0xFF232E52))
                                     .border(
@@ -198,7 +199,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                             // Lápiz para modificar título/artista sin salir de la tarjeta.
                             Box(
                                 Modifier
-                                    .size(if (quest) 56.dp else 44.dp)
+                                    .size(if (quest) 56.dp else 40.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFF232E52))
                                     .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
@@ -580,7 +581,8 @@ internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Arcos",
-            style = MaterialTheme.typography.bodyLarge,
+            fontSize = 16.sp,
+            color = Color.White,
             modifier = Modifier.weight(1f),
         )
         Switch(
@@ -614,7 +616,7 @@ internal fun ExtrasAmounts(st: CreateState, busy: Boolean, vm: CreateViewModel) 
             }
         }
     }
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(12.dp))
     ExtraSwitchRow("Cadenas", st.chains, !busy, vm::setChains)
 }
 
@@ -629,7 +631,7 @@ private fun ArcShapePill(
     val shape = RoundedCornerShape(50)
     Box(
         Modifier
-            .questMinHeight(if (LocalQuestUi.current) 52.dp else 38.dp)
+            .heightIn(min = if (LocalQuestUi.current) 52.dp else 36.dp)
             .clip(shape)
             .background(if (selected) Color(0xFF34348F) else Color(0xFF1E2947))
             .border(
@@ -638,7 +640,7 @@ private fun ArcShapePill(
                 shape = shape,
             )
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -678,11 +680,11 @@ private fun ExtraAmountBar(
             Box(
                 Modifier
                     .weight(1f)
-                    .questMinHeight(if (LocalQuestUi.current) 58.dp else 46.dp)
+                    .heightIn(min = if (LocalQuestUi.current) 54.dp else 40.dp)
                     .clip(segShape)
                     .background(if (selected) Color(0xFF5B6B8C) else Color.Transparent)
                     .clickable(enabled = enabled) { onPick(amount) }
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -694,7 +696,9 @@ private fun ExtraAmountBar(
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    style = MaterialTheme.typography.bodyLarge,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -722,7 +726,8 @@ private fun ExtraSwitchRow(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
-            style = MaterialTheme.typography.bodyLarge,
+            fontSize = 16.sp,
+            color = Color.White,
             modifier = Modifier.weight(1f),
         )
         Switch(
@@ -737,7 +742,7 @@ private fun ExtraSwitchRow(
     }
     Spacer(Modifier.height(6.dp))
     ExtraAmountBar(current, enabled, onPick)
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(12.dp))
 }
 
 /** Interruptor azul con bola blanca, como los de la imagen. */
@@ -772,16 +777,18 @@ private fun difficultyDot(d: MapDifficulty): Color = when (d) {
  */
 @Composable
 private fun LabeledPillRow(label: String, pills: @Composable () -> Unit) {
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(if (LocalQuestUi.current) 150.dp else 118.dp),
+            fontSize = if (LocalQuestUi.current) 18.sp else 15.sp,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.width(if (LocalQuestUi.current) 140.dp else 92.dp),
         )
         Row(
-            Modifier.horizontalScroll(rememberScrollState()),
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { pills() }

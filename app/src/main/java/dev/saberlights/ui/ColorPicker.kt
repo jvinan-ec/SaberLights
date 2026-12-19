@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.saberlights.core.map.ColorSlot
 import dev.saberlights.core.map.MapColors
 import dev.saberlights.core.map.Rgb
@@ -72,7 +74,7 @@ fun ColorSection(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Usar mis colores")
+            Text("Usar mis colores", color = Color.White, fontSize = 16.sp)
             if (!compact) {
                 Text(
                     if (useCustom) "Se aplican a sables, luces y paredes." else "Se mantienen los colores del mapa.",
@@ -265,7 +267,8 @@ fun ColorsCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     "Colores de la carátula",
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 16.sp,
+                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
@@ -287,8 +290,8 @@ fun ColorsCard(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
-        Text("Paletas", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Text("Paletas", fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Row(
             Modifier.horizontalScroll(rememberScrollState()),
@@ -316,7 +319,7 @@ fun ColorsCard(
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             "Toca un color para cambiarlo",
             style = MaterialTheme.typography.titleSmall,
@@ -329,17 +332,17 @@ fun ColorsCard(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .questMinHeight(if (LocalQuestUi.current) 72.dp else 60.dp)
+                        .heightIn(min = if (LocalQuestUi.current) 68.dp else 52.dp)
                         .clip(shape)
                         .background(GlassPillColor.copy(alpha = 0.65f))
                         .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
                         .clickable(enabled = enabled) { editing = slot }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         Modifier
-                            .size(if (LocalQuestUi.current) 44.dp else 36.dp)
+                            .size(if (LocalQuestUi.current) 42.dp else 32.dp)
                             .clip(CircleShape)
                             .background(colors[slot].toColor())
                             .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
@@ -347,7 +350,9 @@ fun ColorsCard(
                     Spacer(Modifier.width(14.dp))
                     Text(
                         slot.label,
-                        style = MaterialTheme.typography.bodyLarge,
+                        fontSize = 15.sp,
+                        color = Color.White,
+                        maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
                     Box(
@@ -390,8 +395,8 @@ private fun PaletteCard(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(if (LocalQuestUi.current) 104.dp else 84.dp)
-            .questMinHeight(if (LocalQuestUi.current) 104.dp else 88.dp)
+            .width(if (LocalQuestUi.current) 100.dp else 76.dp)
+            .heightIn(min = if (LocalQuestUi.current) 100.dp else 80.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(shape)
             .background(GlassPillColor.copy(alpha = 0.65f))
@@ -406,16 +411,18 @@ private fun PaletteCard(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(if (LocalQuestUi.current) 52.dp else 40.dp)
+                .height(if (LocalQuestUi.current) 48.dp else 36.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.horizontalGradient(gradient))
         )
         Spacer(Modifier.height(6.dp))
         Text(
             name,
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 14.sp,
+            color = Color.White,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }

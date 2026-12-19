@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Piezas del aspecto «cristal» que Jonathan pidió con su imagen de
@@ -47,19 +49,19 @@ internal fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier
             .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.55f))
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF141E38).copy(alpha = 0.96f), Color(0xFF0D1529).copy(alpha = 0.96f))
+                    listOf(Color(0xFF182444).copy(alpha = 0.97f), Color(0xFF0E1730).copy(alpha = 0.97f))
                 )
             )
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape),
+            .border(1.2.dp, Color.White.copy(alpha = 0.22f), shape),
     ) {
-        Column(Modifier.padding(if (LocalQuestUi.current) 18.dp else 16.dp)) { content() }
+        Column(Modifier.padding(if (LocalQuestUi.current) 18.dp else 14.dp)) { content() }
     }
 }
 
@@ -69,14 +71,14 @@ internal fun GlassTitle(title: String, help: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = if (LocalQuestUi.current) 20.sp else 17.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = Color.White,
             modifier = Modifier.weight(1f),
         )
         if (help != null) HelpButton(title, help)
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
 }
 
 /**
@@ -96,7 +98,7 @@ internal fun GlassPill(
     val shape = RoundedCornerShape(50)
     Row(
         modifier
-            .questMinHeight(if (LocalQuestUi.current) 60.dp else 42.dp)
+            .heightIn(min = if (LocalQuestUi.current) 60.dp else 40.dp)
             .clip(shape)
             .background(
                 if (selected) {
@@ -107,30 +109,32 @@ internal fun GlassPill(
             )
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Color(0xFF8B7CFF) else Color.White.copy(alpha = 0.10f),
+                color = if (selected) Color(0xFF8B7CFF) else Color.White.copy(alpha = 0.18f),
                 shape = shape,
             )
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (dot != null) {
             Box(
                 Modifier
-                    .size(12.dp)
+                    .size(10.dp)
                     .clip(CircleShape)
                     .background(dot)
                     .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
         }
         Text(
             label,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            color = Color.White,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = if (LocalQuestUi.current) 17.sp else 14.sp,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

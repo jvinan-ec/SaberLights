@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -47,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.saberlights.core.map.EnvironmentCatalog
 import dev.saberlights.core.map.Rgb
 import dev.saberlights.core.lights.Intensity
@@ -307,19 +309,21 @@ internal fun ScenarioLightsCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Escenario: ${selected?.label ?: ""}",
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = if (quest) 20.sp else 17.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color.White,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             HelpButton("Escenario", help)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         if (selected != null) {
             val preview = rememberEnvironmentPreview(selected.previewEnvironment)
             val shape = RoundedCornerShape(18.dp)
             Box(
-                Modifier.fillMaxWidth().aspectRatio(if (quest) 2.4f else 2.1f)
+                Modifier.fillMaxWidth().aspectRatio(if (quest) 2.4f else 2.0f)
                     .clip(shape)
                     .border(1.dp, Color.White.copy(alpha = 0.14f), shape),
             ) {
@@ -337,30 +341,17 @@ internal fun ScenarioLightsCard(
                         )
                     )
                 }
-                Column(
-                    Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF141E38).copy(alpha = 0.72f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 18.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+                // Sin etiqueta «ESCENARIO ACTUAL» dentro de la foto: el
+                // nombre ya está arriba en «Escenario: …» (pedido de Jonathan).
+                selected.badge?.let { badge ->
                     Text(
-                        "ESCENARIO ACTUAL:",
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        selected.label,
+                        badge,
                         color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
-                    selected.badge?.let {
-                        Text(it, color = Color.White.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.labelSmall)
-                    }
                 }
                 val listState = rememberLazyListState()
                 val selectedIndex = options.indexOfFirst { it.id == current }
@@ -371,14 +362,14 @@ internal fun ScenarioLightsCard(
                     state = listState,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.align(Alignment.BottomCenter)
-                        .fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        .fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
                 ) {
                     items(options, key = { it.id ?: "keep" }) { option ->
                         val isSel = option.id == current
                         val thumb = rememberEnvironmentPreview(option.previewEnvironment)
                         val tShape = RoundedCornerShape(10.dp)
                         Box(
-                            Modifier.width(if (quest) 110.dp else 82.dp)
+                            Modifier.width(if (quest) 110.dp else 74.dp)
                                 .aspectRatio(16f / 10f)
                                 .clip(tShape)
                                 .border(
@@ -420,28 +411,29 @@ internal fun ScenarioLightsCard(
             }
         }
         detail()
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
                 .background(Color(0xFF1E2947).copy(alpha = 0.85f))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                "💡 Intensidad de luces",
-                color = MaterialTheme.colorScheme.onSurface,
+                "Intensidad de luces",
+                color = Color.White,
                 fontWeight = FontWeight.Medium,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1.2f),
+                fontSize = if (quest) 17.sp else 13.sp,
+                lineHeight = if (quest) 20.sp else 16.sp,
+                modifier = Modifier.weight(1.15f),
             )
             Intensity.entries.forEach { i ->
                 val sel = intensity == i
                 val pShape = RoundedCornerShape(50)
                 Box(
-                    Modifier.weight(1f)
-                        .questMinHeight(if (quest) 56.dp else 42.dp)
+                    Modifier.weight(0.85f)
+                        .heightIn(min = if (quest) 56.dp else 38.dp)
                         .clip(pShape)
                         .background(
                             if (sel) Brush.horizontalGradient(
@@ -456,14 +448,16 @@ internal fun ScenarioLightsCard(
                             pShape,
                         )
                         .clickable(enabled = intensityEnabled) { onIntensity(i) }
-                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                        .padding(horizontal = 4.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         if (sel) "✓ ${i.label}" else i.label,
                         color = Color.White,
                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = if (quest) 17.sp else 13.sp,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
