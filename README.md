@@ -1,4 +1,4 @@
-# SaberLights — v0.15.9
+# SaberLights — v0.15.10
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -145,7 +145,7 @@ generado con él.
 
 ### Extras opcionales
 
-En **Extras** avanzado de «Crear mapas» (y en Ajustes) cada cosa tiene su
+En **Extras** avanzado de «Crear mapas» cada cosa tiene su
 interruptor y, debajo, una barra de cantidad **Pocas**, **Normales** (por
 defecto) o **Muchas**, para **notas de punto**, **paredes**, **bombas**,
 **arcos** y **cadenas**. Interruptor apagado = ninguno de ese extra (por eso
@@ -496,10 +496,12 @@ y notificaciones para los avisos de envío/recepción.
 Carpeta **CustomLevels** (elegir o cambiar, con su estado) e instalación automática,
 **Biblioteca** (carpetas de música del dispositivo para la sección «Música»:
 añadir, quitar, **Guardar y escanear** y **Volver a escanear**, con el conteo de
-carpetas y canciones escaneadas), estilo por defecto (intensidad de luces y
-colores), extras al crear mapas (paredes, bombas y arcos/cadenas),
-**Notificaciones** (avisos y sonido al enviar/recibir mapas por WiFi, cada
-uno con su interruptor) y **Actualizaciones**. Todo se recuerda entre sesiones.
+carpetas y canciones escaneadas), **Notificaciones** (avisos y sonido al
+enviar/recibir mapas por WiFi, cada uno con su interruptor) y **Actualizaciones**. Todo se recuerda entre sesiones.
+La intensidad de luces, los colores, los extras y el estilo de baile se editan
+en «Crear mapas» (antes se repetían aquí como «Estilo por defecto» y «Extras al
+crear mapas»; se quitaron de Ajustes en la v0.15.10 y los valores guardados se
+conservan).
 
 ## Colores
 
