@@ -68,10 +68,22 @@ internal fun TappableCover(
     playing: Boolean? = null,
     onPlayToggle: (() -> Unit)? = null,
     showEditBadge: Boolean = true,
+    /** Carátula circular con borde degradado, como el avatar del prototipo. */
+    circular: Boolean = false,
 ) {
     Box(
         modifier
-            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (circular) Modifier.border(
+                    width = 3.dp,
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF6257E8), Color(0xFF55D6E8))
+                    ),
+                    shape = CircleShape,
+                ) else Modifier
+            )
+            .padding(if (circular) 3.dp else 0.dp)
+            .clip(if (circular) CircleShape else RoundedCornerShape(6.dp))
             .clickable(enabled = enabled && playing == null, onClick = onClick),
     ) {
         CoverBytesImage(cover, Modifier.matchParentSize())
@@ -80,10 +92,9 @@ internal fun TappableCover(
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .size(if (LocalQuestUi.current) 72.dp else 56.dp)
+                    .size(if (LocalQuestUi.current) 64.dp else 48.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .background(Color.Black.copy(alpha = 0.38f))
                     .clickable(enabled = enabled, onClick = onPlayToggle),
                 contentAlignment = Alignment.Center,
             ) {

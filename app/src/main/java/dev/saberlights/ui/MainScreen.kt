@@ -209,7 +209,6 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                     Modifier.fillMaxHeight()
                         .widthIn(max = if (wide) 980.dp else 720.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = if (quest) 28.dp else 16.dp)
                 ) {
                     Header(section, onTab = onTab)
                     Box(Modifier.weight(1f)) { content() }
@@ -224,7 +223,11 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
 private fun Header(section: AppSection, onTab: (Int) -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().background(ProtoHeader)
+            .padding(
+                horizontal = if (LocalQuestUi.current) 28.dp else 18.dp,
+                vertical = if (LocalQuestUi.current) 16.dp else 12.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -236,7 +239,7 @@ private fun Header(section: AppSection, onTab: (Int) -> Unit) {
         Spacer(Modifier.width(10.dp))
         Text(
             section.title,
-            style = MaterialTheme.typography.titleLarge,
+            fontSize = if (LocalQuestUi.current) 28.sp else 21.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White,
             maxLines = 1,
@@ -322,9 +325,12 @@ internal fun SectionColumn(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .background(ProtoBackground)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(if (LocalQuestUi.current) 20.dp else 14.dp),
+            .padding(bottom = 20.dp),
+        // Columna continua del prototipo: bloques pegados, sin huecos
+        // entre tarjetas flotantes.
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) { content() }
 }
 
@@ -920,7 +926,7 @@ internal fun IntensityPicker(current: Intensity, enabled: Boolean, onPick: (Inte
 
 }
 
-/** Tarjeta de sección cristal; la ayuda larga va tras el ℹ️ del título. */
+/** Bloque de sección del prototipo; la ayuda larga va tras el ℹ️. */
 @Composable
 internal fun Section(title: String, help: String? = null, content: @Composable () -> Unit) {
     GlassCard(Modifier.fillMaxWidth()) {
@@ -932,10 +938,11 @@ internal fun Section(title: String, help: String? = null, content: @Composable (
 @Composable
 internal fun ErrorCard(msg: String, onDismiss: () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.15f)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1418)),
+        shape = RoundedCornerShape(0.dp),
         modifier = Modifier.fillMaxWidth().questMinHeight(56.dp).clickable(onClick = onDismiss),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, RoundedCornerShape(4.dp)))
             Spacer(Modifier.width(10.dp))
             Text(msg, color = MaterialTheme.colorScheme.onSurface)
@@ -945,7 +952,12 @@ internal fun ErrorCard(msg: String, onDismiss: () -> Unit) {
 
 @Composable
 internal fun Hint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+    )
 }
 
 internal fun fmtBpm(bpm: Double) =

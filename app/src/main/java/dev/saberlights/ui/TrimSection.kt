@@ -74,7 +74,7 @@ internal fun TrimDialog(
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("♫", color = Color(0xFF8B7CFF), fontSize = if (quest) 30.sp else 24.sp)
+                Text("♫", color = MintGreen, fontSize = if (quest) 30.sp else 24.sp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -86,14 +86,14 @@ internal fun TrimDialog(
                     )
                     Text(
                         st.artist.ifBlank { "Artista desconocido" },
-                        color = Color(0xFFA7B0C2),
+                        color = Color(0xFF9AA1AA),
                         fontSize = if (quest) 18.sp else 15.sp,
                         maxLines = 1,
                     )
                 }
                 Text(
                     Trim.formatTime(st.durationSec),
-                    color = Color(0xFFD6DCEA),
+                    color = Color(0xFFC9CED6),
                     fontSize = if (quest) 20.sp else 17.sp,
                 )
                 Spacer(Modifier.width(10.dp))
@@ -101,7 +101,7 @@ internal fun TrimDialog(
                     Modifier
                         .size(if (quest) 56.dp else 44.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF20242E))
+                        .background(ProtoPill)
                         .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         .clickable(enabled = enabled) { onDismiss() },
                     contentAlignment = Alignment.Center,
@@ -194,8 +194,8 @@ internal fun TrimDialog(
                     val inside = !st.trimEnabled || frac in startFrac..endFrac
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            if (inside) listOf(Color(0xFF7C8CFF), Color(0xFF4D6BFF))
-                            else listOf(Color(0xFF343B4A), Color(0xFF252B37))
+                            if (inside) listOf(Color(0xFF7CF2B0), Color(0xFF55D6E8))
+                            else listOf(Color(0xFF343A42), Color(0xFF23272E))
                         ),
                         topLeft = Offset(i * gap + (gap - barW) / 2, (size.height - h) / 2),
                         size = Size(barW, h),
@@ -207,13 +207,13 @@ internal fun TrimDialog(
                     listOf(startFrac, endFrac).forEach { frac ->
                         val x = frac * size.width
                         drawLine(
-                            color = Color(0xFFB7A8FF),
+                            color = Color(0xFFB7FFD2),
                             start = Offset(x, 0f),
                             end = Offset(x, size.height),
                             strokeWidth = 4f,
                         )
                         drawCircle(
-                            color = Color(0xFF8B7CFF),
+                            color = MintGreen,
                             radius = 11f,
                             center = Offset(x, size.height / 2),
                         )

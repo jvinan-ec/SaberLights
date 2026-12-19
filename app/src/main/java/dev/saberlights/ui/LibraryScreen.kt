@@ -90,7 +90,11 @@ fun LibraryTab(vm: MainViewModel, onSong: (InstalledSong) -> Unit, onGoSettings:
         }
     }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier.fillMaxSize().background(ProtoBackground)
+            .padding(horizontal = if (quest) 28.dp else 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         if (!accessible) {
             Section("Mis músicas") {
                 Text(

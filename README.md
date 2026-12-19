@@ -8,27 +8,34 @@ La app se organiza en siete secciones —**Crear mapas**, **Música**,
 sin barra inferior ni lateral: se cambia de sección desde el menú de tres
 rayitas del encabezado, junto a la ayuda ℹ️ de la sección.
 
-La interfaz sigue el prototipo oscuro de Jonathan: fondo casi negro, tarjetas
-oscuras con borde fino, bloque grande con degradado violeta-azul y botones
-verde menta. En **Crear mapas**, de arriba abajo: escenario en grande
-deslizable con miniaturas; carátula con play en el centro, título, artista,
-tiempo, onda y botones verdes (cambiar carátula, editar título/artista y
-recortar); dificultad, intensidad de luces y sables; colores; **Extras**
-como avanzado desplegable (con el estilo de baile dentro; apagado, todo en
-normal) y botón verde grande **«Crear mapa»**. Todo el texto va en claro
-sobre el fondo oscuro y las pastillas caben en una línea sin partir palabras;
-en la foto del escenario no se repite su nombre.
+La interfaz sigue de verdad la imagen prototipo de Jonathan, no la
+apariencia anterior: una sola columna continua sobre negro casi puro
+(#0B0D10), sin tarjetas flotantes azul marino. Encabezado negro plano con
+casa, «Crear mapas», ayuda y menú de tres rayitas; bloque de escenario a
+todo el ancho, pegado a los bordes, con nombre sobre la foto, flechas en
+círculos translúcidos, puntitos de paginación y miniaturas; franja negra de
+canción con carátula circular de borde degradado y play en el centro,
+título/artista, tiempo a la derecha del título, onda debajo y botones verde
+menta rectangulares (cambiar carátula, editar título/artista y recortar);
+bloques oscuros separados por líneas finas para dificultad, intensidad de
+luces y sables, con la opción elegida en verde menta; **Colores** en tarjeta
+interior gris muy oscura tipo publicación; **Extras** como avanzado
+desplegable (con el estilo de baile dentro; apagado, todo en normal) y botón
+verde menta grande **«Crear mapa»** tipo «Post», con el aviso de CustomLevels
+en una línea encima. El resto de la app comparte fondo negro, bloques planos
+y verde menta. Todo el texto va en claro y las pastillas caben en una línea
+sin partir palabras.
 
 ## Sección «Crear mapas»
 
-1. Elige una canción del móvil (mp3, ogg, m4a, wav…). La tarjeta **Canción**
-   (aspecto cristal, como la imagen de referencia) muestra título, artista y
+1. Elige una canción del móvil (mp3, ogg, m4a, wav…). La franja de canción
+   del prototipo muestra título, artista y
    duración, la carátula y la onda de audio: toca o arrastra la onda para
    avanzar y pulsa **«▶ Escuchar»** para oírla. Con el **lápiz** junto al
    título modificas canción (arriba) y artista (abajo) directamente en la
    tarjeta, sin formulario aparte, y confirmas con **✓ Guardar**.
 2. Para modificar el audio, toca el icono **♫** de la tarjeta: se abre una
-   ventana flotante cristal, sin carátula, solo con la onda y los controles del
+   ventana flotante oscura, sin carátula, solo con la onda y los controles del
    recorte. Activa **«Recortar»** y mueve los marcadores de inicio y fin sobre la
    propia onda (sin pista lineal) o escribe los tiempos (minutos:segundos), marca
    desde la posición actual del reproductor, elige un fundido corto (sin fundido,
@@ -626,4 +633,4 @@ app/src/test/      Tests del núcleo
 ```
 
 
-La pantalla Crear sigue el prototipo oscuro de Jonathan: encabezado «Crear mapas» con ayuda y menú de tres rayitas sin barra inferior, escenario en grande deslizable con miniaturas, carátula con play en el centro y botones verdes, onda bajo el título, dificultad/intensidad/sables, colores, Extras avanzado desplegable con estilo de baile dentro y botón verde grande «Crear mapa».
+La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, carátula circular con borde degradado y play en el centro, botones verde menta rectangulares, onda bajo el título, bloques con líneas finas para dificultad/intensidad/sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».

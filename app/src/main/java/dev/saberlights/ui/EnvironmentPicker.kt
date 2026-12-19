@@ -118,7 +118,7 @@ internal fun ScenarioPreviewCard(
     onClick: (() -> Unit)? = null,
 ) {
     val preview = rememberEnvironmentPreview(option.previewEnvironment)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier
             .clip(shape)
@@ -324,7 +324,7 @@ internal fun ScenarioLightsCard(
         Spacer(Modifier.height(10.dp))
         if (selected != null) {
             val preview = rememberEnvironmentPreview(selected.previewEnvironment)
-            val shape = RoundedCornerShape(18.dp)
+            val shape = RoundedCornerShape(6.dp)
             Box(
                 Modifier.fillMaxWidth().aspectRatio(if (quest) 2.4f else 2.0f)
                     .clip(shape)
@@ -370,15 +370,14 @@ internal fun ScenarioLightsCard(
                     items(options, key = { it.id ?: "keep" }) { option ->
                         val isSel = option.id == current
                         val thumb = rememberEnvironmentPreview(option.previewEnvironment)
-                        val tShape = RoundedCornerShape(10.dp)
+                        val tShape = RoundedCornerShape(4.dp)
                         Box(
                             Modifier.width(if (quest) 110.dp else 74.dp)
                                 .aspectRatio(16f / 10f)
                                 .clip(tShape)
                                 .border(
                                     width = if (isSel) 2.5.dp else 1.dp,
-                                    color = if (isSel) Color.White
-                                    else Color.White.copy(alpha = 0.25f),
+                                    color = if (isSel) MintGreen else ProtoDivider,
                                     shape = tShape,
                                 )
                                 .clickable(enabled = enabled) { onPick(option.id) },
@@ -416,10 +415,10 @@ internal fun ScenarioLightsCard(
         detail()
         Spacer(Modifier.height(10.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
-                .background(Color(0xFF20242E).copy(alpha = 0.85f))
-                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .background(ProtoPill)
+                .border(1.dp, ProtoDivider, RoundedCornerShape(8.dp))
+                .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -433,21 +432,21 @@ internal fun ScenarioLightsCard(
             )
             Intensity.entries.forEach { i ->
                 val sel = intensity == i
-                val pShape = RoundedCornerShape(50)
+                val pShape = RoundedCornerShape(6.dp)
                 Box(
                     Modifier.weight(0.85f)
                         .heightIn(min = if (quest) 56.dp else 38.dp)
                         .clip(pShape)
                         .background(
                             if (sel) Brush.horizontalGradient(
-                                listOf(Color(0xFF5B4DFF), Color(0xFF9B6BFF))
+                                listOf(Color(0xFF7CF2B0), Color(0xFF7CF2B0))
                             ) else Brush.horizontalGradient(
-                                listOf(Color(0xFF2A2F3A), Color(0xFF2A2F3A))
+                                listOf(ProtoPill, ProtoPill)
                             )
                         )
                         .border(
                             1.dp,
-                            if (sel) Color(0xFFB7A6FF) else Color.White.copy(alpha = 0.10f),
+                            if (sel) MintGreen else Color.White.copy(alpha = 0.10f),
                             pShape,
                         )
                         .clickable(enabled = intensityEnabled) { onIntensity(i) }
@@ -493,39 +492,21 @@ internal fun ScenarioHero(
         val next = (selectedIndex + delta).mod(options.size)
         onPick(options[next].id)
     }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Escenario: ${selected?.label ?: ""}",
-                fontSize = if (quest) 20.sp else 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "${selectedIndex + 1} / ${options.size}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = if (quest) 17.sp else 13.sp,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
+    // Bloque a todo el ancho, pegado a los bordes como el degradado del
+    // prototipo: sin tarjeta, sin márgenes y sin esquinas redondeadas.
+    Column(Modifier.fillMaxWidth().background(ProtoBlock)) {
         if (selected != null) {
             val preview = rememberEnvironmentPreview(selected.previewEnvironment)
-            val shape = RoundedCornerShape(14.dp)
+            val shape = RoundedCornerShape(0.dp)
             var drag by remember(selected.id) { mutableStateOf(0f) }
             Box(
-                Modifier.fillMaxWidth().aspectRatio(if (quest) 2.6f else 2.15f)
+                Modifier.fillMaxWidth().aspectRatio(if (quest) 2.6f else 1.95f)
                     .clip(shape)
                     .background(
                         Brush.horizontalGradient(
-                            listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8))
+                            listOf(Color(0xFF6257E8), Color(0xFF55D6E8))
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
                     .then(
                         if (enabled) Modifier.pointerInput(selected.id, options.size) {
                             detectHorizontalDragGestures(
@@ -549,6 +530,27 @@ internal fun ScenarioHero(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                // Nombre sobre la foto, como el «Lorem Ipsum» del prototipo.
+                Column(
+                    Modifier.align(Alignment.TopStart)
+                        .padding(horizontal = if (quest) 28.dp else 20.dp, vertical = 16.dp)
+                ) {
+                    Text(
+                        selected.label,
+                        color = Color.White,
+                        fontSize = if (quest) 28.sp else 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "Escenario ${selectedIndex + 1} de ${options.size}",
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = if (quest) 17.sp else 13.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
                 selected.badge?.let { badge ->
                     Text(
                         badge,
@@ -567,8 +569,7 @@ internal fun ScenarioHero(
                         Modifier.align(align).padding(horizontal = 8.dp)
                             .size(if (quest) 58.dp else 42.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.42f))
-                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.30f))
                             .clickable(enabled = enabled) { move(delta) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -598,32 +599,32 @@ internal fun ScenarioHero(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
             val listState = rememberLazyListState()
             LaunchedEffect(selectedIndex) {
                 if (selectedIndex > 0) listState.animateScrollToItem(selectedIndex)
             }
             LazyRow(
                 state = listState,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = if (quest) 28.dp else 18.dp, vertical = 12.dp),
             ) {
                 items(options, key = { it.id ?: "keep" }) { option ->
                     val isSel = option.id == current
                     val thumb = rememberEnvironmentPreview(option.previewEnvironment)
-                    val tShape = RoundedCornerShape(10.dp)
+                    val tShape = RoundedCornerShape(4.dp)
                     Box(
-                        Modifier.width(if (quest) 110.dp else 76.dp)
+                        Modifier.width(if (quest) 110.dp else 72.dp)
                             .aspectRatio(16f / 10f)
                             .clip(tShape)
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8))
+                                    listOf(Color(0xFF6257E8), Color(0xFF55D6E8))
                                 )
                             )
                             .border(
                                 width = if (isSel) 2.5.dp else 1.dp,
-                                color = if (isSel) Color.White else Color.White.copy(alpha = 0.25f),
+                                color = if (isSel) MintGreen else ProtoDivider,
                                 shape = tShape,
                             )
                             .clickable(enabled = enabled) { onPick(option.id) },
@@ -652,7 +653,8 @@ internal fun ScenarioHero(
                 }
             }
         }
-        detail()
+        Box(Modifier.padding(horizontal = if (quest) 28.dp else 18.dp)) { detail() }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(ProtoDivider))
     }
 }
 
@@ -665,10 +667,10 @@ internal fun IntensityRow(
 ) {
     val quest = LocalQuestUi.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
-            .background(Color(0xFF20242E))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(ProtoPill)
+            .border(1.dp, ProtoDivider, RoundedCornerShape(8.dp))
+            .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -688,25 +690,14 @@ internal fun IntensityRow(
                 Modifier.weight(0.82f)
                     .heightIn(min = if (quest) 56.dp else 38.dp)
                     .clip(pShape)
-                    .background(
-                        if (sel) Brush.horizontalGradient(
-                            listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8))
-                        ) else Brush.horizontalGradient(
-                            listOf(Color(0xFF2A2F3A), Color(0xFF2A2F3A))
-                        )
-                    )
-                    .border(
-                        1.dp,
-                        if (sel) Color(0xFF9BE7FF) else Color.White.copy(alpha = 0.10f),
-                        pShape,
-                    )
+                    .background(if (sel) MintGreen else Color.Transparent)
                     .clickable(enabled = enabled) { onIntensity(i) }
                     .padding(horizontal = 3.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (sel) "✓ ${i.label}" else i.label,
-                    color = Color.White,
+                    color = if (sel) MintDark else Color.White,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                     fontSize = if (quest) 17.sp else 12.sp,
                     maxLines = 1,

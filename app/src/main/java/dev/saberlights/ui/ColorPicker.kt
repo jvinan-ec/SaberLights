@@ -248,13 +248,13 @@ fun ColorsCard(
         }
     }
 
-    GlassCard(Modifier.fillMaxWidth()) {
+    GlassCard(Modifier.fillMaxWidth(), postCard = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "COLORES",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF7FA6C9),
+                color = Color.White,
                 modifier = Modifier.weight(1f),
             )
             if (help != null) HelpButton("Colores", help)
@@ -328,14 +328,14 @@ fun ColorsCard(
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ColorSlot.entries.forEach { slot ->
-                val shape = RoundedCornerShape(16.dp)
+                val shape = RoundedCornerShape(8.dp)
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = if (LocalQuestUi.current) 68.dp else 52.dp)
                         .clip(shape)
-                        .background(GlassPillColor.copy(alpha = 0.65f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                        .background(ProtoPill)
+                        .border(1.dp, ProtoDivider, shape)
                         .clickable(enabled = enabled) { editing = slot }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -391,7 +391,7 @@ private fun PaletteCard(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(8.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -399,10 +399,10 @@ private fun PaletteCard(
             .heightIn(min = if (LocalQuestUi.current) 100.dp else 80.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(shape)
-            .background(GlassPillColor.copy(alpha = 0.65f))
+            .background(ProtoPill)
             .border(
                 width = if (selected) 2.dp else 1.dp,
-                color = if (selected) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f),
+                color = if (selected) MintGreen else ProtoDivider,
                 shape = shape,
             )
             .clickable(enabled = enabled) { onClick() }

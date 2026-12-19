@@ -166,7 +166,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             var editingMeta by remember(st.sourceUri) { mutableStateOf(false) }
             var draftTitle by remember(st.sourceUri) { mutableStateOf(st.title) }
             var draftArtist by remember(st.sourceUri) { mutableStateOf(st.artist) }
-            val coverSize = if (quest) 132.dp else 92.dp
+            val coverSize = if (quest) 140.dp else 104.dp
             Row(verticalAlignment = Alignment.Top) {
                 // Sin etiqueta «Canción»: la carátula ocupa ese espacio, más grande.
                 TappableCover(
@@ -177,6 +177,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     playing = coverPlaying,
                     onPlayToggle = { playToggle++ },
                     showEditBadge = false,
+                    circular = true,
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -211,37 +212,40 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     } else {
                         Row(verticalAlignment = Alignment.Top) {
                             Column(Modifier.weight(1f)) {
-                                Text(
-                                    st.title.ifBlank { "Sin título" },
-                                    fontSize = if (quest) 26.sp else 21.sp,
-                                    lineHeight = if (quest) 30.sp else 25.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 2,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.Top) {
                                     Text(
-                                        st.artist.ifBlank { "Artista desconocido" },
-                                        fontSize = if (quest) 19.sp else 15.sp,
-                                        color = Color(0xFFA7B0C2),
-                                        maxLines = 1,
+                                        st.title.ifBlank { "Sin título" },
+                                        fontSize = if (quest) 26.sp else 20.sp,
+                                        lineHeight = if (quest) 30.sp else 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 2,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
                                         "${fmtDuration(playerPositionMs / 1000.0)} / ${fmtDuration(st.durationSec)}",
-                                        fontSize = if (quest) 19.sp else 15.sp,
-                                        color = Color(0xFFD6DCEA),
+                                        fontSize = if (quest) 18.sp else 14.sp,
+                                        color = Color(0xFFC9CED6),
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    st.artist.ifBlank { "Artista desconocido" },
+                                    fontSize = if (quest) 19.sp else 15.sp,
+                                    color = Color(0xFF9AA1AA),
+                                    maxLines = 1,
+                                )
                             }
                             Spacer(Modifier.width(6.dp))
                             // Botón discreto para cambiar de canción.
                             Box(
                                 Modifier.size(if (quest) 52.dp else 38.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF20242E))
-                                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(ProtoPill)
+                                    .border(1.dp, ProtoDivider, RoundedCornerShape(6.dp))
                                     .clickable(enabled = !busy) {
                                         openLauncher.launch(arrayOf("audio/*", "application/ogg"))
                                     },
@@ -403,9 +407,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         }
 
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().padding(horizontal = if (quest) 28.dp else 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
         ) {
             Text(
                 when {
@@ -417,12 +420,16 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             GlassPill("Ajustes", selected = false, enabled = !busy, onClick = onGoSettings)
         }
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = if (quest) 28.dp else 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             GlassPrimaryButton(
                 label = "Crear mapa",
                 enabled = st.canCreate,
@@ -443,8 +450,11 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     }
 
     st.busy?.let { msg ->
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(msg)
+        Column(
+            Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(msg, color = Color.White)
             val p = st.progress
             if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
             else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -610,10 +620,10 @@ private fun ArcShapePill(
         Modifier
             .heightIn(min = if (LocalQuestUi.current) 52.dp else 36.dp)
             .clip(shape)
-            .background(if (selected) Color(0xFF34348F) else Color(0xFF20242E))
+            .background(if (selected) MintGreen else ProtoPill)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Color(0xFF8B7CFF) else Color.White.copy(alpha = 0.10f),
+                color = if (selected) MintGreen else ProtoDivider,
                 shape = shape,
             )
             .clickable(enabled = enabled) { onClick() }
@@ -622,7 +632,7 @@ private fun ArcShapePill(
     ) {
         Text(
             label,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) MintDark else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -641,25 +651,25 @@ private fun ExtraAmountBar(
     enabled: Boolean,
     onPick: (ExtraAmount) -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF12151C))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .background(Color(0xFF111318))
+            .border(1.dp, ProtoDivider, shape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ExtraAmount.entries.filter { it != ExtraAmount.NONE }.forEach { amount ->
             val selected = current == amount
-            val segShape = RoundedCornerShape(10.dp)
+            val segShape = RoundedCornerShape(6.dp)
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = if (LocalQuestUi.current) 54.dp else 40.dp)
                     .clip(segShape)
-                    .background(if (selected) Color(0xFF5B6B8C) else Color.Transparent)
+                    .background(if (selected) MintGreen else Color.Transparent)
                     .clickable(enabled = enabled) { onPick(amount) }
                     .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center,
@@ -667,7 +677,7 @@ private fun ExtraAmountBar(
                 Text(
                     amount.label,
                     color = when {
-                        selected -> Color.White
+                        selected -> MintDark
                         current == ExtraAmount.NONE ->
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -722,14 +732,14 @@ private fun ExtraSwitchRow(
     Spacer(Modifier.height(12.dp))
 }
 
-/** Interruptor azul con bola blanca, como los de la imagen. */
+/** Interruptor verde menta del prototipo. */
 @Composable
 internal fun glassSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = Color.White,
-    checkedTrackColor = Color(0xFF3D6BFF),
+    checkedThumbColor = MintDark,
+    checkedTrackColor = MintGreen,
     checkedBorderColor = Color.Transparent,
-    uncheckedThumbColor = Color.White,
-    uncheckedTrackColor = Color(0xFF3A4566),
+    uncheckedThumbColor = Color(0xFFC9CED6),
+    uncheckedTrackColor = Color(0xFF2A2F37),
     uncheckedBorderColor = Color.Transparent,
 )
 
@@ -754,34 +764,32 @@ private fun difficultyDot(d: MapDifficulty): Color = when (d) {
  */
 @Composable
 private fun LabeledPillRow(label: String, pills: @Composable () -> Unit) {
-    Spacer(Modifier.height(10.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            fontSize = if (LocalQuestUi.current) 18.sp else 15.sp,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.width(if (LocalQuestUi.current) 140.dp else 92.dp),
-        )
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { pills() }
-    }
+    Spacer(Modifier.height(12.dp))
+    Text(
+        label,
+        fontSize = if (LocalQuestUi.current) 19.sp else 15.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+        maxLines = 1,
+        softWrap = false,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { pills() }
 }
 
 
 /** Botón verde menta del prototipo (carátula, editar título, recortar). */
 @Composable
 private fun GreenActionButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(4.dp)
     Box(
-        Modifier.size(width = if (LocalQuestUi.current) 64.dp else 46.dp, height = if (LocalQuestUi.current) 52.dp else 38.dp)
+        Modifier.size(width = if (LocalQuestUi.current) 68.dp else 52.dp, height = if (LocalQuestUi.current) 54.dp else 40.dp)
             .clip(shape)
-            .background(if (enabled) MintGreen else Color(0xFF2A2F3A))
-            .border(1.dp, if (enabled) Color(0xFFB7FFD2) else GlassBorder, shape)
+            .background(if (enabled) MintGreen else Color(0xFF23272E))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center,
     ) {

@@ -86,7 +86,11 @@ fun MusicTab(
     val index = remember(visible) { MusicLibraryLogic.alphabetIndex(visible) }
     val letters = remember(visible) { MusicLibraryLogic.indexLetters(visible) }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier.fillMaxSize().background(ProtoBackground)
+            .padding(horizontal = if (quest) 28.dp else 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         if (st.loading) {
             Hint("Leyendo tu biblioteca guardada…")
             return@Column

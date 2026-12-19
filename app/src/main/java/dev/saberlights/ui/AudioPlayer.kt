@@ -233,8 +233,8 @@ internal fun AudioPlayerRow(
                     val played = i.toFloat() / bars <= progress
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            if (played) listOf(Color(0xFF7C8CFF), Color(0xFF4D6BFF))
-                            else listOf(Color(0xFF5A6FA8), Color(0xFF3D4E7D))
+                            if (played) listOf(Color(0xFF7CF2B0), Color(0xFF55D6E8))
+                            else listOf(Color(0xFF4A5058), Color(0xFF343A42))
                         ),
                         topLeft = Offset(i * gap + (gap - barW) / 2, (size.height - h) / 2),
                         size = Size(barW, h),

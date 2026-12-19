@@ -22,8 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,62 +29,93 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Piezas del aspecto «cristal» que Jonathan pidió con su imagen de
- * referencia (fondo azul marino, tarjetas redondeadas con borde suave y
- * leve transparencia, pastillas para elegir y poco texto). Nacen para la
- * pantalla Crear y quedan reutilizables para ir aplicándolas por partes
- * al resto de pantallas.
+ * Piezas del prototipo nuevo de Jonathan: una sola columna continua sobre
+ * negro casi puro, bloques planos separados por líneas finas, verde menta
+ * como acento y solo Colores como tarjeta interior tipo publicación.
+ * Sustituye por completo el aspecto azul marino «cristal» anterior; el
+ * nombre GlassCard se conserva para no tocar las llamadas existentes.
  */
 
-val GlassBorder = Color(0xFF343B4A)
+val ProtoBackground = Color(0xFF0B0D10)
+val ProtoHeader = Color(0xFF0D0F12)
+val ProtoBlock = Color(0xFF0E1013)
+val ProtoPostCard = Color(0xFF171A1F)
+val ProtoDivider = Color(0xFF1E2228)
+val ProtoPill = Color(0xFF1B1E24)
+val GlassBorder = ProtoDivider
 val MintGreen = Color(0xFF7CF2B0)
 val MintDark = Color(0xFF06281A)
-val GlassCardColor = Color(0xFF171A21)
-val GlassPillColor = Color(0xFF20242E)
-val GlassSelected = Color(0xFF3A348F)
+val GlassCardColor = ProtoPostCard
+val GlassPillColor = ProtoPill
+val GlassSelected = MintGreen
 
-/** Tarjeta cristal: fondo azulado semitransparente, borde suave y esquinas redondas. */
+/**
+ * Bloque plano a todo el ancho, sin sombra ni esquinas de tarjeta
+ * flotante: fondo negro y línea fina inferior, como las franjas del
+ * prototipo. Con [postCard] el contenido va dentro de una tarjeta
+ * interior gris muy oscura con borde fino (la tarjeta inferior de la
+ * imagen, usada en Colores).
+ */
 @Composable
 internal fun GlassCard(
     modifier: Modifier = Modifier,
+    postCard: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier
-            .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.55f))
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF1A1E27), Color(0xFF13161D))
+    val quest = LocalQuestUi.current
+    Box(modifier.background(ProtoBlock)) {
+        if (postCard) {
+            val shape = RoundedCornerShape(12.dp)
+            Box(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = if (quest) 24.dp else 14.dp, vertical = if (quest) 20.dp else 14.dp)
+                    .clip(shape)
+                    .background(ProtoPostCard)
+                    .border(1.dp, ProtoDivider, shape),
+            ) {
+                Column(
+                    Modifier.padding(
+                        horizontal = if (quest) 22.dp else 16.dp,
+                        vertical = if (quest) 20.dp else 16.dp,
+                    )
+                ) { content() }
+            }
+        } else {
+            Column(
+                Modifier.padding(
+                    horizontal = if (quest) 28.dp else 18.dp,
+                    vertical = if (quest) 22.dp else 16.dp,
                 )
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.16f), shape),
-    ) {
-        Column(Modifier.padding(if (LocalQuestUi.current) 18.dp else 14.dp)) { content() }
+            ) { content() }
+        }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp)
+                .background(ProtoDivider)
+        )
     }
 }
 
-/** Título de tarjeta, claro y sin mayúsculas gritonas. */
+/** Título de bloque, blanco y directo, como los rótulos del prototipo. */
 @Composable
 internal fun GlassTitle(title: String, help: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
-            fontSize = if (LocalQuestUi.current) 20.sp else 17.sp,
+            fontSize = if (LocalQuestUi.current) 21.sp else 17.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.weight(1f),
         )
         if (help != null) HelpButton(title, help)
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(10.dp))
 }
 
 /**
- * Pastilla de elección: borde suave, relleno azul con brillo al estar
- * elegida y punto de color opcional (dificultades). Objetivo grande en
- * Quest para el láser.
+ * Pastilla de elección del prototipo: oscura con borde fino y, al estar
+ * elegida, verde menta con texto oscuro. Objetivo grande en Quest.
  */
 @Composable
 internal fun GlassPill(
@@ -97,23 +126,13 @@ internal fun GlassPill(
     dot: Color? = null,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(8.dp)
     Row(
         modifier
-            .heightIn(min = if (LocalQuestUi.current) 60.dp else 40.dp)
+            .heightIn(min = if (LocalQuestUi.current) 60.dp else 42.dp)
             .clip(shape)
-            .background(
-                if (selected) {
-                    Brush.horizontalGradient(listOf(Color(0xFF5B4DFF), Color(0xFF35B6E8)))
-                } else {
-                    Brush.horizontalGradient(listOf(GlassPillColor, GlassPillColor))
-                }
-            )
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Color(0xFF9BE7FF) else Color.White.copy(alpha = 0.16f),
-                shape = shape,
-            )
+            .background(if (selected) MintGreen else ProtoPill)
+            .border(1.dp, if (selected) MintGreen else ProtoDivider, shape)
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -121,17 +140,14 @@ internal fun GlassPill(
     ) {
         if (dot != null) {
             Box(
-                Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(dot)
-                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                Modifier.size(10.dp).clip(CircleShape).background(dot)
+                    .border(1.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
             )
             Spacer(Modifier.width(6.dp))
         }
         Text(
             label,
-            color = Color.White,
+            color = if (selected) MintDark else Color.White,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,
             fontSize = if (LocalQuestUi.current) 17.sp else 14.sp,
@@ -141,7 +157,7 @@ internal fun GlassPill(
     }
 }
 
-/** Botón principal grande con degradado azul, como el «Crear mapa» de la imagen. */
+/** Botón principal verde menta tipo «Post» del prototipo. */
 @Composable
 internal fun GlassPrimaryButton(
     label: String,
@@ -153,16 +169,9 @@ internal fun GlassPrimaryButton(
     Box(
         modifier
             .fillMaxWidth()
-            .height(if (LocalQuestUi.current) 68.dp else 56.dp)
+            .height(if (LocalQuestUi.current) 68.dp else 54.dp)
             .clip(shape)
-            .background(
-                if (enabled) {
-                    Brush.horizontalGradient(listOf(Color(0xFF7CF2B0), Color(0xFF4ADE80)))
-                } else {
-                    Brush.horizontalGradient(listOf(Color(0xFF2A2F3A), Color(0xFF2A2F3A)))
-                }
-            )
-            .border(1.dp, if (enabled) Color(0xFFB7FFD2) else GlassBorder, shape)
+            .background(if (enabled) MintGreen else Color(0xFF23272E))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -170,7 +179,9 @@ internal fun GlassPrimaryButton(
             label,
             color = if (enabled) MintDark else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = if (LocalQuestUi.current) 20.sp else 16.sp,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
