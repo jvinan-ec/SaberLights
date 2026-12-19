@@ -265,7 +265,6 @@ private fun Header(section: AppSection, onTab: (Int) -> Unit) {
                             )
                         },
                         onClick = { menuOpen = false; onTab(s.ordinal) },
-                        modifier = Modifier.questMinHeight(60.dp),
                     )
                 }
             }
