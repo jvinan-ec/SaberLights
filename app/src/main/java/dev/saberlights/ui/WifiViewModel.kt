@@ -19,11 +19,11 @@ import dev.saberlights.core.WifiProtocol
 import dev.saberlights.core.WifiSavedDevice
 import dev.saberlights.core.WifiSavedDevices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -212,120 +212,11 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 rememberSeenPeer(peer)
             },
-            onPeerLost = { /* ver nota en WifiDiscovery: no se quita de la lista */ },
-            onError = { message ->
-                TransferNotifier.alert(
-                    app,
-                    TransferAlerts.decide(
-                        TransferAlerts.Side.RECEIVED, TransferAlerts.Outcome.FAILURE,
-                        TransferNotifier.settings(app), errorMessage = message,
-                    ),
-                )
-                _state.update { it.copy(error = message) }
-            },
-        )
-        try {
-            val port = receiver.start()
-            server = receiver
-            val ip = WifiDeviceInfo.localIpv4()
-            _state.update {
-                it.copy(
-                    receiving = true,
-                    receiveCode = receiver.pairingCode,
-                    receiveAddress = if (ip != null) "$ip:$port" else "puerto $port",
-                    error = null,
-                    notice = null,
-                )
-            }
-        } catch (e: Exception) {
-            _state.update {
-                it.copy(error = "No se pudo encender el receptor: ${e.message ?: "error desconocido"}")
-            }
-        }
-    }
-
-    fun stopReceiving() {
-        server?.stop()
-        server = null
-        _state.update { it.copy(receiving = false, receiveCode = null, receiveAddress = null) }
-    }
-
-    // ----------------------------------------------------------- Enviar
-
-    /** Deja un mapa listo para enviar (desde Crear o desde la ficha). */
-    fun setPendingMap(fileName: String, zipBytes: ByteArray) {
-        _state.update {
-            it.copy(
-                pendingMap = WifiPendingMap(fileName, zipBytes),
-                error = null,
-                notice = "Mapa listo para enviar: $fileName",
-            )
-        }
-    }
-
-    fun pickZip(uri: Uri) {
-        val app = getApplication<Application>()
-        viewModelScope.launch {
-            _state.update { it.copy(busy = "Leyendo el .zip…", error = null) }
-            try {
-                val (name, bytes) = withContext(Dispatchers.IO) {
-                    val display = displayName(uri) ?: "mapa.zip"
-                    val data = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("No se pudo leer el archivo elegido.")
-                    display to data
-                }
-                WifiProtocol.uploadSizeError(bytes.size.toLong())?.let {
-                    throw IllegalStateException(it)
-                }
-                setPendingMap(name, bytes)
-                _state.update { it.copy(busy = null) }
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(busy = null, error = e.message ?: "No se pudo leer el .zip.")
-                }
-            }
-        }
-    }
-
-    fun startSearch() {
-        stopSearch()
-        _state.update {
-            it.copy(
-                searching = true, peers = emptyList(), error = null,
-                searchMessage = null,
-                savedDevices = WifiPairingStore.savedDevices(getApplication()),
-            )
-        }
-        val search = WifiDiscovery(getApplication())
-        discovery = search
-        search.start(
-            onPeer = { peer ->
-                _state.update { st ->
-                    // Mismo dispositivo visto otra vez (otro puerto o nombre
-                    // renombrado): se actualiza la entrada, no se duplica.
-                    val existing = st.peers.indexOfFirst { it.isSameDevice(peer) }
-                    val peers = if (existing >= 0) {
-                        st.peers.toMutableList().apply { this[existing] = peer }
-                    } else {
-                        (st.peers + peer).sortedBy { it.name }
-                    }
-                    st.copy(peers = peers, searchMessage = null)
-                }
-                rememberSeenPeer(peer)
-            },
-            onPeerLost = { serviceName ->
-                _state.update { st ->
-                    st.copy(
-                        peers = st.peers.filterNot {
-                            WifiSavedDevices.normalizeName(it.name)
-                                .equals(
-                                    WifiSavedDevices.normalizeName(serviceName),
-                                    ignoreCase = true,
-                                )
-                        }
-                    )
-                }
-            },
+            // No se quita al perder el anuncio: el aviso de pérdida del
+            // anuncio viejo (mismo nombre normalizado) podría borrar el
+            // nuevo recién encontrado; la deduplicación por identidad ya
+            // evita entradas repetidas.
+            onPeerLost = {},
             onError = { message ->
                 _state.update { it.copy(searching = false, error = message) }
             },
@@ -382,21 +273,14 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSavedDevice(device: WifiSavedDevice) {
         val app = getApplication<Application>()
         val updated = WifiPairingStore.deleteDevice(app, device.key)
+        fun matches(peer: WifiPeer) = WifiSavedDevices.sameDevice(
+            device, WifiSavedDevice(peer.id, peer.name, peer.host, peer.port),
+        )
         _state.update { st ->
             st.copy(
                 savedDevices = updated,
-                peers = st.peers.filterNot { peer ->
-                    WifiSavedDevices.sameDevice(
-                        device,
-                        WifiSavedDevice(peer.id, peer.name, peer.host, peer.port),
-                    )
-                },
-                selectedPeer = st.selectedPeer?.takeUnless { peer ->
-                    WifiSavedDevices.sameDevice(
-                        device,
-                        WifiSavedDevice(peer.id, peer.name, peer.host, peer.port),
-                    )
-                },
+                peers = st.peers.filterNot { matches(it) },
+                selectedPeer = st.selectedPeer?.takeUnless { matches(it) },
                 notice = "Dispositivo eliminado: ${device.name}.",
                 error = null,
             )
