@@ -48,9 +48,14 @@ sin partir palabras.
    misma ventana puedes **elegir otra canción**.
 3. La app lee el título y el artista, y detecta el BPM sola por dentro al crear
    el mapa (ya no hay tarjeta Ritmo/BPM en la pantalla).
-4. Si quieres, toca la **carátula** junto al audio (lleva un ✎) y busca la
-   portada real en la ventana flotante (ver «Buscador de carátulas»); si no,
-   se genera una con los colores del mapa.
+4. Al elegir la música, la app la busca sola en Deezer e iTunes y, solo si
+   la coincidencia es clara y segura, actualiza automáticamente la
+   **carátula**, el **título** y el **artista** (la tarjeta de música toma
+   el degradado de la nueva carátula). Si hay varias parecidas no toca nada
+   y eliges tú con el botón **+** en la ventana flotante (ver «Buscador de
+   carátulas»); sin conexión deja los datos como estaban. Nunca pisa un
+   título, artista o carátula editados a mano. Se apaga en **Ajustes →
+   Carátula automática**.
 5. Elige el **estilo de baile** (ver abajo), extras (cuánto de notas de punto,
    paredes, bombas, arcos y cadenas) y colores. En la tarjeta **«Escenario»**
    eliges el escenario con su foto en grande y las miniaturas desplazables
@@ -295,6 +300,19 @@ menos una. Todo se guarda en la misma carpeta con respaldo previo en
 no desde un .zip.
 
 ### Buscador de carátulas
+
+En «Crear mapas», al seleccionar la música (desde archivo o desde «Música»)
+la búsqueda es **automática**: con el título/artista leídos, el nombre del
+archivo si falta alguno y la duración, se consulta Deezer/iTunes y solo se
+aplica sola una coincidencia clara y segura (título y artista encajan muy
+bien, la duración acompaña, no es un remix/directo/karaoke de la original y
+no hay otra canción distinta casi igual de probable). Entonces se ponen la
+carátula (JPEG cuadrado 512×512, como la ventana manual), el título y el
+artista correctos, con un aviso discreto de una línea bajo la tarjeta. Si
+hay duda no se toca nada; sin resultados o sin conexión tampoco, sin error
+bloqueante. Lo editado a mano en esa canción nunca se sobrescribe. El
+interruptor está en **Ajustes → Carátula automática** (activado por defecto
+y recordado entre sesiones).
 
 En la ficha de una canción instalada («Modificar música») y en «Crear mapas»,
 tocar la **carátula junto al audio** (con un ✎) abre una **ventana flotante**

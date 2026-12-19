@@ -329,6 +329,18 @@ Brush.horizontalGradient(songGradient)
             }
         }
 
+        // Aviso discreto de la carátula automática: una línea, sin saturar.
+        st.autoCoverNotice?.let { notice ->
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    horizontal = if (quest) 24.dp else 14.dp, vertical = 2.dp,
+                ),
+            )
+        }
+
         // Sin tarjeta Ritmo/BPM (Jonathan no la usa: el BPM se detecta solo
         // por dentro) y sin tarjeta Recortar suelta: el recorte vive en la
         // ventana flotante del icono ♫ de la tarjeta de la canción.

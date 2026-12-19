@@ -199,7 +199,7 @@ fun MainScreen(vm: MainViewModel, createVm: CreateViewModel, musicVm: MusicViewM
                         onGoSettings = { onTab(AppSection.SETTINGS.ordinal) },
                     )
                     AppSection.WIFI -> WifiTab(wifiVm, onGoSettings = { onTab(AppSection.SETTINGS.ordinal) })
-                    AppSection.SETTINGS -> SettingsTab(vm, musicVm, wifiVm)
+                    AppSection.SETTINGS -> SettingsTab(vm, musicVm, wifiVm, createVm)
                 }
             }
             // Sin barra inferior ni lateral: las secciones viven en el
