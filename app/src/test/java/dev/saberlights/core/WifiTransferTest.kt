@@ -88,4 +88,74 @@ class WifiTransferTest {
         assertTrue(response.startsWith("HTTP/1.1 200 OK"))
         assertTrue(response.contains("Content-Length: 11"))
     }
+
+    @Test
+    fun `dispositivos guardados sin duplicados al reemparejar`() {
+        var list = emptyList<WifiSavedDevice>()
+        list = WifiSavedDevices.upsert(
+            list,
+            WifiSavedDevice(id = "quest-1", name = "Quest 3", host = "192.168.1.50", port = 47821, token = "a".repeat(64)),
+        )
+        // Android renombra el servicio mDNS y cambia el puerto: mismo Quest.
+        list = WifiSavedDevices.upsert(
+            list,
+            WifiSavedDevice(id = "quest-1", name = "Quest 3 (2)", host = "192.168.1.50", port = 51000, token = "b".repeat(64)),
+        )
+        assertEquals(1, list.size)
+        assertEquals("Quest 3", list[0].name)
+        assertEquals(51000, list[0].port)
+        assertEquals("b".repeat(64), list[0].token)
+    }
+
+    @Test
+    fun `limpieza de duplicados antiguos por nombre`() {
+        val legacy = listOf(
+            WifiSavedDevice(name = "Quest 3", token = "a".repeat(64), lastSeenEpochMs = 1),
+            WifiSavedDevice(name = "Quest 3 (2)", token = "b".repeat(64), lastSeenEpochMs = 2),
+            WifiSavedDevice(name = "Quest 3 (3)", host = "192.168.1.50", port = 47821, token = "c".repeat(64), lastSeenEpochMs = 3),
+            WifiSavedDevice(name = "Pixel 8", token = "d".repeat(64), lastSeenEpochMs = 1),
+        )
+        val cleaned = WifiSavedDevices.dedupe(legacy)
+        assertEquals(2, cleaned.size)
+        val quest = cleaned.first { it.name == "Quest 3" }
+        assertEquals("c".repeat(64), quest.token)
+        assertEquals("192.168.1.50", quest.host)
+    }
+
+    @Test
+    fun `dos quest distintas con el mismo nombre no se fusionan`() {
+        var list = emptyList<WifiSavedDevice>()
+        list = WifiSavedDevices.upsert(list, WifiSavedDevice(id = "q1", name = "Quest 3", host = "192.168.1.50", token = "a".repeat(64)))
+        list = WifiSavedDevices.upsert(list, WifiSavedDevice(id = "q2", name = "Quest 3", host = "192.168.1.51", token = "b".repeat(64)))
+        assertEquals(2, list.size)
+    }
+
+    @Test
+    fun `eliminar dispositivo guardado`() {
+        val quest = WifiSavedDevice(id = "q1", name = "Quest 3", token = "a".repeat(64))
+        val pixel = WifiSavedDevice(id = "p1", name = "Pixel 8", token = "b".repeat(64))
+        val list = WifiSavedDevices.remove(listOf(quest, pixel), quest.key)
+        assertEquals(listOf(pixel), list)
+    }
+
+    @Test
+    fun `guardados codificacion de ida y vuelta`() {
+        val devices = listOf(
+            WifiSavedDevice(id = "q1", name = "Quest 3\tde Jonathan", host = "192.168.1.50", port = 47821, token = "a".repeat(64), lastSeenEpochMs = 123L),
+        )
+        assertEquals(devices, WifiSavedDevices.decode(WifiSavedDevices.encode(devices)))
+        assertTrue(WifiSavedDevices.decode(null).isEmpty())
+        assertTrue(WifiSavedDevices.decode("basura").isEmpty())
+    }
+
+    @Test
+    fun `buscar guardado por id nombre renombrado o ip`() {
+        val saved = listOf(
+            WifiSavedDevice(id = "q1", name = "Quest 3", host = "192.168.1.50", token = "a".repeat(64)),
+        )
+        assertNotNull(WifiSavedDevices.find(saved, id = "q1"))
+        assertNotNull(WifiSavedDevices.find(saved, name = "Quest 3 (4)"))
+        assertNotNull(WifiSavedDevices.find(saved, name = "Otro", host = "192.168.1.50"))
+        assertNull(WifiSavedDevices.find(saved, id = "otra", name = "Quest 3"))
+    }
 }

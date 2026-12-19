@@ -16,10 +16,14 @@ import dev.saberlights.android.TransferNotifier
 import dev.saberlights.android.WifiSender
 import dev.saberlights.core.TransferAlerts
 import dev.saberlights.core.WifiProtocol
+import dev.saberlights.core.WifiSavedDevice
+import dev.saberlights.core.WifiSavedDevices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -42,7 +46,8 @@ data class WifiState(
     val pendingMap: WifiPendingMap? = null,
     val searching: Boolean = false,
     val peers: List<WifiPeer> = emptyList(),
-    val pairedNames: Set<String> = emptySet(),
+    val savedDevices: List<WifiSavedDevice> = emptyList(),
+    val searchMessage: String? = null,
     val selectedPeer: WifiPeer? = null,
     val needsCodeFor: WifiPeer? = null,
     val busy: String? = null,
@@ -63,7 +68,7 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _state = MutableStateFlow(
         WifiState(
-            pairedNames = WifiPairingStore.pairedPeerNames(app),
+            savedDevices = WifiPairingStore.savedDevices(app),
             alertSettings = TransferNotifier.settings(app),
         )
     )
@@ -71,6 +76,7 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
     private var server: WifiReceiverServer? = null
     private var discovery: WifiDiscovery? = null
+    private var searchTimeout: Job? = null
 
     // ---------------------------------------------------------- Recibir
 
@@ -182,26 +188,233 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startSearch() {
         stopSearch()
-        _state.update { it.copy(searching = true, peers = emptyList(), error = null) }
+        _state.update {
+            it.copy(
+                searching = true, peers = emptyList(), error = null,
+                searchMessage = null,
+                savedDevices = WifiPairingStore.savedDevices(getApplication()),
+            )
+        }
         val search = WifiDiscovery(getApplication())
         discovery = search
         search.start(
             onPeer = { peer ->
                 _state.update { st ->
-                    if (st.peers.any { it.key == peer.key }) st
-                    else st.copy(peers = (st.peers + peer).sortedBy { it.name })
+                    // Mismo dispositivo visto otra vez (otro puerto o nombre
+                    // renombrado): se actualiza la entrada, no se duplica.
+                    val existing = st.peers.indexOfFirst { it.isSameDevice(peer) }
+                    val peers = if (existing >= 0) {
+                        st.peers.toMutableList().apply { this[existing] = peer }
+                    } else {
+                        (st.peers + peer).sortedBy { it.name }
+                    }
+                    st.copy(peers = peers, searchMessage = null)
+                }
+                rememberSeenPeer(peer)
+            },
+            onPeerLost = { /* ver nota en WifiDiscovery: no se quita de la lista */ },
+            onError = { message ->
+                TransferNotifier.alert(
+                    app,
+                    TransferAlerts.decide(
+                        TransferAlerts.Side.RECEIVED, TransferAlerts.Outcome.FAILURE,
+                        TransferNotifier.settings(app), errorMessage = message,
+                    ),
+                )
+                _state.update { it.copy(error = message) }
+            },
+        )
+        try {
+            val port = receiver.start()
+            server = receiver
+            val ip = WifiDeviceInfo.localIpv4()
+            _state.update {
+                it.copy(
+                    receiving = true,
+                    receiveCode = receiver.pairingCode,
+                    receiveAddress = if (ip != null) "$ip:$port" else "puerto $port",
+                    error = null,
+                    notice = null,
+                )
+            }
+        } catch (e: Exception) {
+            _state.update {
+                it.copy(error = "No se pudo encender el receptor: ${e.message ?: "error desconocido"}")
+            }
+        }
+    }
+
+    fun stopReceiving() {
+        server?.stop()
+        server = null
+        _state.update { it.copy(receiving = false, receiveCode = null, receiveAddress = null) }
+    }
+
+    // ----------------------------------------------------------- Enviar
+
+    /** Deja un mapa listo para enviar (desde Crear o desde la ficha). */
+    fun setPendingMap(fileName: String, zipBytes: ByteArray) {
+        _state.update {
+            it.copy(
+                pendingMap = WifiPendingMap(fileName, zipBytes),
+                error = null,
+                notice = "Mapa listo para enviar: $fileName",
+            )
+        }
+    }
+
+    fun pickZip(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Leyendo el .zip…", error = null) }
+            try {
+                val (name, bytes) = withContext(Dispatchers.IO) {
+                    val display = displayName(uri) ?: "mapa.zip"
+                    val data = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("No se pudo leer el archivo elegido.")
+                    display to data
+                }
+                WifiProtocol.uploadSizeError(bytes.size.toLong())?.let {
+                    throw IllegalStateException(it)
+                }
+                setPendingMap(name, bytes)
+                _state.update { it.copy(busy = null) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, error = e.message ?: "No se pudo leer el .zip.")
+                }
+            }
+        }
+    }
+
+    fun startSearch() {
+        stopSearch()
+        _state.update {
+            it.copy(
+                searching = true, peers = emptyList(), error = null,
+                searchMessage = null,
+                savedDevices = WifiPairingStore.savedDevices(getApplication()),
+            )
+        }
+        val search = WifiDiscovery(getApplication())
+        discovery = search
+        search.start(
+            onPeer = { peer ->
+                _state.update { st ->
+                    // Mismo dispositivo visto otra vez (otro puerto o nombre
+                    // renombrado): se actualiza la entrada, no se duplica.
+                    val existing = st.peers.indexOfFirst { it.isSameDevice(peer) }
+                    val peers = if (existing >= 0) {
+                        st.peers.toMutableList().apply { this[existing] = peer }
+                    } else {
+                        (st.peers + peer).sortedBy { it.name }
+                    }
+                    st.copy(peers = peers, searchMessage = null)
+                }
+                rememberSeenPeer(peer)
+            },
+            onPeerLost = { serviceName ->
+                _state.update { st ->
+                    st.copy(
+                        peers = st.peers.filterNot {
+                            WifiSavedDevices.normalizeName(it.name)
+                                .equals(
+                                    WifiSavedDevices.normalizeName(serviceName),
+                                    ignoreCase = true,
+                                )
+                        }
+                    )
                 }
             },
             onError = { message ->
                 _state.update { it.copy(searching = false, error = message) }
             },
         )
+        // Si en unos segundos no aparece nada, se para y se dice claro,
+        // en vez de buscar eternamente sin encontrar.
+        searchTimeout = viewModelScope.launch {
+            delay(SEARCH_TIMEOUT_MS)
+            if (_state.value.searching) {
+                val found = _state.value.peers.isNotEmpty()
+                stopSearch()
+                if (!found) {
+                    _state.update {
+                        it.copy(
+                            searchMessage = "No se han encontrado tus Quest. Comprueba que " +
+                                "en las Quest está abierto «Recibir mapas», que ambos " +
+                                "están en la misma WiFi, o escribe abajo la dirección " +
+                                "que se ve en las Quest.",
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun stopSearch() {
+        searchTimeout?.cancel()
+        searchTimeout = null
         discovery?.stop()
         discovery = null
         _state.update { it.copy(searching = false) }
+    }
+
+    /** Si el dispositivo visto ya estaba emparejado, actualiza su dirección guardada. */
+    private fun rememberSeenPeer(peer: WifiPeer) {
+        val app = getApplication<Application>()
+        val saved = WifiSavedDevices.find(
+            WifiPairingStore.savedDevices(app), peer.id, peer.name, peer.host,
+        ) ?: return
+        val updated = WifiPairingStore.upsertDevice(
+            app,
+            saved.copy(
+                id = peer.id.ifBlank { saved.id },
+                name = peer.name,
+                host = peer.host,
+                port = peer.port,
+                lastSeenEpochMs = System.currentTimeMillis(),
+            ),
+        )
+        _state.update { it.copy(savedDevices = updated) }
+    }
+
+    /** Elimina un dispositivo guardado de la lista (con su emparejamiento). */
+    fun deleteSavedDevice(device: WifiSavedDevice) {
+        val app = getApplication<Application>()
+        val updated = WifiPairingStore.deleteDevice(app, device.key)
+        _state.update { st ->
+            st.copy(
+                savedDevices = updated,
+                peers = st.peers.filterNot { peer ->
+                    WifiSavedDevices.sameDevice(
+                        device,
+                        WifiSavedDevice(peer.id, peer.name, peer.host, peer.port),
+                    )
+                },
+                selectedPeer = st.selectedPeer?.takeUnless { peer ->
+                    WifiSavedDevices.sameDevice(
+                        device,
+                        WifiSavedDevice(peer.id, peer.name, peer.host, peer.port),
+                    )
+                },
+                notice = "Dispositivo eliminado: ${device.name}.",
+                error = null,
+            )
+        }
+    }
+
+    /** Envía a un dispositivo guardado usando su última dirección conocida. */
+    fun selectSavedDevice(device: WifiSavedDevice) {
+        if (device.host.isBlank() || device.port <= 0) {
+            _state.update {
+                it.copy(
+                    error = "De «${device.name}» no hay dirección guardada todavía: " +
+                        "pulsa «Buscar mis Quest» con «Recibir mapas» abierto en las Quest.",
+                )
+            }
+            return
+        }
+        selectPeer(WifiPeer(device.name, device.host, device.port, device.id))
     }
 
     /** Al salir de la sección WiFi: servidor y búsqueda se apagan. */
@@ -221,7 +434,7 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         val port = parts.getOrNull(1)?.trim()?.toIntOrNull()
         if (host.isEmpty() || port == null || port !in 1..65535) {
             _state.update {
-                it.copy(error = "Escribe la dirección como se ve en las Quest, por ejemplo 192.168.1.50:54321.")
+                it.copy(error = "Escribe la dirección como se ve en las Quest, por ejemplo 192.168.1.50:47821.")
             }
             return
         }
@@ -230,9 +443,9 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(busy = "Conectando con las Quest…") }
             try {
-                val realName = withContext(Dispatchers.IO) { WifiSender.probe(peer) }
-                val named = peer.copy(name = realName)
+                val named = withContext(Dispatchers.IO) { WifiSender.probe(peer) }
                 _state.update { it.copy(busy = null, selectedPeer = named) }
+                rememberSeenPeer(named)
                 if (_state.value.pendingMap != null) sendTo(named, code = null)
             } catch (e: Exception) {
                 _state.update { it.copy(busy = null, error = e.message) }
@@ -252,7 +465,15 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         viewModelScope.launch {
             try {
-                var token = WifiPairingStore.senderToken(app, peer.name)
+                var target = peer
+                // Si el usuario teclea un código, se empareja de nuevo
+                // siempre (antes, con un token guardado caducado, el código
+                // se ignoraba y pedía el código en bucle sin conectar).
+                var token: String? = if (code.isNullOrBlank()) {
+                    WifiPairingStore.tokenFor(app, peer)
+                } else {
+                    null
+                }
                 if (token == null) {
                     if (code.isNullOrBlank()) {
                         _state.update { it.copy(needsCodeFor = peer, busy = null) }
@@ -263,21 +484,36 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                     _state.update { it.copy(busy = "Emparejando con «${peer.name}»…", error = null) }
-                    token = withContext(Dispatchers.IO) { WifiSender.pair(peer, code.trim()) }
-                    WifiPairingStore.saveSenderToken(app, peer.name, token)
+                    val paired = withContext(Dispatchers.IO) {
+                        WifiSender.pair(peer, code.trim())
+                    }
+                    token = paired.token
+                    target = paired.peer
+                    val updated = WifiPairingStore.upsertDevice(
+                        app,
+                        WifiSavedDevice(
+                            id = target.id,
+                            name = target.name,
+                            host = target.host,
+                            port = target.port,
+                            token = paired.token,
+                            lastSeenEpochMs = System.currentTimeMillis(),
+                        ),
+                    )
                     _state.update {
                         it.copy(
                             needsCodeFor = null,
-                            pairedNames = WifiPairingStore.pairedPeerNames(app),
+                            selectedPeer = target,
+                            savedDevices = updated,
                         )
                     }
                 }
                 _state.update {
-                    it.copy(busy = "Enviando «${pending.fileName}» a «${peer.name}»…", progress = 0f, error = null)
+                    it.copy(busy = "Enviando «${pending.fileName}» a «${target.name}»…", progress = 0f, error = null)
                 }
                 val pairedToken = token ?: return@launch
                 val result = withContext(Dispatchers.IO) {
-                    WifiSender.upload(peer, pairedToken, pending.fileName, pending.zipBytes) { p ->
+                    WifiSender.upload(target, pairedToken, pending.fileName, pending.zipBytes) { p ->
                         _state.update { st -> st.copy(progress = p) }
                     }
                 }
@@ -293,16 +529,23 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         busy = null,
                         progress = null,
-                        notice = "Instalado en «${peer.name}»: «${result.title}»" +
+                        notice = "Instalado en «${target.name}»: «${result.title}»" +
                             (if (result.artist.isNotBlank()) " de ${result.artist}" else "") +
                             ". Ya puedes jugarlo en Beat Saber.",
                     )
                 }
             } catch (e: WifiSender.WifiNotPairedException) {
                 // El token guardado ya no vale (p. ej. reinstaló la app):
-                // se pide el código otra vez.
+                // se olvida y se pide el código otra vez; al teclearlo se
+                // empareja de nuevo y se guarda el token nuevo.
+                val updated = WifiPairingStore.clearToken(app, peer)
                 _state.update {
-                    it.copy(busy = null, progress = null, needsCodeFor = peer, error = e.message)
+                    it.copy(
+                        busy = null, progress = null, needsCodeFor = peer,
+                        savedDevices = updated,
+                        error = "El emparejamiento guardado ya no vale. " +
+                            "Escribe el código que se ve ahora en las Quest.",
+                    )
                 }
             } catch (e: Exception) {
                 val message = e.message ?: "No se pudo enviar el mapa."
@@ -345,6 +588,10 @@ class WifiViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         onLeaveSection()
         super.onCleared()
+    }
+
+    companion object {
+        private const val SEARCH_TIMEOUT_MS = 12_000L
     }
 
     private fun displayName(uri: Uri): String? = try {

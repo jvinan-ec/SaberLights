@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.saberlights.android.TransferNotifier
+import dev.saberlights.core.WifiSavedDevice
+import dev.saberlights.core.WifiSavedDevices
 
 /**
  * Sección «WiFi»: enviar mapas del móvil a las Quest sin cables.
@@ -47,6 +49,7 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
     val quest = LocalQuestUi.current
     var manualAddress by remember { mutableStateOf("") }
     var codeText by remember { mutableStateOf("") }
+    var deviceToDelete by remember { mutableStateOf<WifiSavedDevice?>(null) }
 
     val zipLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -151,8 +154,10 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 "«Recibir mapas» abierto; después ya no.\n\n" +
                 "Si tus Quest no aparecen en la lista, puede que el router bloquee " +
                 "el descubrimiento: escribe a mano la dirección que se ve en las " +
-                "Quest (por ejemplo 192.168.1.50:54321). Ambos dispositivos deben " +
+                "Quest (por ejemplo 192.168.1.50:47821). Ambos dispositivos deben " +
                 "estar en la misma WiFi.\n\n" +
+                "Los dispositivos emparejados quedan guardados sin duplicarse; " +
+                "si alguno ya no lo usas, elimínalo de la lista con «Eliminar».\n\n" +
                 "Cuando las Quest confirmen la instalación, el móvil avisa con " +
                 "sonido y notificación «Mapa instalado en tus Quest»; si el envío " +
                 "falla, avisa del error. Se puede apagar en Ajustes.",
@@ -202,9 +207,16 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 ) { Text("Buscar mis Quest") }
             }
 
+            st.searchMessage?.let { message ->
+                Spacer(Modifier.height(8.dp))
+                Hint(message)
+            }
+
             st.peers.forEach { peer ->
                 Spacer(Modifier.height(8.dp))
-                val paired = peer.name in st.pairedNames
+                val paired = WifiSavedDevices.find(
+                    st.savedDevices, peer.id, peer.name, peer.host,
+                )?.token?.isNotBlank() == true
                 Button(
                     onClick = { withNotificationPermission { vm.selectPeer(peer) } },
                     enabled = st.busy == null,
@@ -223,6 +235,41 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 )
             }
 
+            if (st.savedDevices.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text("Dispositivos guardados", style = MaterialTheme.typography.labelLarge)
+                st.savedDevices.forEach { device ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(device.name, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                when {
+                                    device.host.isNotBlank() && device.port > 0 ->
+                                        "${device.host}:${device.port}" +
+                                            if (device.token.isNotBlank()) " · emparejado" else ""
+                                    device.token.isNotBlank() -> "Emparejado"
+                                    else -> "Sin emparejar"
+                                },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { withNotificationPermission { vm.selectSavedDevice(device) } },
+                            enabled = st.busy == null,
+                            modifier = Modifier.questMinHeight(56.dp),
+                        ) { Text("Enviar") }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(
+                            onClick = { deviceToDelete = device },
+                            enabled = st.busy == null,
+                            modifier = Modifier.questMinHeight(56.dp),
+                        ) { Text("Eliminar") }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(14.dp))
             Text("O escribe la dirección de las Quest", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(6.dp))
@@ -230,7 +277,7 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
                 OutlinedTextField(
                     value = manualAddress,
                     onValueChange = { manualAddress = it },
-                    label = { Text("192.168.1.50:54321") },
+                    label = { Text("192.168.1.50:47821") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
@@ -312,6 +359,32 @@ fun WifiTab(vm: WifiViewModel, onGoSettings: () -> Unit) {
             dismissButton = {
                 TextButton(
                     onClick = { vm.cancelCode(); codeText = "" },
+                    modifier = Modifier.questMinHeight(56.dp),
+                ) { Text("Cancelar") }
+            },
+        )
+    }
+
+    deviceToDelete?.let { device ->
+        AlertDialog(
+            onDismissRequest = { deviceToDelete = null },
+            title = { Text("Eliminar «${device.name}»") },
+            text = {
+                Text(
+                    "Se quitará de la lista de dispositivos guardados y se " +
+                        "olvidará su emparejamiento. La próxima vez que envíes " +
+                        "a ese dispositivo te pedirá el código otra vez."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { vm.deleteSavedDevice(device); deviceToDelete = null },
+                    modifier = Modifier.questMinHeight(56.dp),
+                ) { Text("Eliminar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { deviceToDelete = null },
                     modifier = Modifier.questMinHeight(56.dp),
                 ) { Text("Cancelar") }
             },
