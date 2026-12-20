@@ -257,5 +257,27 @@ class InfoDat private constructor(val root: JsonObject) {
         return removed?.string("_beatmapFilename")
     }
 
+    /**
+     * Declara (o retira) Chroma y Noodle Extensions en _requirements de
+     * cada dificultad, conservando los demás requisitos que hubiera.
+     * Con letra flotante el juego avisa si faltan los mods.
+     */
+    fun setLyricsRequirements(active: Boolean) {
+        val mods = listOf("Chroma", "Noodle Extensions")
+        forEachDifficulty { d ->
+            val cd = d.obj("_customData") ?: JsonObject().also { d["_customData"] = it }
+            val current = cd.array("_requirements")
+                ?.mapNotNull { (it as? JsonString)?.value }
+                .orEmpty()
+            val updated = if (active) {
+                current + mods.filter { m -> current.none { it.equals(m, ignoreCase = true) } }
+            } else {
+                current.filter { c -> mods.none { it.equals(c, ignoreCase = true) } }
+            }
+            if (updated.isEmpty()) cd.remove("_requirements")
+            else cd["_requirements"] = toJson(updated)
+        }
+    }
+
     fun toJsonString(): String = Json.write(root)
 }

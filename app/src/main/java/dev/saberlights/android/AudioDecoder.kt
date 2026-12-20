@@ -45,6 +45,28 @@ object AudioDecoder {
     /** Límite de seguridad: 15 minutos. */
     private const val MAX_SECONDS = 15 * 60
 
+    /** Duración en segundos sin decodificar (para buscar la letra que encaje). */
+    fun durationSec(file: File): Double {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            val track = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
+                    ?.startsWith("audio/") == true
+            } ?: throw IllegalStateException("El archivo no contiene audio.")
+            val format = extractor.getTrackFormat(track)
+            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                format.getLong(MediaFormat.KEY_DURATION)
+            } else 0L
+            if (durationUs <= 0) {
+                throw IllegalStateException("No se pudo saber la duración del audio.")
+            }
+            return durationUs / 1_000_000.0
+        } finally {
+            extractor.release()
+        }
+    }
+
     /** Audio mono para análisis (lo usa la pestaña de luces). */
     fun decode(file: File, progress: (Float) -> Unit = {}): DecodedAudio = decodePcm(file, progress).toAnalysisMono()
 

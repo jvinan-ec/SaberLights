@@ -240,6 +240,55 @@ class DifficultyFile private constructor(val root: JsonObject, val format: MapFo
         events.addAll(geo.customEvents)
     }
 
+    /** ¿Ya lleva la geometría de letra flotante de SaberLights? */
+    fun hasLyricsGeometry(): Boolean {
+        if (format != MapFormat.V3) return false
+        val cd = root.obj("customData") ?: return false
+        val mats = cd.obj("materials")?.fields?.keys.orEmpty()
+        if (mats.any { it.startsWith("geoMat") || it.startsWith("geoOutMat") }) return true
+        return cd.array("environment")?.any {
+            val track = (it as? JsonObject)?.string("track").orEmpty()
+            track.startsWith("geoPool") || track.startsWith("geoOutPool")
+        } == true
+    }
+
+    /**
+     * Quita solo la geometría de letra anterior (pool geoPool/geoOutPool):
+     * notas, luces, escenario y demás customData quedan intactos.
+     * Devuelve true si había letra que quitar.
+     */
+    fun removeLyricsGeometry(): Boolean {
+        if (format != MapFormat.V3) return false
+        val cd = root.obj("customData") ?: return false
+        var removed = false
+        cd.obj("materials")?.let { mats ->
+            val names = mats.fields.keys.filter {
+                it.startsWith("geoMat") || it.startsWith("geoOutMat")
+            }
+            names.forEach { mats.remove(it) }
+            if (names.isNotEmpty()) removed = true
+            if (mats.fields.isEmpty()) cd.remove("materials")
+        }
+        fun isLyricTrack(track: String?) =
+            track != null && (track.startsWith("geoPool") || track.startsWith("geoOutPool"))
+        cd.array("environment")?.let { env ->
+            val kept = env.filter { !isLyricTrack((it as? JsonObject)?.string("track")) }
+            if (kept.size != env.size) removed = true
+            if (kept.isEmpty()) cd.remove("environment")
+            else cd["environment"] = JsonArray(kept.toMutableList())
+        }
+        cd.array("customEvents")?.let { events ->
+            val kept = events.filter {
+                val d = (it as? JsonObject)?.obj("d")
+                !isLyricTrack(d?.string("track"))
+            }
+            if (kept.size != events.size) removed = true
+            if (kept.isEmpty()) cd.remove("customEvents")
+            else cd["customEvents"] = JsonArray(kept.toMutableList())
+        }
+        return removed
+    }
+
     fun toJsonString(): String = Json.write(root)
 
     private fun versionBelow(v: String?, major: Int, minor: Int): Boolean {

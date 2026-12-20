@@ -123,6 +123,17 @@ segundo. Sin letra aplicada no se puede crear el mapa con la opción activa,
 para no generar mapas sin texto sin darte cuenta. Con recorte, la letra se
 desplaza sola al trozo elegido.
 
+También puedes **añadir o cambiar la letra de una canción ya instalada**:
+en **Modificar**, abre la canción de «Mis músicas» y en la sección
+**«Letra flotante»** busca la letra en LRCLIB por su título y artista (solo
+se aplica si la duración encaja con el audio instalado), importa un **.lrc**
+o pégala a mano, elige posición, estilo y colores actual/siguiente, y pulsa
+**«Aplicar letra a la canción»**. Se aplica a las dificultades existentes
+sin tocar notas, luces ni escenario, con respaldo previo de los originales
+para poder restaurar, y declara Chroma y Noodle Extensions. Si ya tenía
+letra, la nueva la sustituye sin duplicarla, y con **«Quitar la letra de la
+canción»** se retira del todo.
+
 La letra se dibuja con geometría de **Chroma** animada con **Noodle
 Extensions**: el mapa los declara como requisitos solo cuando la letra
 está activa, así que el juego avisa si faltan esos mods (se instalan una
