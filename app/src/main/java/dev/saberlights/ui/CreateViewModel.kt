@@ -102,6 +102,11 @@ data class CreateState(
     val lyricsEnabled: Boolean = false,
     val lyricsPosition: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val lyricsStyle: LyricsStyle = LyricsStyle.LEGIBLE,
+    /** Colores del karaoke: frase que se canta y frase siguiente. */
+    val lyricsCurrentColor: dev.saberlights.core.map.Rgb =
+        dev.saberlights.core.map.Rgb(1.0f, 0.857f, 0.043f),
+    val lyricsNextColor: dev.saberlights.core.map.Rgb =
+        dev.saberlights.core.map.Rgb(0.45f, 0.45f, 0.5f),
     /** Ajuste fino de la letra en segundos (+ retrasa, − adelanta). */
     val lyricsOffsetSec: Double = 0.0,
     val lyricLines: List<LyricLine> = emptyList(),
@@ -160,6 +165,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             autoCoverEnabled = prefs.getBoolean("autoCoverEnabled", true),
             lyricsPosition = LyricsPosition.fromName(prefs.getString("lyricsPosition", null)),
             lyricsStyle = LyricsStyle.fromName(prefs.getString("lyricsStyle", null)),
+            lyricsCurrentColor = dev.saberlights.core.map.Rgb.fromHex(
+                prefs.getString("lyricsCurrentColor", null) ?: ""
+            ) ?: dev.saberlights.core.map.Rgb(1.0f, 0.857f, 0.043f),
+            lyricsNextColor = dev.saberlights.core.map.Rgb.fromHex(
+                prefs.getString("lyricsNextColor", null) ?: ""
+            ) ?: dev.saberlights.core.map.Rgb(0.45f, 0.45f, 0.5f),
         )
     )
     val state: StateFlow<CreateState> = _state
@@ -376,6 +387,17 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     fun setLyricsStyle(style: LyricsStyle) {
         prefs.edit().putString("lyricsStyle", style.name).apply()
         _state.update { it.copy(lyricsStyle = style, stats = null, savedTo = null) }
+    }
+
+    /** Colores del karaoke a gusto del usuario; se recuerdan. */
+    fun setLyricsCurrentColor(color: dev.saberlights.core.map.Rgb) {
+        prefs.edit().putString("lyricsCurrentColor", color.hex).apply()
+        _state.update { it.copy(lyricsCurrentColor = color, stats = null, savedTo = null) }
+    }
+
+    fun setLyricsNextColor(color: dev.saberlights.core.map.Rgb) {
+        prefs.edit().putString("lyricsNextColor", color.hex).apply()
+        _state.update { it.copy(lyricsNextColor = color, stats = null, savedTo = null) }
     }
 
     /** Ajuste fino en pasos de medio segundo, entre −5 y +5 s. */
@@ -715,6 +737,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                             enabled = st.lyricsEnabled,
                             position = st.lyricsPosition,
                             style = st.lyricsStyle,
+                            currentColor = st.lyricsCurrentColor,
+                            nextColor = st.lyricsNextColor,
                             offsetSec = st.lyricsOffsetSec,
                             lines = st.lyricLines,
                             sourceLabel = st.lyricsSource,

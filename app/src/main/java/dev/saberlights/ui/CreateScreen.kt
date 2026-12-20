@@ -81,6 +81,8 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         if (uri != null) vm.importLyrics(uri)
     }
     var lyricsPasteDialog by remember(st.sourceUri) { mutableStateOf(false) }
+    // Qué color del karaoke se está editando: "actual", "siguiente" o null.
+    var lyricsColorDialog by remember { mutableStateOf<String?>(null) }
     val quest = LocalQuestUi.current
     // Posición del reproductor y petición de escuchar solo el recorte.
     var playerPositionMs by remember(st.sourceUri) { mutableIntStateOf(0) }
@@ -429,6 +431,43 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                         )
                     }
                 }
+                // Colores del karaoke a gusto del usuario (se recuerdan).
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Colores",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    GlassPill(
+                        label = "Frase actual",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = { lyricsColorDialog = "actual" },
+                    )
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape)
+                            .background(st.lyricsCurrentColor.toColor())
+                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                            .clickable(enabled = !busy) { lyricsColorDialog = "actual" }
+                    )
+                    GlassPill(
+                        label = "Siguiente",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = { lyricsColorDialog = "siguiente" },
+                    )
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape)
+                            .background(st.lyricsNextColor.toColor())
+                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                            .clickable(enabled = !busy) { lyricsColorDialog = "siguiente" }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -463,6 +502,22 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                             onClick = vm::clearLyrics,
                         )
                     }
+                }
+                if (lyricsColorDialog == "actual") {
+                    ColorDialog(
+                        title = "Color de la frase actual",
+                        initial = st.lyricsCurrentColor,
+                        onDismiss = { lyricsColorDialog = null },
+                        onConfirm = { vm.setLyricsCurrentColor(it); lyricsColorDialog = null },
+                    )
+                }
+                if (lyricsColorDialog == "siguiente") {
+                    ColorDialog(
+                        title = "Color de la frase siguiente",
+                        initial = st.lyricsNextColor,
+                        onDismiss = { lyricsColorDialog = null },
+                        onConfirm = { vm.setLyricsNextColor(it); lyricsColorDialog = null },
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

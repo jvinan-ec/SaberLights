@@ -4,6 +4,7 @@ import dev.saberlights.core.json.Json
 import dev.saberlights.core.json.JsonArray
 import dev.saberlights.core.json.JsonObject
 import dev.saberlights.core.json.jsonObj
+import dev.saberlights.core.map.Rgb
 import java.net.URLEncoder
 import java.text.Normalizer
 import kotlin.math.abs
@@ -51,6 +52,10 @@ data class LyricsOptions(
     val enabled: Boolean = false,
     val position: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val style: LyricsStyle = LyricsStyle.LEGIBLE,
+    /** Color de la frase que se canta (por defecto amarillo fuerte validado). */
+    val currentColor: Rgb = Rgb(1.0f, 0.857f, 0.043f),
+    /** Color de la frase siguiente (por defecto gris oscuro validado). */
+    val nextColor: Rgb = Rgb(0.45f, 0.45f, 0.5f),
     /** Ajuste fino: positivo retrasa la letra, negativo la adelanta. */
     val offsetSec: Double = 0.0,
     val lines: List<LyricLine> = emptyList(),
@@ -334,12 +339,19 @@ object LyricsLogic {
             // bloque actual centrado ~y=8,5 y próximo ~y=6,3.
             strokes += phraseStrokes(
                 event.current, centerX, 8.5, maxWidth, 1.0,
-                listOf(3.5, 3.0, 0.15, 0.0), handwritten, zStart,
+                // HDR x3,5: el amarillo por defecto queda [3.5, 3.0, 0.15].
+                listOf(
+                    options.currentColor.r * 3.5, options.currentColor.g * 3.5,
+                    options.currentColor.b * 3.5, 0.0,
+                ), handwritten, zStart,
             )
             event.next?.let { next ->
                 strokes += phraseStrokes(
                     next, centerX, 6.3, maxWidth, 0.82,
-                    listOf(0.45, 0.45, 0.5, 0.0), handwritten, zStart,
+                    listOf(
+                        options.nextColor.r.toDouble(), options.nextColor.g.toDouble(),
+                        options.nextColor.b.toDouble(), 0.0,
+                    ), handwritten, zStart,
                 )
             }
             if (strokes.isNotEmpty()) {

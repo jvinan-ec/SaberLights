@@ -105,7 +105,9 @@ equilibradas dentro del bloque. Eliges **posición**: **Arriba al fondo**
 (por defecto, quieta muy atrás en el escenario, para leerla de lejos
 viendo las notas), **Viniendo hacia ti** (se acerca por arriba, sin tapar
 la cara) o **Laterales** (alternando lado), y **estilo** (Legible o
-Escrito a mano, inclinado y con subrayado); la elección se recuerda. Al
+Escrito a mano, inclinado y con subrayado) y los **colores del karaoke**:
+un color para la frase que se canta y otro para la siguiente, a tu gusto
+(por defecto amarillo fuerte y gris oscuro); la elección se recuerda. Al
 cambiar de frase, la anterior desaparece antes de que aparezca la
 siguiente, con una pequeña pausa limpia, para que no se mezclen las
 letras.

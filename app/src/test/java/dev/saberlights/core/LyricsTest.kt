@@ -102,6 +102,21 @@ class LyricsTest {
             assertTrue("y fuera de vista: $y", y in 5.0..10.2)
             assertTrue("z no es el fondo validado: $z", z == 72.0 || z == 72.35)
         }
+        // Colores personalizados: cian actual y rosa siguiente.
+        val custom = LyricsLogic.geometry(
+            options.copy(
+                currentColor = dev.saberlights.core.map.Rgb(0f, 1f, 1f),
+                nextColor = dev.saberlights.core.map.Rgb(1f, 0f, 0.5f),
+            ),
+            bpm = 132.3, durationSec = 40.0,
+        )!!
+        val customColors = custom.customEvents.map {
+            val c = it.obj("d")!!.array("color")!![0] as dev.saberlights.core.json.JsonArray
+            (c[0] as dev.saberlights.core.json.JsonNumber).double to
+                (c[2] as dev.saberlights.core.json.JsonNumber).double
+        }.toSet()
+        assertTrue((0.0 to 3.5) in customColors)
+        assertTrue((1.0 to 0.5) in customColors)
         // Sin activar, no se genera nada.
         assertNull(
             LyricsLogic.geometry(options.copy(enabled = false), 132.3, 40.0)
