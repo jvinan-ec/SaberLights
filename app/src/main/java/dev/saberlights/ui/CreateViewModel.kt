@@ -100,7 +100,7 @@ data class CreateState(
     val trimFadeSec: Double = 0.0,
     /** Letra flotante en el mapa (necesita Chroma y Noodle Extensions). */
     val lyricsEnabled: Boolean = false,
-    val lyricsPosition: LyricsPosition = LyricsPosition.TOP,
+    val lyricsPosition: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val lyricsStyle: LyricsStyle = LyricsStyle.LEGIBLE,
     /** Ajuste fino de la letra en segundos (+ retrasa, − adelanta). */
     val lyricsOffsetSec: Double = 0.0,
