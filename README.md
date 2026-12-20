@@ -1,4 +1,4 @@
-# SaberLights — v1.0.1
+# SaberLights — v1.0.2
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -13,12 +13,14 @@ apariencia anterior: una sola columna continua sobre negro casi puro
 (#0B0D10), sin tarjetas flotantes azul marino. Encabezado negro plano con
 casa, «Crear mapas», ayuda y menú de tres rayitas; bloque de escenario a
 todo el ancho, pegado a los bordes, con nombre sobre la foto, flechas en
-círculos translúcidos, puntitos de paginación y miniaturas; tarjeta de
-música con degradado de los colores dominantes de la carátula (celeste a
-violeta de reserva si no hay carátula), carátula grande sin el texto
-«CANCIÓN» y con play en el centro, título/artista, duración/tiempo, onda
-tocable debajo y fila inferior con botones verdes (cambiar carátula, editar
-título/artista y recortar) y «Elegir otra canción»;
+círculos translúcidos, puntitos de paginación y miniaturas; bloque de
+música a todo el ancho, de borde a borde y sin esquinas redondas ni margen
+lateral, con degradado de los colores dominantes de la carátula como fondo
+(celeste a violeta de reserva si no hay carátula), carátula grande sin el
+texto «CANCIÓN» y con play en el centro, título/artista, duración/tiempo,
+onda tocable debajo y fila inferior con un solo botón verde ✎ (ventana
+única de título, artista y carátula), el ✂ de recortar y «Elegir otra
+canción»;
 bloques oscuros separados por líneas finas para dificultad, intensidad de
 luces (texto arriba y selección debajo, como sables) y sables, con la
 opción elegida en verde menta; **Colores** en tarjeta
@@ -323,11 +325,17 @@ bloqueante. Lo editado a mano en esa canción nunca se sobrescribe. El
 interruptor está en **Ajustes → Carátula automática** (activado por defecto
 y recordado entre sesiones).
 
-En la ficha de una canción instalada («Modificar música») y en «Crear mapas»,
-tocar la **carátula junto al audio** (con un ✎) abre una **ventana flotante**
-que busca la portada por título y artista —editables antes de
-buscar— en los catálogos públicos de **Deezer** (fuente principal, imagen de
-1000×1000) e **iTunes** (respaldo), sin cuentas ni claves API. Los resultados se
+En «Crear mapas» hay un solo botón verde **✎** en el bloque de música: abre
+una **ventana flotante única** con título, artista y búsqueda de carátula.
+Escribir título/artista se guarda automáticamente en la canción (sin botón
+Guardar) y la búsqueda usa esos mismos campos, sin escribir el nombre dos
+veces; elegir una carátula la aplica y el degradado del bloque se actualiza
+con sus colores. En la ficha de una canción instalada («Modificar música»),
+tocar la **carátula junto al audio** (con un ✎) abre la misma ventana solo
+para buscar la portada (los campos sirven para buscar, no renombran la
+canción instalada). La búsqueda es en los catálogos públicos de **Deezer**
+(fuente principal, imagen de 1000×1000) e **iTunes** (respaldo), sin cuentas
+ni claves API, y muestra 4 resultados cada vez con flechas. Los resultados se
 muestran en mosaico con álbum, artista y fuente; al tocar uno se ve grande junto
 a la portada actual.
 
@@ -682,4 +690,4 @@ app/src/test/      Tests del núcleo
 ```
 
 
-La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, tarjeta de música con degradado de los colores de la carátula y carátula grande con play en el centro, onda tocable, bloques con líneas finas para dificultad, intensidad de luces en dos filas y sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».
+La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, bloque de música a todo el ancho sin esquinas redondas, con degradado de los colores de la carátula y carátula grande con play en el centro, onda tocable, un solo botón ✎ para título/artista/carátula, bloques con líneas finas para dificultad, intensidad de luces en dos filas y sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».

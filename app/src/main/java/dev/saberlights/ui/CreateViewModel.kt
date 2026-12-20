@@ -291,7 +291,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     if (generation == songGeneration && !manualMetaEdited && !manualCoverEdited) {
                         _state.update {
                             it.copy(autoCoverNotice = if (candidates.isEmpty()) null else
-                                "Sin coincidencia segura: elige la carátula con el botón +.")
+                                "Sin coincidencia segura: elige la carátula con el botón ✎.")
                         }
                     }
                     return@launch
