@@ -441,7 +441,7 @@ private fun PaletteCard(
 
 /** Diálogo con tono, saturación y brillo, más campo hexadecimal. */
 @Composable
-private fun ColorDialog(title: String, initial: Rgb, onDismiss: () -> Unit, onConfirm: (Rgb) -> Unit) {
+fun ColorDialog(title: String, initial: Rgb, onDismiss: () -> Unit, onConfirm: (Rgb) -> Unit) {
     val hsv = remember { initial.toHsv() }
     var h by remember { mutableFloatStateOf(hsv[0]) }
     var s by remember { mutableFloatStateOf(hsv[1]) }

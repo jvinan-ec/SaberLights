@@ -1,5 +1,7 @@
 package dev.saberlights.core.mapping
 
+import dev.saberlights.core.LyricsLogic
+import dev.saberlights.core.LyricsOptions
 import dev.saberlights.core.SavedScenario
 import dev.saberlights.core.ScenarioManager
 import dev.saberlights.core.audio.AudioFeatures
@@ -93,6 +95,8 @@ object MapBuilder {
         coverFileName: String = COVER_FILE,
         danceStyle: DanceStyle = DanceStyle.NONE,
         saberMode: SaberMode = SaberMode.TWO,
+        lyrics: LyricsOptions = LyricsOptions(),
+        lyricsTimeShiftSec: Double = 0.0,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
@@ -104,6 +108,7 @@ object MapBuilder {
             for (d in ordered) {
                 val (text, stat) = generateDifficulty(
                     features, bpm, d, lightOptions, extras, seed, danceStyle, oneSaber,
+                    lyrics, lyricsTimeShiftSec,
                 )
                 pkg.putText(if (oneSaber) d.oneSaberFileName else d.fileName, text)
                 stats += stat
@@ -137,6 +142,12 @@ object MapBuilder {
                                 if (characteristic == "OneSaber") d.oneSaberFileName else d.fileName,
                             "_noteJumpMovementSpeed" to d.njs,
                             "_noteJumpStartBeatOffset" to 0,
+                            // Con letra flotante el juego avisa si faltan
+                            // Chroma o Noodle Extensions, en vez de fallar
+                            // en silencio sin mostrar el texto.
+                            "_customData" to if (lyrics.active) jsonObj(
+                                "_requirements" to listOf("Chroma", "Noodle Extensions"),
+                            ) else jsonObj(),
                         )
                     },
                 )
@@ -175,6 +186,8 @@ object MapBuilder {
         seed: Long = 11L,
         danceStyle: DanceStyle = DanceStyle.NONE,
         oneSaber: Boolean = false,
+        lyrics: LyricsOptions = LyricsOptions(),
+        lyricsTimeShiftSec: Double = 0.0,
     ): Pair<String, DifficultyStats> {
         val notes = NoteGenerator(seed, danceStyle, extras.dotNotes, oneSaber)
             .generate(features, bpm, d)
@@ -193,6 +206,10 @@ object MapBuilder {
         } else Hazards.NONE
         diff.setArcsAndChains(flow)
         diff.setHazards(hazards)
+        if (lyrics.active) {
+            LyricsLogic.geometry(lyrics, bpm, features.durationSec, lyricsTimeShiftSec)
+                ?.let { diff.addLyricsGeometry(it) }
+        }
         val show = LightShowGenerator(lightOptions)
             .generate(notes.map { NoteRef(it.beat, it.color) }, bpm, features, features.durationSec)
         diff.replaceLights(show)

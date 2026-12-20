@@ -1,4 +1,4 @@
-# SaberLights — v1.0.1
+# SaberLights — v1.2.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -13,12 +13,14 @@ apariencia anterior: una sola columna continua sobre negro casi puro
 (#0B0D10), sin tarjetas flotantes azul marino. Encabezado negro plano con
 casa, «Crear mapas», ayuda y menú de tres rayitas; bloque de escenario a
 todo el ancho, pegado a los bordes, con nombre sobre la foto, flechas en
-círculos translúcidos, puntitos de paginación y miniaturas; tarjeta de
-música con degradado de los colores dominantes de la carátula (celeste a
-violeta de reserva si no hay carátula), carátula grande sin el texto
-«CANCIÓN» y con play en el centro, título/artista, duración/tiempo, onda
-tocable debajo y fila inferior con botones verdes (cambiar carátula, editar
-título/artista y recortar) y «Elegir otra canción»;
+círculos translúcidos, puntitos de paginación y miniaturas; bloque de
+música a todo el ancho, de borde a borde y sin esquinas redondas ni margen
+lateral, con degradado de los colores dominantes de la carátula como fondo
+(celeste a violeta de reserva si no hay carátula), carátula grande sin el
+texto «CANCIÓN» y con play en el centro, título/artista, duración/tiempo,
+onda tocable debajo y fila inferior con un solo botón verde ✎ (ventana
+única de título, artista y carátula), el ✂ de recortar y «Elegir otra
+canción»;
 bloques oscuros separados por líneas finas para dificultad, intensidad de
 luces (texto arriba y selección debajo, como sables) y sables, con la
 opción elegida en verde menta; **Colores** en tarjeta
@@ -86,6 +88,58 @@ luces. Con **Ambos**, la misma carpeta de canción lleva los dos modos y en el
 juego eliges cuál jugar, sin duplicar audio ni carátula. La elección se
 recuerda. En **«Modificar música»** también puedes añadir o quitar
 dificultades de un solo sable a una canción instalada, igual que las de dos.
+
+
+### Letra flotante (v1.2.0)
+
+En la tarjeta **«Letra flotante»** de Crear puedes añadir la letra de la
+canción flotando en el escenario mientras juegas, tipo karaoke. Desde la
+v1.2.0 el texto es **lineal y redondeado** (geometría Chroma con curvas
+suaves, la O es una circunferencia completa), validado en Quest: la
+**frase entera actual arriba al fondo en amarillo fuerte con contorno
+oscuro** y la **próxima frase entera debajo en gris oscuro con contorno**,
+para leerla antes de que se cante. Lleva acentos y ñ, sin karaoke por
+palabra y sin efectos, y carga rápido porque las cápsulas del texto se
+reutilizan en un pool. Las frases largas se parten en dos filas
+equilibradas dentro del bloque. Eliges **posición**: **Arriba al fondo**
+(por defecto, quieta muy atrás en el escenario, para leerla de lejos
+viendo las notas), **Viniendo hacia ti** (se acerca por arriba, sin tapar
+la cara) o **Laterales** (alternando lado), y **estilo** (Legible o
+Escrito a mano, inclinado y con subrayado) y los **colores del karaoke**:
+un color para la frase que se canta y otro para la siguiente, a tu gusto
+(por defecto amarillo fuerte y gris oscuro); la elección se recuerda. Al
+cambiar de frase, la anterior desaparece antes de que aparezca la
+siguiente, con una pequeña pausa limpia, para que no se mezclen las
+letras.
+
+Al activarla, la app busca sola la **letra sincronizada en LRCLIB**
+(gratuito, sin clave) por título y artista, y solo la aplica si la duración
+de esa versión encaja con tu canción; si no la encuentra o no encaja (otra
+versión, un remix), avisa claro y no aplica nada en silencio. Nunca pisa una
+letra puesta a mano. Si no hay letra automática puedes **importar un archivo
+.lrc**, **pegar la letra** (con tiempos LRC o solo el texto, que se reparte
+por la canción) y ajustar el **desplazamiento de tiempo** en pasos de medio
+segundo. Sin letra aplicada no se puede crear el mapa con la opción activa,
+para no generar mapas sin texto sin darte cuenta. Con recorte, la letra se
+desplaza sola al trozo elegido.
+
+También puedes **añadir o cambiar la letra de una canción ya instalada**:
+en **Modificar**, abre la canción de «Mis músicas» y en la sección
+**«Letra flotante»** busca la letra en LRCLIB por su título y artista (solo
+se aplica si la duración encaja con el audio instalado), importa un **.lrc**
+o pégala a mano, elige posición, estilo y colores actual/siguiente, y pulsa
+**«Aplicar letra a la canción»**. Se aplica a las dificultades existentes
+sin tocar notas, luces ni escenario, con respaldo previo de los originales
+para poder restaurar, y declara Chroma y Noodle Extensions. Si ya tenía
+letra, la nueva la sustituye sin duplicarla, y con **«Quitar la letra de la
+canción»** se retira del todo.
+
+La letra se dibuja con geometría de **Chroma** animada con **Noodle
+Extensions**: el mapa los declara como requisitos solo cuando la letra
+está activa, así que el juego avisa si faltan esos mods (se instalan una
+vez desde ModsBeforeFriday). Sin ellos, el resto del mapa se juega igual
+pero sin letra. La sincronización por toques (marcar cada línea
+escuchando la canción) queda apuntada para una versión siguiente.
 
 ### Estilos de baile
 
@@ -323,11 +377,17 @@ bloqueante. Lo editado a mano en esa canción nunca se sobrescribe. El
 interruptor está en **Ajustes → Carátula automática** (activado por defecto
 y recordado entre sesiones).
 
-En la ficha de una canción instalada («Modificar música») y en «Crear mapas»,
-tocar la **carátula junto al audio** (con un ✎) abre una **ventana flotante**
-que busca la portada por título y artista —editables antes de
-buscar— en los catálogos públicos de **Deezer** (fuente principal, imagen de
-1000×1000) e **iTunes** (respaldo), sin cuentas ni claves API. Los resultados se
+En «Crear mapas» hay un solo botón verde **✎** en el bloque de música: abre
+una **ventana flotante única** con título, artista y búsqueda de carátula.
+Escribir título/artista se guarda automáticamente en la canción (sin botón
+Guardar) y la búsqueda usa esos mismos campos, sin escribir el nombre dos
+veces; elegir una carátula la aplica y el degradado del bloque se actualiza
+con sus colores. En la ficha de una canción instalada («Modificar música»),
+tocar la **carátula junto al audio** (con un ✎) abre la misma ventana solo
+para buscar la portada (los campos sirven para buscar, no renombran la
+canción instalada). La búsqueda es en los catálogos públicos de **Deezer**
+(fuente principal, imagen de 1000×1000) e **iTunes** (respaldo), sin cuentas
+ni claves API, y muestra 4 resultados cada vez con flechas. Los resultados se
 muestran en mosaico con álbum, artista y fuente; al tocar uno se ve grande junto
 a la portada actual.
 
@@ -682,4 +742,4 @@ app/src/test/      Tests del núcleo
 ```
 
 
-La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, tarjeta de música con degradado de los colores de la carátula y carátula grande con play en el centro, onda tocable, bloques con líneas finas para dificultad, intensidad de luces en dos filas y sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».
+La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, bloque de música a todo el ancho sin esquinas redondas, con degradado de los colores de la carátula y carátula grande con play en el centro, onda tocable, un solo botón ✎ para título/artista/carátula, bloques con líneas finas para dificultad, intensidad de luces en dos filas y sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».

@@ -145,6 +145,13 @@ internal fun CoverSearchDialog(
     onApply: (ByteArray, CoverCandidate) -> Unit,
     extraActionLabel: String? = null,
     onExtraAction: (() -> Unit)? = null,
+    // En Crear, la misma ventana edita título y artista: cada tecla se
+    // guarda automáticamente en la canción (sin botón Guardar) y la
+    // búsqueda usa esos mismos campos. En Modificar van a null y los
+    // campos solo sirven para buscar, como hasta ahora.
+    onTitleChange: ((String) -> Unit)? = null,
+    onArtistChange: ((String) -> Unit)? = null,
+    dialogTitle: String = "Buscar carátula",
 ) {
     var title by remember(resetKey) { mutableStateOf(initialTitle) }
     var artist by remember(resetKey) { mutableStateOf(initialArtist) }
@@ -163,24 +170,32 @@ internal fun CoverSearchDialog(
         onDismissRequest = { if (!applying) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(if (quest) 0.92f else 0.96f).padding(12.dp),
-        title = { Text("Buscar carátula") },
+        title = { Text(dialogTitle) },
         text = {
           Column(Modifier.verticalScroll(rememberScrollState())) {
             Hint(
-                "Busca la portada en Deezer e iTunes por título y artista " +
-                    "(puedes corregirlos antes de buscar). Al elegir una se " +
-                    "descarga y se recorta a cuadrado 512×512 sin deformarla."
+                if (onTitleChange != null) {
+                    "Escribe el título y el artista una sola vez: se guardan " +
+                        "automáticamente en la canción y la búsqueda de " +
+                        "carátula en Deezer e iTunes usa esos mismos datos. " +
+                        "Al elegir una carátula se descarga y se recorta a " +
+                        "cuadrado 512×512 sin deformarla."
+                } else {
+                    "Busca la portada en Deezer e iTunes por título y artista " +
+                        "(puedes corregirlos antes de buscar). Al elegir una se " +
+                        "descarga y se recorta a cuadrado 512×512 sin deformarla."
+                }
             )
             Spacer(Modifier.height(10.dp))
 
         OutlinedTextField(
-            value = title, onValueChange = { title = it }, label = { Text("Título") },
+            value = title, onValueChange = { title = it; onTitleChange?.invoke(it) }, label = { Text("Título") },
             singleLine = true, enabled = enabled && !searching && !applying,
             modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
-            value = artist, onValueChange = { artist = it }, label = { Text("Artista") },
+            value = artist, onValueChange = { artist = it; onArtistChange?.invoke(it) }, label = { Text("Artista") },
             singleLine = true, enabled = enabled && !searching && !applying,
             modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
         )

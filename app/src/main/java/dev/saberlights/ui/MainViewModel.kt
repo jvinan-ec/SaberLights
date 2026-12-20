@@ -15,8 +15,15 @@ import dev.saberlights.android.ScenarioStore
 import dev.saberlights.android.SongFolderRef
 import dev.saberlights.core.CoverCandidate
 import dev.saberlights.core.CoverSearchLogic
+import dev.saberlights.android.LyricsClient
 import dev.saberlights.core.DifficultyManager
 import dev.saberlights.core.LightPipeline
+import dev.saberlights.core.LyricLine
+import dev.saberlights.core.LyricsLogic
+import dev.saberlights.core.LyricsManager
+import dev.saberlights.core.LyricsOptions
+import dev.saberlights.core.LyricsPosition
+import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.LightResult
 import dev.saberlights.core.MapSummary
 import dev.saberlights.core.SavedScenario
@@ -96,6 +103,19 @@ data class UiState(
     val scenarioDraft: SavedScenario? = null,
     /** Portada actual de la canción instalada abierta, para comparar al buscar. */
     val currentCover: ByteArray? = null,
+    /** La canción instalada abierta ya lleva letra flotante de SaberLights. */
+    val songHasLyrics: Boolean = false,
+    /** Letra flotante en Modificar: posición/estilo/colores recordados. */
+    val lyricsPosition: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
+    val lyricsStyle: LyricsStyle = LyricsStyle.LEGIBLE,
+    val lyricsCurrentColor: Rgb = Rgb(1.0f, 0.857f, 0.043f),
+    val lyricsNextColor: Rgb = Rgb(0.45f, 0.45f, 0.5f),
+    val lyricsOffsetSec: Double = 0.0,
+    /** Letra lista para aplicar a la canción instalada. */
+    val lyricLines: List<LyricLine> = emptyList(),
+    val lyricsSource: String? = null,
+    val lyricsNotice: String? = null,
+    val lyricsSearching: Boolean = false,
 ) {
     val canGenerate get() = summary != null && busy == null && selected.isNotEmpty()
 }
@@ -125,6 +145,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         library = libraryState,
         ficha = fichaState,
         scenarios = scenariosState,
+        lyricsPosition = LyricsPosition.fromName(prefs.getString("lyricsPosition", null)),
+        lyricsStyle = LyricsStyle.fromName(prefs.getString("lyricsStyle", null)),
+        lyricsCurrentColor = Rgb.fromHex(prefs.getString("lyricsCurrentColor", null) ?: "")
+            ?: Rgb(1.0f, 0.857f, 0.043f),
+        lyricsNextColor = Rgb.fromHex(prefs.getString("lyricsNextColor", null) ?: "")
+            ?: Rgb(0.45f, 0.45f, 0.5f),
     )
 
     private fun persist(st: UiState) {
@@ -163,6 +189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     LightPipeline.inspect(pkg) to MapPreviewReader.read(pkg)
                 }
                 originalZip = bytes
+                songDurationSec = null
                 originalFiles = null
                 songFolderRef = null
                 pendingModified = null
@@ -236,6 +263,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     SongFolderAccess.songAudioUri(getApplication(), ref)
                 }
                 originalZip = null
+                songDurationSec = null
                 originalFiles = loaded.files
                 songFolderRef = ref
                 pendingModified = null
@@ -246,6 +274,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     summary = summary,
                     previews = previews,
                     currentCover = coverBytesFrom(loaded.files),
+                    songHasLyrics = LyricsManager.hasLyrics(MapPackage.fromFiles(loaded.files)),
                     audioUri = audioUri,
                     sourceName = loaded.folderName,
                     sourceIsFolder = true,
@@ -319,6 +348,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         summary = summary,
                         previews = previews,
                         currentCover = restoredCover,
+                        songHasLyrics = LyricsManager.hasLyrics(MapPackage.fromFiles(loaded.files)),
                         ficha = fichaState,
                         library = null,
                         previewGenerated = false,
@@ -472,6 +502,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 busy = null, progress = null,
                 summary = summary, previews = previews, previewGenerated = false,
+                songHasLyrics = LyricsManager.hasLyrics(MapPackage.fromFiles(loaded.files)),
                 results = null, folderSavedTo = null,
                 selected = summary.difficulties.map { d -> d.ref.fileName }.toSet(),
                 environment = null,
@@ -688,6 +719,248 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"))
         }
         return entry?.value?.takeIf { it.size <= 3 * 1024 * 1024 }
+    }
+
+    // ---------------------------------------------------------------
+    // Letra flotante en la canción instalada: buscar en LRCLIB por
+    // título/artista con ajuste de duración, importar .lrc o pegar,
+    // colores actual/siguiente y aplicar a las dificultades existentes
+    // con respaldo (sin tocar notas ni luces).
+
+    /** Duración del audio instalado, calculada una vez por canción. */
+    private var songDurationSec: Double? = null
+
+    private suspend fun installedDurationSec(): Double {
+        songDurationSec?.let { return it }
+        val files = originalFiles ?: throw IllegalStateException("Abre primero una canción instalada.")
+        val summary = _state.value.summary
+            ?: throw IllegalStateException("Abre primero una canción instalada.")
+        val bytes = files.entries.firstOrNull {
+            it.key.equals(summary.songFileName, ignoreCase = true)
+        }?.value ?: throw IllegalStateException("La canción no trae su audio (${summary.songFileName}).")
+        val duration = withContext(Dispatchers.IO) {
+            val tmp = File(getApplication<Application>().cacheDir, "song_duration.ogg")
+            try {
+                tmp.writeBytes(bytes)
+                AudioDecoder.durationSec(tmp)
+            } finally {
+                tmp.delete()
+            }
+        }
+        songDurationSec = duration
+        return duration
+    }
+
+    fun setModifyLyricsPosition(position: LyricsPosition) {
+        prefs.edit().putString("lyricsPosition", position.name).apply()
+        _state.update { it.copy(lyricsPosition = position) }
+    }
+
+    fun setModifyLyricsStyle(style: LyricsStyle) {
+        prefs.edit().putString("lyricsStyle", style.name).apply()
+        _state.update { it.copy(lyricsStyle = style) }
+    }
+
+    fun setModifyLyricsCurrentColor(color: Rgb) {
+        prefs.edit().putString("lyricsCurrentColor", color.hex).apply()
+        _state.update { it.copy(lyricsCurrentColor = color) }
+    }
+
+    fun setModifyLyricsNextColor(color: Rgb) {
+        prefs.edit().putString("lyricsNextColor", color.hex).apply()
+        _state.update { it.copy(lyricsNextColor = color) }
+    }
+
+    fun shiftModifyLyricsOffset(deltaSec: Double) = _state.update {
+        it.copy(lyricsOffsetSec = (it.lyricsOffsetSec + deltaSec).coerceIn(-10.0, 10.0))
+    }
+
+    /** Busca la letra sincronizada en LRCLIB; solo aplica si la duración encaja. */
+    fun searchModifyLyrics() {
+        val summary = _state.value.summary ?: return
+        if (_state.value.lyricsSearching) return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(lyricsSearching = true, lyricsNotice = "Buscando la letra sincronizada en LRCLIB…", error = null)
+            }
+            try {
+                val duration = installedDurationSec()
+                val result = withContext(Dispatchers.IO) {
+                    LyricsClient.search(summary.songName.trim(), summary.songAuthor.trim(), duration)
+                }
+                _state.update {
+                    it.copy(
+                        lyricsSearching = false,
+                        lyricLines = result.lines ?: it.lyricLines,
+                        lyricsSource = if (result.lines != null) "LRCLIB" else it.lyricsSource,
+                        lyricsNotice = result.notice,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        lyricsSearching = false,
+                        lyricsNotice = e.message
+                            ?: "No se pudo buscar la letra. Importa un .lrc o pégala a mano.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyPastedModifyLyrics(text: String) {
+        viewModelScope.launch {
+            try {
+                val lines = LyricsLogic.parseLyrics(text, installedDurationSec())
+                if (lines.isEmpty()) {
+                    _state.update {
+                        it.copy(lyricsNotice = "No se reconoció ninguna línea de letra en el texto pegado.")
+                    }
+                    return@launch
+                }
+                _state.update {
+                    it.copy(
+                        lyricLines = lines, lyricsSource = "Pegada a mano",
+                        lyricsNotice = "Letra pegada a mano lista (${lines.size} líneas). " +
+                            "Pulsa «Aplicar letra a la canción».",
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(lyricsNotice = e.message ?: "No se pudo leer la letra pegada.") }
+            }
+        }
+    }
+
+    fun importModifyLyrics(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                        ?: throw IllegalStateException("No se pudo leer el archivo de letra.")
+                }
+                val lines = LyricsLogic.parseLyrics(text, installedDurationSec())
+                if (lines.isEmpty()) {
+                    _state.update {
+                        it.copy(lyricsNotice = "Ese archivo no trae líneas de letra reconocibles (.lrc con tiempos).")
+                    }
+                    return@launch
+                }
+                _state.update {
+                    it.copy(
+                        lyricLines = lines, lyricsSource = "Archivo .lrc",
+                        lyricsNotice = "Letra importada del archivo (${lines.size} líneas). " +
+                            "Pulsa «Aplicar letra a la canción».",
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(lyricsNotice = e.message ?: "No se pudo importar la letra.") }
+            }
+        }
+    }
+
+    fun clearModifyLyrics() = _state.update {
+        it.copy(lyricLines = emptyList(), lyricsSource = null, lyricsNotice = null, lyricsOffsetSec = 0.0)
+    }
+
+    /**
+     * Aplica la letra lista a las dificultades existentes de la carpeta,
+     * con respaldo previo y escritura ordenada (Info.dat al final).
+     */
+    fun applyLyricsToSong() {
+        val ref = songFolderRef ?: return
+        val files = originalFiles ?: return
+        val st = _state.value
+        if (st.lyricLines.isEmpty()) {
+            _state.update { it.copy(lyricsNotice = "Primero busca, importa o pega la letra.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Aplicando la letra…", error = null, notice = null, folderSavedTo = null) }
+            try {
+                val duration = installedDurationSec()
+                val options = LyricsOptions(
+                    enabled = true,
+                    position = st.lyricsPosition,
+                    style = st.lyricsStyle,
+                    currentColor = st.lyricsCurrentColor,
+                    nextColor = st.lyricsNextColor,
+                    offsetSec = st.lyricsOffsetSec,
+                    lines = st.lyricLines,
+                    sourceLabel = st.lyricsSource,
+                )
+                val (modified, infoName, result) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(files)
+                    val result = LyricsManager.apply(pkg, options, duration)
+                    Triple(pkg.modifiedFiles(files), pkg.infoFileName, result)
+                }
+                val saved = withContext(Dispatchers.IO) {
+                    SongFolderAccess.applyDifficultyChanges(
+                        getApplication(), ref, files, modified, emptyList(), infoName,
+                    )
+                }
+                val skippedText = if (result.skippedV2.isEmpty()) "" else
+                    "\n⚠ Sin letra en ${result.skippedV2.joinToString(", ")}: formato v2 no compatible."
+                reloadAfterDifficultyChange(
+                    ref,
+                    notice = (if (result.hadPrevious) "Letra actualizada" else "Letra aplicada") +
+                        " en CustomLevels/${saved.folderName} " +
+                        "(${result.applied.joinToString(", ")}). " +
+                        "Necesita Chroma y Noodle Extensions. Respaldo en ${saved.backupPath}." +
+                        skippedText,
+                    backupPath = saved.backupPath,
+                )
+                _state.update {
+                    it.copy(
+                        songHasLyrics = true,
+                        lyricLines = st.lyricLines, lyricsSource = st.lyricsSource,
+                        lyricsOffsetSec = st.lyricsOffsetSec,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, error = e.message ?: "No se pudo aplicar la letra a la canción.")
+                }
+            }
+        }
+    }
+
+    /** Quita la letra flotante de la canción instalada, con respaldo. */
+    fun removeLyricsFromSong() {
+        val ref = songFolderRef ?: return
+        val files = originalFiles ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = "Quitando la letra…", error = null, notice = null, folderSavedTo = null) }
+            try {
+                val (modified, infoName, result) = withContext(Dispatchers.Default) {
+                    val pkg = MapPackage.fromFiles(files)
+                    val result = LyricsManager.remove(pkg)
+                    Triple(pkg.modifiedFiles(files), pkg.infoFileName, result)
+                }
+                if (modified.isEmpty()) {
+                    _state.update {
+                        it.copy(busy = null, songHasLyrics = false, notice = "Esta canción no tenía letra flotante.")
+                    }
+                    return@launch
+                }
+                val saved = withContext(Dispatchers.IO) {
+                    SongFolderAccess.applyDifficultyChanges(
+                        getApplication(), ref, files, modified, emptyList(), infoName,
+                    )
+                }
+                reloadAfterDifficultyChange(
+                    ref,
+                    notice = "Letra quitada en CustomLevels/${saved.folderName}. " +
+                        "Respaldo en ${saved.backupPath}.",
+                    backupPath = saved.backupPath,
+                )
+                _state.update { it.copy(songHasLyrics = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busy = null, error = e.message ?: "No se pudo quitar la letra.")
+                }
+            }
+        }
     }
 
     fun toggleDifficulty(fileName: String) = _state.update {

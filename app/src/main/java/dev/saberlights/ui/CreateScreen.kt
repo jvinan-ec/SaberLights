@@ -29,7 +29,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +54,8 @@ import dev.saberlights.core.mapping.ArcMode
 import dev.saberlights.core.mapping.DanceStyle
 import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapDifficulty
+import dev.saberlights.core.LyricsPosition
+import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.mapping.SaberMode
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
@@ -73,6 +77,12 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     val openAltLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAudio(uri)
     }
+    val lyricsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importLyrics(uri)
+    }
+    var lyricsPasteDialog by remember(st.sourceUri) { mutableStateOf(false) }
+    // Qué color del karaoke se está editando: "actual", "siguiente" o null.
+    var lyricsColorDialog by remember { mutableStateOf<String?>(null) }
     val quest = LocalQuestUi.current
     // Posición del reproductor y petición de escuchar solo el recorte.
     var playerPositionMs by remember(st.sourceUri) { mutableIntStateOf(0) }
@@ -162,12 +172,13 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             },
         )
 
-        // Zona de música como la imagen de Jonathan: tarjeta con degradado
-        // celeste a violeta, esquinas redondeadas y borde claro fino. Sin el
-        // texto «CANCIÓN» de la imagen, para que la carátula sea más grande;
-        // el play sigue en el centro de la carátula y debajo van la onda
-        // tocable (no la barra lineal de la imagen) y la duración/tiempo.
-        val songShape = RoundedCornerShape(20.dp)
+        // Zona de música: bloque a todo el ancho, de borde a borde y sin
+        // esquinas redondas ni margen lateral, como el bloque del
+        // escenario, para no romper la columna continua. El degradado con
+        // los colores de la carátula es el fondo de todo el bloque. Sin el
+        // texto «CANCIÓN», para que la carátula sea más grande; el play
+        // sigue en el centro de la carátula y debajo van la onda tocable
+        // (no barra lineal) y la duración/tiempo.
         // El degradado sale de los colores dominantes de la carátula (los
         // mismos que detecta «Colores de la carátula»), oscurecidos un poco
         // para que el texto blanco se lea; al cambiar la carátula se
@@ -180,12 +191,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
         } ?: listOf(Color(0xFF1FA8C9), Color(0xFF4A7DE0), Color(0xFF7B3FE4))
         Box(
             Modifier.fillMaxWidth()
-                .padding(horizontal = if (quest) 24.dp else 14.dp, vertical = 14.dp)
-                .clip(songShape)
-                .background(
-Brush.horizontalGradient(songGradient)
-                )
-                .border(1.5.dp, Color.White.copy(alpha = 0.55f), songShape),
+                .background(Brush.horizontalGradient(songGradient)),
         ) {
             Column(
                 Modifier.padding(
@@ -193,9 +199,6 @@ Brush.horizontalGradient(songGradient)
                     vertical = if (quest) 22.dp else 18.dp,
                 )
             ) {
-                var editingMeta by remember(st.sourceUri) { mutableStateOf(false) }
-                var draftTitle by remember(st.sourceUri) { mutableStateOf(st.title) }
-                var draftArtist by remember(st.sourceUri) { mutableStateOf(st.artist) }
                 val coverSize = if (quest) 168.dp else 124.dp
                 Row(verticalAlignment = Alignment.Top) {
                     TappableCover(
@@ -210,44 +213,7 @@ Brush.horizontalGradient(songGradient)
                     )
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        if (editingMeta) {
-                            // Edición en el mismo sitio: canción arriba, artista
-                            // abajo, sobre fondo oscuro translúcido para leerse
-                            // bien encima del degradado.
-                            Column(
-                                Modifier.clip(RoundedCornerShape(12.dp))
-                                    .background(Color.Black.copy(alpha = 0.35f))
-                                    .padding(10.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = draftTitle, onValueChange = { draftTitle = it },
-                                    label = { Text("Canción") },
-                                    singleLine = true, enabled = !busy,
-                                    modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = draftArtist, onValueChange = { draftArtist = it },
-                                    label = { Text("Artista") },
-                                    singleLine = true, enabled = !busy,
-                                    modifier = Modifier.fillMaxWidth().questMinHeight(64.dp),
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    GlassPill("✓ Guardar", selected = true, enabled = !busy) {
-                                        vm.setTitle(draftTitle.trim())
-                                        vm.setArtist(draftArtist.trim())
-                                        editingMeta = false
-                                    }
-                                    GlassPill("✕ Cancelar", selected = false, enabled = !busy) {
-                                        draftTitle = st.title
-                                        draftArtist = st.artist
-                                        editingMeta = false
-                                    }
-                                }
-                            }
-                        } else {
-                            Text(
+                        Text(
                                 st.title.ifBlank { "Sin título" },
                                 fontSize = if (quest) 30.sp else 24.sp,
                                 lineHeight = if (quest) 34.sp else 28.sp,
@@ -271,7 +237,6 @@ Brush.horizontalGradient(songGradient)
                                 maxLines = 1,
                                 softWrap = false,
                             )
-                        }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -288,20 +253,15 @@ Brush.horizontalGradient(songGradient)
                     )
                 }
                 Spacer(Modifier.height(14.dp))
-                // Fila inferior como las pastillas de la imagen: botones
-                // verdes de carátula, editar título y recortar a la
-                // izquierda, y «Elegir otra canción» translúcida a la derecha.
+                // Fila inferior: un solo botón verde ✎ que abre la ventana
+                // única de título, artista y carátula (sin botón + aparte),
+                // el ✂ de recortar, y «Elegir otra canción» a la derecha.
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    GreenActionButton("+", !busy) { coverDialog = true }
-                    GreenActionButton("✎", !busy) {
-                        draftTitle = st.title
-                        draftArtist = st.artist
-                        editingMeta = true
-                    }
+                    GreenActionButton("✎", !busy) { coverDialog = true }
                     GreenActionButton("✂", !busy) { audioDialog = true }
                     Spacer(Modifier.weight(1f))
                     val pickShape = RoundedCornerShape(50)
@@ -373,6 +333,9 @@ Brush.horizontalGradient(songGradient)
                 onApply = vm::setCover,
                 extraActionLabel = if (st.coverLabel != null) "Usar portada generada" else null,
                 onExtraAction = if (st.coverLabel != null) vm::clearCover else null,
+                onTitleChange = vm::setTitle,
+                onArtistChange = vm::setArtist,
+                dialogTitle = "Título, artista y carátula",
             )
         }
 
@@ -418,6 +381,213 @@ Brush.horizontalGradient(songGradient)
             coverColors = st.coverColors,
             help = null,
         )
+
+
+        // Tarjeta Letra flotante: interruptor y, al activarla, posición,
+        // estilo, fuente de la letra y ajuste fino de tiempo. Sin letra
+        // aplicada no se puede crear (evita mapas sin texto en silencio).
+        GlassCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Letra flotante", fontSize = if (quest) 20.sp else 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        if (st.lyricsEnabled) {
+                            if (st.lyricLines.isNotEmpty())
+                                "Letra aplicada: ${st.lyricLines.size} líneas" +
+                                    (st.lyricsSource?.let { " · $it" } ?: "")
+                            else "Falta la letra: búscala o añádela para poder crear."
+                        } else "La letra de la canción flotando arriba. Necesita Chroma y Noodle Extensions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = st.lyricsEnabled,
+                    onCheckedChange = vm::setLyricsEnabled,
+                    enabled = !busy,
+                    colors = glassSwitchColors(),
+                    modifier = Modifier.questMinHeight(52.dp),
+                )
+            }
+            if (st.lyricsEnabled) {
+                Spacer(Modifier.height(12.dp))
+                LabeledPillRow("Posición") {
+                    LyricsPosition.entries.forEach { pos ->
+                        GlassPill(
+                            label = pos.label,
+                            selected = st.lyricsPosition == pos,
+                            enabled = !busy,
+                            onClick = { vm.setLyricsPosition(pos) },
+                        )
+                    }
+                }
+                LabeledPillRow("Estilo") {
+                    LyricsStyle.entries.forEach { styleOption ->
+                        GlassPill(
+                            label = styleOption.label,
+                            selected = st.lyricsStyle == styleOption,
+                            enabled = !busy,
+                            onClick = { vm.setLyricsStyle(styleOption) },
+                        )
+                    }
+                }
+                // Colores del karaoke a gusto del usuario (se recuerdan).
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Colores",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    GlassPill(
+                        label = "Frase actual",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = { lyricsColorDialog = "actual" },
+                    )
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape)
+                            .background(st.lyricsCurrentColor.toColor())
+                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                            .clickable(enabled = !busy) { lyricsColorDialog = "actual" }
+                    )
+                    GlassPill(
+                        label = "Siguiente",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = { lyricsColorDialog = "siguiente" },
+                    )
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape)
+                            .background(st.lyricsNextColor.toColor())
+                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                            .clickable(enabled = !busy) { lyricsColorDialog = "siguiente" }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GlassPill(
+                        label = if (st.lyricsSearching) "Buscando…" else "Buscar letra",
+                        selected = false,
+                        enabled = !busy && !st.lyricsSearching,
+                        onClick = vm::searchLyrics,
+                    )
+                    GlassPill(
+                        label = "Importar .lrc",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = {
+                            lyricsLauncher.launch(
+                                arrayOf("text/*", "application/octet-stream", "*/*")
+                            )
+                        },
+                    )
+                    GlassPill(
+                        label = "Pegar letra",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = { lyricsPasteDialog = true },
+                    )
+                    if (st.lyricLines.isNotEmpty()) {
+                        GlassPill(
+                            label = "Quitar letra",
+                            selected = false,
+                            enabled = !busy,
+                            onClick = vm::clearLyrics,
+                        )
+                    }
+                }
+                if (lyricsColorDialog == "actual") {
+                    ColorDialog(
+                        title = "Color de la frase actual",
+                        initial = st.lyricsCurrentColor,
+                        onDismiss = { lyricsColorDialog = null },
+                        onConfirm = { vm.setLyricsCurrentColor(it); lyricsColorDialog = null },
+                    )
+                }
+                if (lyricsColorDialog == "siguiente") {
+                    ColorDialog(
+                        title = "Color de la frase siguiente",
+                        initial = st.lyricsNextColor,
+                        onDismiss = { lyricsColorDialog = null },
+                        onConfirm = { vm.setLyricsNextColor(it); lyricsColorDialog = null },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Ajuste de tiempo: " +
+                            (if (st.lyricsOffsetSec > 0) "+" else "") +
+                            String.format("%.1f", st.lyricsOffsetSec).replace('.', ',') + " s",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPill("−0,5 s", selected = false, enabled = !busy) {
+                        vm.shiftLyricsOffset(-0.5)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    GlassPill("+0,5 s", selected = false, enabled = !busy) {
+                        vm.shiftLyricsOffset(0.5)
+                    }
+                }
+                st.lyricsNotice?.let { notice ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        notice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (lyricsPasteDialog) {
+            var pasted by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { lyricsPasteDialog = false },
+                title = { Text("Pegar letra") },
+                text = {
+                    Column {
+                        Text(
+                            "Pega la letra con tiempos LRC ([01:23.45] frase) o solo el texto: " +
+                                "sin tiempos se reparte por la canción y luego ajustas el tiempo.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = pasted,
+                            onValueChange = { pasted = it },
+                            placeholder = { Text("[00:12.00] Primera frase…") },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                            minLines = 6,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            vm.applyPastedLyrics(pasted)
+                            lyricsPasteDialog = false
+                        },
+                        enabled = pasted.isNotBlank(),
+                        modifier = Modifier.questMinHeight(56.dp),
+                    ) { Text("Aplicar letra", fontWeight = FontWeight.SemiBold) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { lyricsPasteDialog = false },
+                        modifier = Modifier.questMinHeight(56.dp),
+                    ) { Text("Cancelar") }
+                },
+            )
+        }
 
         GlassCard(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -836,7 +1006,7 @@ private fun LabeledPillRow(label: String, pills: @Composable () -> Unit) {
 }
 
 
-/** Botón verde menta del prototipo (carátula, editar título, recortar). */
+/** Botón verde menta del prototipo (lápiz único y recortar). */
 @Composable
 private fun GreenActionButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(4.dp)
