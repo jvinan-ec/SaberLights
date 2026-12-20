@@ -121,9 +121,16 @@ class LyricsPositionTest {
         val bpm = 120.0
         val obstacles = LyricsLogic.obstacles(options, bpm, durationSec = 30.0)
         assertTrue(obstacles.isNotEmpty())
-        // Por defecto arriba al fondo: definitePosition fija y lejos.
+        // Por defecto arriba al fondo: definitePosition fija y muy lejos
+        // (z=36, casi donde aparecen las notas; antes z=18 quedaba muy
+        // cerca y grande según la prueba de Jonathan con Amaral).
         val first = obstacles.first().obj("customData")!!
         assertNotNull(first.obj("animation"))
+        for (o in obstacles) {
+            val pos = o.obj("customData")!!.obj("animation")!!
+                .array("definitePosition")!![0] as dev.saberlights.core.json.JsonArray
+            assertEquals(36.0, (pos[2] as dev.saberlights.core.json.JsonNumber).double, 0.001)
+        }
         // Ningún segmento invade el inicio de la frase siguiente:
         // b + d queda antes del siguiente inicio menos la pausa limpia.
         val starts = listOf(2.0, 6.0, 10.0).map { it * bpm / 60.0 }

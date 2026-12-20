@@ -291,7 +291,8 @@ object LyricsLogic {
 
     /**
      * Obstáculos no interactuables con píxeles uniformes. Tres posiciones:
-     * arriba al fondo quieta (definitePosition lejos, z=18), viniendo
+     * arriba al fondo quieta (definitePosition muy lejos, z=36, casi donde
+     * aparecen las notas), viniendo
      * hacia ti por arriba (método de los prototipos 5/6, lento) y a los
      * laterales alternando lado. En todas, cada frase vive en segmentos
      * que terminan antes de que empiece la siguiente, con una pequeña
@@ -338,21 +339,28 @@ object LyricsLogic {
                     listOf(0.95, 0.40, 0.65, 1.0) else listOf(1.0, 1.0, 1.0, 1.0)
                 when (options.position) {
                     LyricsPosition.TOP_BACKGROUND -> {
+                        // Muy al fondo (z=36, el doble que antes), casi a
+                        // la distancia donde aparecen los cuadritos, para
+                        // leer de lejos sin perder de vista las notas.
+                        // La escala crece solo ×1,45 y no ×2: en pantalla
+                        // el texto ocupa ~27 % menos de ángulo que antes
+                        // (antes muy cerca y grande, feedback de Jonathan
+                        // con Amaral), pero sigue leyéndose bien de lejos.
                         out += renderLine(
                             event.current, beat, options,
-                            centerX = 0.0, centerY = 4.35,
-                            maxWidth = 8.6, unitCap = 0.135,
+                            centerX = 0.0, centerY = 6.4,
+                            maxWidth = 12.5, unitCap = 0.195,
                             baseColor = baseColor, highlightWord = highlight,
-                            staticDepth = 18.0, durationBeats = durationBeats,
+                            staticDepth = 36.0, durationBeats = durationBeats,
                         )
                         event.next?.let { next ->
                             out += renderLine(
                                 next, beat, options,
-                                centerX = 0.0, centerY = 3.30,
-                                maxWidth = 8.6, unitCap = 0.135,
+                                centerX = 0.0, centerY = 4.9,
+                                maxWidth = 12.5, unitCap = 0.195,
                                 baseColor = listOf(0.35, 0.50, 0.95, 1.0),
                                 highlightWord = -1,
-                                staticDepth = 18.0, durationBeats = durationBeats,
+                                staticDepth = 36.0, durationBeats = durationBeats,
                             )
                         }
                     }

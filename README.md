@@ -97,7 +97,8 @@ canción flotando en el escenario mientras juegas, tipo karaoke: dos líneas
 arriba sin tapar los cuadritos (la frase actual en blanco con la palabra que
 se canta resaltada en amarillo, y la siguiente debajo en azul apagado),
 partidas en trozos cortos de 10–12 caracteres. Eliges **posición**:
-**Arriba al fondo** (por defecto, quieta atrás en el escenario),
+**Arriba al fondo** (por defecto, quieta muy atrás en el escenario, casi
+donde aparecen los cuadritos, para leerla de lejos viendo las notas),
 **Viniendo hacia ti** (se acerca lenta por arriba, sin tapar la cara) o
 **Laterales** (actual a un lado y siguiente al otro, alternando), y
 **estilo** (Legible, con píxeles uniformes, o Escrito a mano, con trazos y
