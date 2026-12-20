@@ -222,6 +222,24 @@ class DifficultyFile private constructor(val root: JsonObject, val format: MapFo
         root["obstacles"] = sortedArray(kept + extra, "b")
     }
 
+    /**
+     * Añade la geometría Chroma de la letra flotante (materiales,
+     * cápsulas del pool y eventos AnimateTrack) al customData v3,
+     * conservando lo que ya hubiera. Solo v3.
+     */
+    fun addLyricsGeometry(geo: dev.saberlights.core.LyricsLogic.LyricsGeometry) {
+        if (format != MapFormat.V3) return
+        val cd = root.obj("customData")
+            ?: JsonObject().also { root["customData"] = it }
+        val materials = cd.obj("materials")
+            ?: JsonObject().also { cd["materials"] = it }
+        for ((name, material) in geo.materials.fields) materials[name] = material
+        val environment = cd.array("environment") ?: JsonArray().also { cd["environment"] = it }
+        environment.addAll(geo.environment)
+        val events = cd.array("customEvents") ?: JsonArray().also { cd["customEvents"] = it }
+        events.addAll(geo.customEvents)
+    }
+
     fun toJsonString(): String = Json.write(root)
 
     private fun versionBelow(v: String?, major: Int, minor: Int): Boolean {

@@ -207,9 +207,8 @@ object MapBuilder {
         diff.setArcsAndChains(flow)
         diff.setHazards(hazards)
         if (lyrics.active) {
-            diff.addObstacles(
-                LyricsLogic.obstacles(lyrics, bpm, features.durationSec, lyricsTimeShiftSec)
-            )
+            LyricsLogic.geometry(lyrics, bpm, features.durationSec, lyricsTimeShiftSec)
+                ?.let { diff.addLyricsGeometry(it) }
         }
         val show = LightShowGenerator(lightOptions)
             .generate(notes.map { NoteRef(it.beat, it.color) }, bpm, features, features.durationSec)

@@ -310,8 +310,22 @@ object ScenarioManager {
         for (fileName in entries.map { it.fileName }.distinct()) {
             if (!pkg.has(fileName)) continue
             val diff = DifficultyFile.parse(pkg.text(fileName))
+            // La geometría de la letra flotante (pool geoPool/geoOutPool)
+            // no es parte del escenario: se aparta y se devuelve al
+            // final para que aplicar un escenario no borre la letra.
+            val lyricEnv = mutableListOf<JsonValue>()
+            val lyricMats = LinkedHashMap<String, JsonValue>()
             for (format in MapFormat.entries) {
                 diff.root.obj(customDataKey(format))?.let { cd ->
+                    (cd[environmentKey(format)] as? JsonArray)?.filterTo(lyricEnv) { item ->
+                        val track = (item as? JsonObject)?.string("track").orEmpty()
+                        track.startsWith("geoPool") || track.startsWith("geoOutPool")
+                    }
+                    (cd[materialsKey(format)] as? JsonObject)?.fields?.forEach { (name, mat) ->
+                        if (name.startsWith("geoMat") || name.startsWith("geoOutMat")) {
+                            lyricMats[name] = mat
+                        }
+                    }
                     cd.remove(environmentKey(format))
                     cd.remove(materialsKey(format))
                 }
@@ -330,6 +344,16 @@ object ScenarioManager {
                 } else {
                     skippedLabels += entries.filter { it.fileName == fileName }.map { it.label }
                 }
+            }
+            if (lyricEnv.isNotEmpty() || lyricMats.isNotEmpty()) {
+                val cd = diff.root.obj(customDataKey(diff.format))
+                    ?: JsonObject().also { diff.root[customDataKey(diff.format)] = it }
+                val env = cd.array(environmentKey(diff.format))
+                    ?: JsonArray().also { cd[environmentKey(diff.format)] = it }
+                env.addAll(lyricEnv)
+                val mats = cd.obj(materialsKey(diff.format))
+                    ?: JsonObject().also { cd[materialsKey(diff.format)] = it }
+                for ((name, mat) in lyricMats) mats[name] = mat
             }
             touched[fileName] = diff.toJsonString()
         }

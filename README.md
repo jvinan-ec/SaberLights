@@ -1,4 +1,4 @@
-# SaberLights — v1.1.0
+# SaberLights — v1.2.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -90,21 +90,25 @@ recuerda. En **«Modificar música»** también puedes añadir o quitar
 dificultades de un solo sable a una canción instalada, igual que las de dos.
 
 
-### Letra flotante (v1.1.0)
+### Letra flotante (v1.2.0)
 
 En la tarjeta **«Letra flotante»** de Crear puedes añadir la letra de la
-canción flotando en el escenario mientras juegas, tipo karaoke: dos líneas
-arriba sin tapar los cuadritos (la frase actual en blanco con la palabra que
-se canta resaltada en amarillo, y la siguiente debajo en azul apagado),
-partidas en trozos cortos de 10–12 caracteres. Eliges **posición**:
-**Arriba al fondo** (por defecto, quieta muy atrás en el escenario, casi
-donde aparecen los cuadritos, para leerla de lejos viendo las notas),
-**Viniendo hacia ti** (se acerca lenta por arriba, sin tapar la cara) o
-**Laterales** (actual a un lado y siguiente al otro, alternando), y
-**estilo** (Legible, con píxeles uniformes, o Escrito a mano, con trazos y
-subrayado); la elección se recuerda. Al cambiar de frase, la anterior
-desaparece antes de que aparezca la siguiente, con una pequeña pausa
-limpia, para que no se mezclen las letras.
+canción flotando en el escenario mientras juegas, tipo karaoke. Desde la
+v1.2.0 el texto es **lineal y redondeado** (geometría Chroma con curvas
+suaves, la O es una circunferencia completa), validado en Quest: la
+**frase entera actual arriba al fondo en amarillo fuerte con contorno
+oscuro** y la **próxima frase entera debajo en gris oscuro con contorno**,
+para leerla antes de que se cante. Lleva acentos y ñ, sin karaoke por
+palabra y sin efectos, y carga rápido porque las cápsulas del texto se
+reutilizan en un pool. Las frases largas se parten en dos filas
+equilibradas dentro del bloque. Eliges **posición**: **Arriba al fondo**
+(por defecto, quieta muy atrás en el escenario, para leerla de lejos
+viendo las notas), **Viniendo hacia ti** (se acerca por arriba, sin tapar
+la cara) o **Laterales** (alternando lado), y **estilo** (Legible o
+Escrito a mano, inclinado y con subrayado); la elección se recuerda. Al
+cambiar de frase, la anterior desaparece antes de que aparezca la
+siguiente, con una pequeña pausa limpia, para que no se mezclen las
+letras.
 
 Al activarla, la app busca sola la **letra sincronizada en LRCLIB**
 (gratuito, sin clave) por título y artista, y solo la aplica si la duración
@@ -117,12 +121,12 @@ segundo. Sin letra aplicada no se puede crear el mapa con la opción activa,
 para no generar mapas sin texto sin darte cuenta. Con recorte, la letra se
 desplaza sola al trozo elegido.
 
-La letra se dibuja con obstáculos no interactuables de **Noodle Extensions**
-y colores de **Chroma**: el mapa los declara como requisitos, así que el
-juego avisa si faltan esos mods (se instalan una vez desde
-ModsBeforeFriday). Sin ellos, el resto del mapa se juega igual pero sin
-letra. La sincronización por toques (marcar cada línea escuchando la
-canción) queda apuntada para una versión siguiente.
+La letra se dibuja con geometría de **Chroma** animada con **Noodle
+Extensions**: el mapa los declara como requisitos solo cuando la letra
+está activa, así que el juego avisa si faltan esos mods (se instalan una
+vez desde ModsBeforeFriday). Sin ellos, el resto del mapa se juega igual
+pero sin letra. La sincronización por toques (marcar cada línea
+escuchando la canción) queda apuntada para una versión siguiente.
 
 ### Estilos de baile
 

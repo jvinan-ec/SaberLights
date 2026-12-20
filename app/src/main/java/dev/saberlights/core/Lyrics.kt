@@ -260,380 +260,408 @@ object LyricsLogic {
         return out
     }
 
-    /** Convierte las líneas con tiempos en eventos de pantalla. */
+    /**
+     * Convierte las líneas con tiempos en eventos de pantalla: la frase
+     * entera actual y la siguiente entera debajo, para leerla antes
+     * (diseño validado en Quest el 2026-12-20, sin trocear ni karaoke
+     * por palabra).
+     */
     fun displayEvents(lines: List<LyricLine>, durationSec: Double): List<DisplayEvent> {
         val sorted = lines.filter { it.text.isNotBlank() }.sortedBy { it.timeSec }
-        val chunks = ArrayList<Pair<Double, String>>()
-        for ((i, line) in sorted.withIndex()) {
-            val lineEnd = sorted.getOrNull(i + 1)?.timeSec
-                ?: min(durationSec, line.timeSec + 4.0)
-            val parts = wrapLine(line.text)
-            if (parts.isEmpty()) continue
-            val span = max(0.8, lineEnd - line.timeSec)
-            for ((j, part) in parts.withIndex()) {
-                chunks += (line.timeSec + span * j / parts.size) to part
-            }
-        }
-        return chunks.mapIndexed { i, (time, text) ->
-            val nextTime = chunks.getOrNull(i + 1)?.first
+        return sorted.mapIndexed { i, line ->
+            val nextTime = sorted.getOrNull(i + 1)?.timeSec
             DisplayEvent(
-                timeSec = time,
-                endSec = min(nextTime ?: (time + 4.0), time + 6.0),
-                current = text,
-                next = chunks.getOrNull(i + 1)?.second,
+                timeSec = line.timeSec,
+                endSec = min(nextTime ?: (line.timeSec + 4.0), durationSec),
+                current = line.text.trim().replace(Regex("\\s+"), " "),
+                next = sorted.getOrNull(i + 1)?.text?.trim()?.replace(Regex("\\s+"), " "),
             )
-        }.filter { it.timeSec < durationSec - 0.3 }
+        }.filter { it.timeSec < durationSec - 0.3 && it.endSec > it.timeSec }
     }
 
     // ---------------------------------------------------------------
-    // Obstáculos de Noodle: método probado en los prototipos 5 y 6
+    // Geometría Chroma: texto lineal redondeado (validado en Quest
+    // el 2026-12-20: «perfecto, así sí se lee mejor», carga rápida).
+    // Cada trazo es una cápsula de un pool reutilizado animado con
+    // AnimateTrack; las curvas son arcos suaves (la O es una
+    // circunferencia completa), no píxeles. Frase entera arriba al
+    // fondo en amarillo fuerte con contorno oscuro, próxima frase
+    // entera abajo en gris oscuro con contorno, acentos y ñ, sin
+    // karaoke por palabra y sin efectos.
     // ---------------------------------------------------------------
 
-    /**
-     * Obstáculos no interactuables con píxeles uniformes. Tres posiciones:
-     * arriba al fondo quieta (definitePosition muy lejos, z=36, casi donde
-     * aparecen las notas), viniendo
-     * hacia ti por arriba (método de los prototipos 5/6, lento) y a los
-     * laterales alternando lado. En todas, cada frase vive en segmentos
-     * que terminan antes de que empiece la siguiente, con una pequeña
-     * pausa limpia: la anterior desaparece y no se mezcla con la nueva
-     * (feedback de Jonathan tras el prototipo 7).
-     */
-    fun obstacles(
+    /** Geometría lista para el customData v3 de una dificultad. */
+    data class LyricsGeometry(
+        val materials: JsonObject,
+        val environment: List<JsonObject>,
+        val customEvents: List<JsonObject>,
+    )
+
+    private data class Stroke(
+        val x1: Double, val y1: Double, val x2: Double, val y2: Double,
+        val color: List<Double>, val thickness: Double, val z: Double,
+        val zEnd: Double,
+    )
+
+    fun geometry(
         options: LyricsOptions,
         bpm: Double,
         durationSec: Double,
         timeShiftSec: Double = 0.0,
-    ): List<JsonObject> {
-        if (!options.active || bpm <= 0) return emptyList()
+    ): LyricsGeometry? {
+        if (!options.active || bpm <= 0) return null
         val shifted = options.lines.map {
             it.copy(timeSec = it.timeSec + options.offsetSec + timeShiftSec)
         }
         val events = displayEvents(shifted, durationSec)
-        if (events.isEmpty()) return emptyList()
-        val out = ArrayList<JsonObject>()
-        val manyEvents = events.size > 70
-        val gapSec = 0.45
-        for ((eventIndex, event) in events.withIndex()) {
-            val interval = max(0.8, event.endSec - event.timeSec)
-            val segments = when {
-                manyEvents -> 1
-                interval >= 4.2 -> 3
-                interval >= 2.2 -> 2
-                else -> 1
-            }
-            val words = event.current.split(' ').filter { it.isNotEmpty() }
-            val segLen = interval / segments
-            for (segment in 0 until segments) {
-                val segStart = event.timeSec + segLen * segment
-                // La frase (o su segmento) termina antes de la siguiente:
-                // pausa limpia de [gapSec] sin letras mezcladas.
-                val segEnd = min(event.endSec, segStart + segLen) - gapSec
-                if (segEnd <= segStart + 0.25) continue
-                if (segStart < 0.2 || segStart > durationSec - 0.3) continue
-                val beat = segStart * bpm / 60.0
-                val durationBeats = (segEnd - segStart) * bpm / 60.0
-                val highlight = if (words.isEmpty()) -1
-                else min(words.size - 1, (words.size * (segment + 0.5) / segments).toInt())
-                val baseColor = if (options.style == LyricsStyle.HANDWRITTEN)
-                    listOf(0.95, 0.40, 0.65, 1.0) else listOf(1.0, 1.0, 1.0, 1.0)
-                when (options.position) {
-                    LyricsPosition.TOP_BACKGROUND -> {
-                        // Muy al fondo (z=36, el doble que antes), casi a
-                        // la distancia donde aparecen los cuadritos, para
-                        // leer de lejos sin perder de vista las notas.
-                        // La escala crece solo ×1,45 y no ×2: en pantalla
-                        // el texto ocupa ~27 % menos de ángulo que antes
-                        // (antes muy cerca y grande, feedback de Jonathan
-                        // con Amaral), pero sigue leyéndose bien de lejos.
-                        out += renderLine(
-                            event.current, beat, options,
-                            centerX = 0.0, centerY = 6.4,
-                            maxWidth = 12.5, unitCap = 0.195,
-                            baseColor = baseColor, highlightWord = highlight,
-                            staticDepth = 36.0, durationBeats = durationBeats,
-                        )
-                        event.next?.let { next ->
-                            out += renderLine(
-                                next, beat, options,
-                                centerX = 0.0, centerY = 4.9,
-                                maxWidth = 12.5, unitCap = 0.195,
-                                baseColor = listOf(0.35, 0.50, 0.95, 1.0),
-                                highlightWord = -1,
-                                staticDepth = 36.0, durationBeats = durationBeats,
-                            )
-                        }
-                    }
-                    LyricsPosition.APPROACHING_TOP -> {
-                        out += renderLine(
-                            event.current, beat, options,
-                            centerX = 0.0, centerY = 3.05,
-                            maxWidth = 7.4, unitCap = 0.105,
-                            baseColor = baseColor, highlightWord = highlight,
-                            staticDepth = null, durationBeats = 1.0,
-                        )
-                        event.next?.let { next ->
-                            out += renderLine(
-                                next, beat, options,
-                                centerX = 0.0, centerY = 2.12,
-                                maxWidth = 7.4, unitCap = 0.105,
-                                baseColor = listOf(0.35, 0.50, 0.95, 1.0),
-                                highlightWord = -1,
-                                staticDepth = null, durationBeats = 1.0,
-                            )
-                        }
-                    }
-                    LyricsPosition.SIDES -> {
-                        // Actual a un lado y siguiente al otro, alternando
-                        // por frase; texto más estrecho para no tapar la cara.
-                        val side = if (eventIndex % 2 == 0) -1.0 else 1.0
-                        out += renderLine(
-                            event.current, beat, options,
-                            centerX = side * 4.35, centerY = 2.75,
-                            maxWidth = 3.9, unitCap = 0.075,
-                            baseColor = baseColor, highlightWord = highlight,
-                            staticDepth = null, durationBeats = 1.0,
-                        )
-                        event.next?.let { next ->
-                            out += renderLine(
-                                next, beat, options,
-                                centerX = -side * 4.35, centerY = 2.75,
-                                maxWidth = 3.9, unitCap = 0.075,
-                                baseColor = listOf(0.35, 0.50, 0.95, 1.0),
-                                highlightWord = -1,
-                                staticDepth = null, durationBeats = 1.0,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        return out
-    }
-
-    private fun renderLine(
-        text: String,
-        beat: Double,
-        options: LyricsOptions,
-        centerX: Double,
-        centerY: Double,
-        maxWidth: Double,
-        unitCap: Double,
-        baseColor: List<Double>,
-        highlightWord: Int,
-        staticDepth: Double?,
-        durationBeats: Double,
-    ): List<JsonObject> {
-        val words = text.split(' ').filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
+        if (events.isEmpty()) return null
         val handwritten = options.style == LyricsStyle.HANDWRITTEN
-        val advanceUnits = if (handwritten) 5.0 else 6.0
-        val totalUnits = text.length * advanceUnits - 1.0
-        val unit = min(unitCap, maxWidth / max(1.0, totalUnits))
-        val pixel = unit * 0.92
-        val startX = centerX - totalUnits * unit / 2.0
-        val out = ArrayList<JsonObject>()
-        var charIndex = 0
-        for ((wordIndex, word) in words.withIndex()) {
-            val color = if (wordIndex == highlightWord)
-                listOf(1.05, 0.85, 0.15, 1.0) else baseColor
-            for (ch in word) {
-                val points = glyphPoints(ch, handwritten)
-                for ((gx, gy) in points) {
-                    val shear = if (handwritten) gy * unit * 0.18 else 0.0
-                    val x = startX + (charIndex * advanceUnits + gx) * unit + shear
-                    val y = centerY + (gy - 3.0) * unit
-                    out += obstacle(beat, x, y, pixel, color, staticDepth, durationBeats)
-                }
-                charIndex++
-            }
-            charIndex++ // espacio entre palabras
-        }
-        if (handwritten) {
-            // Subrayado de rotulador bajo la línea, como en el prototipo 6.
-            val y = centerY - 3.9 * unit
-            var x = startX
-            while (x < centerX + totalUnits * unit / 2.0) {
-                out += obstacle(
-                    beat, x, y, pixel * 0.7, baseColor, staticDepth, durationBeats,
+        // Trazos por evento; el pool se dimensiona al evento mayor y se
+        // reutiliza en todos (carga rápida, pocos objetos vivos).
+        val perEvent = ArrayList<Triple<Double, Double, List<Stroke>>>()
+        for ((index, event) in events.withIndex()) {
+            // Aparece un poco antes de la voz y se va antes de la
+            // siguiente: cambio limpio, sin frases pisadas.
+            val startSec = max(0.0, event.timeSec - 0.15)
+            val endSec = min(durationSec, event.endSec - 0.18)
+            if (endSec <= startSec + 0.25) continue
+            val strokes = ArrayList<Stroke>()
+            val side = if (index % 2 == 0) -1.0 else 1.0
+            val centerX = if (options.position == LyricsPosition.SIDES) side * 8.5 else 0.0
+            val maxWidth = if (options.position == LyricsPosition.SIDES) 9.0 else 12.6
+            val zStart = if (options.position == LyricsPosition.APPROACHING_TOP) 90.0 else 72.0
+            // Distancia 8 / tamaño 7 / altura baja validados: z=72,
+            // bloque actual centrado ~y=8,5 y próximo ~y=6,3.
+            strokes += phraseStrokes(
+                event.current, centerX, 8.5, maxWidth, 1.0,
+                listOf(3.5, 3.0, 0.15, 0.0), handwritten, zStart,
+            )
+            event.next?.let { next ->
+                strokes += phraseStrokes(
+                    next, centerX, 6.3, maxWidth, 0.82,
+                    listOf(0.45, 0.45, 0.5, 0.0), handwritten, zStart,
                 )
-                x += unit * 0.9
+            }
+            if (strokes.isNotEmpty()) {
+                perEvent += Triple(
+                    startSec * bpm / 60.0,
+                    (endSec - startSec) * bpm / 60.0,
+                    strokes,
+                )
             }
         }
-        return out
+        if (perEvent.isEmpty()) return null
+        val pool = perEvent.maxOf { it.third.size }
+        val materials = JsonObject()
+        val environment = ArrayList<JsonObject>()
+        for (i in 0 until pool) {
+            materials["geoMat$i"] = jsonObj(
+                "color" to listOf(3.5, 3.0, 0.15, 0.0),
+                "shader" to "Standard",
+                "shaderKeywords" to emptyList<String>(),
+                "track" to "geoPool$i",
+            )
+            materials["geoOutMat$i"] = jsonObj(
+                "color" to listOf(0.01, 0.01, 0.05, 0.0),
+                "shader" to "Standard",
+                "shaderKeywords" to emptyList<String>(),
+                "track" to "geoOutPool$i",
+            )
+            environment += poolObject("geoMat$i", "geoPool$i")
+            environment += poolObject("geoOutMat$i", "geoOutPool$i")
+        }
+        val customEvents = ArrayList<JsonObject>()
+        for ((beat, durationBeats, strokes) in perEvent) {
+            for ((i, st) in strokes.withIndex()) {
+                customEvents += animateStroke(
+                    "geoOutPool$i", beat, durationBeats, st,
+                    thickness = st.thickness * 1.7,
+                    color = listOf(0.01, 0.01, 0.05, 0.0), zOffset = 0.35,
+                )
+                customEvents += animateStroke(
+                    "geoPool$i", beat, durationBeats, st,
+                    thickness = st.thickness, color = st.color, zOffset = 0.0,
+                )
+            }
+        }
+        return LyricsGeometry(materials, environment, customEvents)
     }
 
-    private fun obstacle(
-        beat: Double, x: Double, y: Double, size: Double, color: List<Double>,
-        staticDepth: Double?, durationBeats: Double,
+    private fun poolObject(material: String, track: String): JsonObject = jsonObj(
+        "geometry" to jsonObj(
+            "type" to "Capsule", "material" to material, "collision" to false,
+        ),
+        "position" to listOf(0.0, -20.0, 72.0),
+        "scale" to listOf(0.0, 0.0, 0.0),
+        "track" to track,
+    )
+
+    private fun animateStroke(
+        track: String, beat: Double, durationBeats: Double, st: Stroke,
+        thickness: Double, color: List<Double>, zOffset: Double,
     ): JsonObject {
-        val custom = jsonObj(
-            "coordinates" to listOf(round3(x), round3(y)),
-            "size" to listOf(round3(size), round3(size), 0.15),
-            "uninteractable" to true,
-            "color" to color,
-            // Quieta al fondo: salto rápido y definitePosition fija lejos.
-            // Viniendo hacia ti: lenta (NJS 6,5) y con poca anticipación
-            // de aparición, para que la frase siguiente no se vea venir
-            // mientras la anterior aún está en pantalla.
-            "noteJumpMovementSpeed" to if (staticDepth != null) 18.0 else 6.5,
-            "noteJumpStartBeatOffset" to if (staticDepth != null) -1.0 else 0.5,
-        )
-        if (staticDepth != null) {
-            custom["animation"] = jsonObj(
-                "definitePosition" to listOf(
-                    listOf(round3(x), round3(y), staticDepth, 0),
-                    listOf(round3(x), round3(y), staticDepth, 1),
-                ),
-            )
-        }
+        val mx = (st.x1 + st.x2) / 2.0
+        val my = (st.y1 + st.y2) / 2.0
+        val len = hypot(st.x2 - st.x1, st.y2 - st.y1)
+        val angle = Math.toDegrees(kotlin.math.atan2(st.y2 - st.y1, st.x2 - st.x1)) - 90.0
+        val scaleY = max(len / 2.0, thickness / 2.0)
         return jsonObj(
             "b" to round3(beat),
-            "x" to 0,
-            "y" to 0,
-            "d" to round3(durationBeats),
-            "w" to 1,
-            "h" to 5,
-            "customData" to custom,
+            "t" to "AnimateTrack",
+            "d" to jsonObj(
+                "track" to track,
+                "duration" to round3(durationBeats),
+                "position" to listOf(
+                    listOf(round3(mx), round3(my), round3(st.z + zOffset), 0.0),
+                    listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 1.0),
+                ),
+                "rotation" to listOf(
+                    listOf(0.0, 0.0, round3(angle), 0.0),
+                    listOf(0.0, 0.0, round3(angle), 1.0),
+                ),
+                "scale" to listOf(
+                    listOf(round3(thickness), round3(scaleY), round3(thickness), 0.0),
+                    listOf(round3(thickness), round3(scaleY), round3(thickness), 0.999),
+                    listOf(0.0, 0.0, 0.0, 1.0),
+                ),
+                "color" to listOf(
+                    color + 0.0,
+                    color + 1.0,
+                ),
+            ),
+        )
+    }
+
+    /**
+     * Trazos de una frase entera: una fila si cabe (≤19 caracteres) o
+     * dos filas equilibradas por palabras si es larga, encogiendo un
+     * poco para que entre entera.
+     */
+    private fun phraseStrokes(
+        text: String, centerX: Double, centerY: Double, maxWidth: Double,
+        maxHeight: Double, color: List<Double>, handwritten: Boolean,
+        zStart: Double,
+    ): List<Stroke> {
+        val rows = splitRows(text.uppercase())
+        val longest = rows.maxOf { it.length }
+        val advance = 0.66
+        val height = min(maxHeight, maxWidth / max(1.0, longest * advance))
+            .coerceAtLeast(0.45)
+        val out = ArrayList<Stroke>()
+        val rowGap = height * 1.25
+        for ((rowIndex, row) in rows.withIndex()) {
+            val rowCenterY = centerY + (rows.size - 1) * rowGap / 2.0 - rowIndex * rowGap
+            val width = row.length * advance * height
+            var x = centerX - width / 2.0
+            for (ch in row) {
+                for (polyline in glyphStrokes(ch)) {
+                    for (i in 0 until polyline.size - 1) {
+                        val (gx1, gy1) = polyline[i]
+                        val (gx2, gy2) = polyline[i + 1]
+                        fun px(gx: Double, gy: Double) =
+                            x + gx * height + if (handwritten) (gy - 0.5) * height * 0.18 else 0.0
+                        fun py(gy: Double) = rowCenterY + (gy - 0.5) * height
+                        out += Stroke(
+                            px(gx1, gy1), py(gy1), px(gx2, gy2), py(gy2),
+                            color, 0.105 * height, zStart, 72.0,
+                        )
+                    }
+                }
+                x += advance * height
+            }
+            if (handwritten) {
+                out += Stroke(
+                    centerX - width / 2.0, rowCenterY - height * 0.68,
+                    centerX + width / 2.0, rowCenterY - height * 0.68,
+                    color, 0.07 * height, zStart, 72.0,
+                )
+            }
+        }
+        return out
+    }
+
+    private fun splitRows(text: String): List<String> {
+        val clean = text.trim().replace(Regex("\\s+"), " ")
+        if (clean.length <= 19) return listOf(clean)
+        val words = clean.split(' ')
+        var best = 1
+        var bestDiff = Int.MAX_VALUE
+        for (i in 1 until words.size) {
+            val a = words.subList(0, i).joinToString(" ").length
+            val b = words.subList(i, words.size).joinToString(" ").length
+            if (abs(a - b) < bestDiff) {
+                bestDiff = abs(a - b)
+                best = i
+            }
+        }
+        if (words.size == 1) {
+            val mid = clean.length / 2
+            return listOf(clean.substring(0, mid), clean.substring(mid))
+        }
+        return listOf(
+            words.subList(0, best).joinToString(" "),
+            words.subList(best, words.size).joinToString(" "),
         )
     }
 
     private fun round3(v: Double): Double = round(v * 1000) / 1000.0
 
-    /** Puntos de una letra en rejilla 5×7 (pixel) o trazos (a mano). */
-    private fun glyphPoints(ch: Char, handwritten: Boolean): List<Pair<Double, Double>> {
-        val up = ch.uppercaseChar()
-        if (handwritten) {
-            strokeFont[up]?.let { strokes ->
-                val seen = HashSet<Pair<Int, Int>>()
-                val out = ArrayList<Pair<Double, Double>>()
-                for (stroke in strokes) {
-                    for (i in 0 until stroke.size - 1) {
-                        val (x1, y1) = stroke[i]
-                        val (x2, y2) = stroke[i + 1]
-                        val steps = max(1, ceil(hypot(x2 - x1, y2 - y1) / 0.42).toInt())
-                        for (s in 0..steps) {
-                            val x = x1 + (x2 - x1) * s / steps
-                            val y = y1 + (y2 - y1) * s / steps
-                            val key = round(x * 4).toInt() to round(y * 4).toInt()
-                            if (seen.add(key)) out += x to y
-                        }
-                    }
-                }
-                return out
-            }
+    // Fuente vectorial redondeada: caja x 0..0,6, y 0..1 por letra.
+    // Las curvas son arcos de muchos segmentos suaves.
+    private fun ln(vararg pts: Pair<Double, Double>) = listOf(*pts)
+    private fun arc(
+        cx: Double, cy: Double, rx: Double, ry: Double,
+        fromDeg: Double, toDeg: Double,
+    ): List<Pair<Double, Double>> {
+        val steps = max(4, (abs(toDeg - fromDeg) / 15.0).toInt())
+        return (0..steps).map { i ->
+            val a = Math.toRadians(fromDeg + (toDeg - fromDeg) * i / steps)
+            (cx + rx * kotlin.math.cos(a)) to (cy + ry * kotlin.math.sin(a))
         }
-        val glyph = pixelFont[normalizeChar(up)] ?: return emptyList()
-        val out = ArrayList<Pair<Double, Double>>()
-        for ((row, line) in glyph.withIndex()) {
-            for ((col, c) in line.withIndex()) {
-                if (c == '#') out += col.toDouble() to (6 - row).toDouble()
-            }
-        }
-        return out
     }
 
-    private fun normalizeChar(ch: Char): Char = when (ch) {
-        'Á', 'À', 'Ä', 'Â' -> 'A'
-        'É', 'È', 'Ë', 'Ê' -> 'E'
-        'Í', 'Ì', 'Ï', 'Î' -> 'I'
-        'Ó', 'Ò', 'Ö', 'Ô' -> 'O'
-        'Ú', 'Ù', 'Ü', 'Û' -> 'U'
-        else -> ch
+    private fun glyphStrokes(ch: Char): List<List<Pair<Double, Double>>> {
+        val (base, accent) = when (ch) {
+            'Á' -> 'A' to listOf(ln(0.18 to 1.14, 0.42 to 1.3))
+            'É' -> 'E' to listOf(ln(0.18 to 1.14, 0.42 to 1.3))
+            'Í' -> 'I' to listOf(ln(0.18 to 1.14, 0.42 to 1.3))
+            'Ó' -> 'O' to listOf(ln(0.18 to 1.14, 0.42 to 1.3))
+            'Ú' -> 'U' to listOf(ln(0.18 to 1.14, 0.42 to 1.3))
+            'Ü' -> 'U' to listOf(
+                ln(0.14 to 1.2, 0.2 to 1.2), ln(0.4 to 1.2, 0.46 to 1.2),
+            )
+            'Ñ' -> 'N' to listOf(
+                ln(0.02 to 1.16, 0.18 to 1.3, 0.34 to 1.16, 0.5 to 1.3, 0.6 to 1.2),
+            )
+            'À', 'Ä', 'Â' -> 'A' to emptyList()
+            'È', 'Ë', 'Ê' -> 'E' to emptyList()
+            'Ì', 'Ï', 'Î' -> 'I' to emptyList()
+            'Ò', 'Ö', 'Ô' -> 'O' to emptyList()
+            'Ù', 'Û' -> 'U' to emptyList()
+            else -> ch to emptyList()
+        }
+        return (vectorFont[base] ?: emptyList()) + accent
     }
 
-    // Fuente pixel 5×7 legible (mayúsculas, dígitos y signos básicos).
-    private val pixelFont: Map<Char, List<String>> = mapOf(
-        'A' to listOf(".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
-        'B' to listOf("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
-        'C' to listOf(".####", "#....", "#....", "#....", "#....", "#....", ".####"),
-        'D' to listOf("###..", "#..#.", "#...#", "#...#", "#...#", "#..#.", "###.."),
-        'E' to listOf("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
-        'F' to listOf("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
-        'G' to listOf(".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."),
-        'H' to listOf("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
-        'I' to listOf(".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."),
-        'J' to listOf("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
-        'K' to listOf("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
-        'L' to listOf("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
-        'M' to listOf("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
-        'N' to listOf("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
-        'Ñ' to listOf(".#.#.", "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#"),
-        'O' to listOf(".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
-        'P' to listOf("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
-        'Q' to listOf(".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
-        'R' to listOf("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
-        'S' to listOf(".####", "#....", "#....", ".###.", "....#", "....#", "####."),
-        'T' to listOf("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
-        'U' to listOf("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
-        'V' to listOf("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
-        'W' to listOf("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"),
-        'X' to listOf("#...#", ".#.#.", "..#..", "..#..", "..#..", ".#.#.", "#...#"),
-        'Y' to listOf("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
-        'Z' to listOf("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
-        '0' to listOf(".###.", "#..##", "#.#.#", "##..#", "#...#", "#...#", ".###."),
-        '1' to listOf("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
-        '2' to listOf(".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
-        '3' to listOf("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
-        '4' to listOf("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
-        '5' to listOf("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
-        '6' to listOf(".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."),
-        '7' to listOf("#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."),
-        '8' to listOf(".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
-        '9' to listOf(".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."),
-        '¡' to listOf("..#..", "..#..", "..#..", "..#..", ".....", ".##..", ".##.."),
-        '!' to listOf(".##..", ".##..", ".##..", ".##..", ".....", ".##..", ".##.."),
-        '¿' to listOf(".##..", ".##..", ".....", "..#..", "..#..", "..#..", "..#.."),
-        '?' to listOf(".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.."),
-        '\'' to listOf("..#..", "..#..", ".#...", ".....", ".....", ".....", "....."),
-        '-' to listOf(".....", ".....", ".....", ".###.", ".....", ".....", "....."),
-        '.' to listOf(".....", ".....", ".....", ".....", ".....", ".##..", ".##.."),
-        ',' to listOf(".....", ".....", ".....", ".....", ".##..", ".##..", ".#..."),
-    )
-
-    // Trazos tipo escrito a mano en rejilla 4×6 (x 0..4, y 0..6).
-    private fun s(vararg pts: Pair<Double, Double>) = listOf(*pts)
-    private val strokeFont: Map<Char, List<List<Pair<Double, Double>>>> = mapOf(
-        'A' to listOf(s(0.0 to 0.0, 2.0 to 6.0, 4.0 to 0.0), s(1.0 to 2.0, 3.0 to 2.0)),
+    private val vectorFont: Map<Char, List<List<Pair<Double, Double>>>> = mapOf(
+        'A' to listOf(ln(0.0 to 0.0, 0.3 to 1.0, 0.6 to 0.0), ln(0.13 to 0.36, 0.47 to 0.36)),
         'B' to listOf(
-            s(0.0 to 0.0, 0.0 to 6.0, 2.4 to 6.0, 3.6 to 4.6, 2.4 to 3.2, 0.0 to 3.2),
-            s(2.4 to 3.2, 3.8 to 1.6, 2.4 to 0.0, 0.0 to 0.0),
+            ln(0.05 to 0.0, 0.05 to 1.0, 0.32 to 1.0),
+            arc(0.32, 0.75, 0.2, 0.25, 90.0, -90.0),
+            ln(0.32 to 0.5, 0.05 to 0.5),
+            arc(0.32, 0.25, 0.23, 0.25, 90.0, -90.0),
+            ln(0.32 to 0.0, 0.05 to 0.0),
         ),
-        'C' to listOf(s(4.0 to 5.0, 2.0 to 6.0, 0.2 to 4.6, 0.2 to 1.4, 2.0 to 0.0, 4.0 to 1.0)),
-        'D' to listOf(s(0.0 to 0.0, 0.0 to 6.0, 2.0 to 6.0, 4.0 to 3.0, 2.0 to 0.0, 0.0 to 0.0)),
-        'E' to listOf(s(4.0 to 6.0, 0.0 to 6.0, 0.0 to 0.0, 4.0 to 0.0), s(0.0 to 3.0, 3.0 to 3.0)),
-        'F' to listOf(s(4.0 to 6.0, 0.0 to 6.0, 0.0 to 0.0), s(0.0 to 3.0, 3.0 to 3.0)),
+        'C' to listOf(arc(0.32, 0.5, 0.28, 0.5, 55.0, 305.0)),
+        'D' to listOf(
+            ln(0.05 to 0.0, 0.05 to 1.0, 0.22 to 1.0),
+            arc(0.22, 0.5, 0.36, 0.5, 90.0, -90.0),
+            ln(0.22 to 0.0, 0.05 to 0.0),
+        ),
+        'E' to listOf(
+            ln(0.55 to 1.0, 0.05 to 1.0, 0.05 to 0.0, 0.55 to 0.0),
+            ln(0.05 to 0.52, 0.45 to 0.52),
+        ),
+        'F' to listOf(ln(0.55 to 1.0, 0.05 to 1.0, 0.05 to 0.0), ln(0.05 to 0.52, 0.42 to 0.52)),
         'G' to listOf(
-            s(4.0 to 5.0, 2.0 to 6.0, 0.2 to 4.6, 0.2 to 1.4, 2.0 to 0.0, 4.0 to 0.6, 4.0 to 2.6, 2.6 to 2.6),
+            arc(0.32, 0.5, 0.28, 0.5, 55.0, 330.0),
+            ln(0.6 to 0.42, 0.36 to 0.42),
         ),
-        'H' to listOf(s(0.0 to 0.0, 0.0 to 6.0), s(4.0 to 0.0, 4.0 to 6.0), s(0.0 to 3.0, 4.0 to 3.0)),
-        'I' to listOf(s(2.0 to 0.0, 2.0 to 6.0), s(0.8 to 6.0, 3.2 to 6.0), s(0.8 to 0.0, 3.2 to 0.0)),
-        'J' to listOf(s(4.0 to 6.0, 4.0 to 1.2, 2.4 to 0.0, 0.6 to 0.8)),
-        'K' to listOf(s(0.0 to 0.0, 0.0 to 6.0), s(4.0 to 6.0, 0.4 to 2.8), s(1.4 to 3.6, 4.0 to 0.0)),
-        'L' to listOf(s(0.0 to 6.0, 0.0 to 0.0, 4.0 to 0.0)),
-        'M' to listOf(s(0.0 to 0.0, 0.0 to 6.0, 2.0 to 2.6, 4.0 to 6.0, 4.0 to 0.0)),
-        'N' to listOf(s(0.0 to 0.0, 0.0 to 6.0, 4.0 to 0.0, 4.0 to 6.0)),
-        'Ñ' to listOf(
-            s(0.0 to 0.0, 0.0 to 5.2, 4.0 to 0.0, 4.0 to 5.2),
-            s(0.4 to 6.2, 1.6 to 6.7, 2.8 to 6.2, 4.0 to 6.7),
+        'H' to listOf(
+            ln(0.05 to 0.0, 0.05 to 1.0), ln(0.55 to 0.0, 0.55 to 1.0),
+            ln(0.05 to 0.5, 0.55 to 0.5),
         ),
-        'O' to listOf(s(2.0 to 6.0, 0.4 to 5.0, 0.0 to 3.0, 0.4 to 1.0, 2.0 to 0.0, 3.6 to 1.0, 4.0 to 3.0, 3.6 to 5.0, 2.0 to 6.0)),
-        'P' to listOf(s(0.0 to 0.0, 0.0 to 6.0, 2.6 to 6.0, 4.0 to 4.6, 2.6 to 3.0, 0.0 to 3.0)),
+        'I' to listOf(
+            ln(0.3 to 0.0, 0.3 to 1.0), ln(0.12 to 1.0, 0.48 to 1.0),
+            ln(0.12 to 0.0, 0.48 to 0.0),
+        ),
+        'J' to listOf(
+            ln(0.52 to 1.0, 0.52 to 0.22),
+            arc(0.3, 0.22, 0.22, 0.22, 0.0, -160.0),
+        ),
+        'K' to listOf(
+            ln(0.05 to 0.0, 0.05 to 1.0),
+            ln(0.55 to 1.0, 0.08 to 0.45), ln(0.22 to 0.6, 0.55 to 0.0),
+        ),
+        'L' to listOf(ln(0.05 to 1.0, 0.05 to 0.0, 0.55 to 0.0)),
+        'M' to listOf(ln(0.02 to 0.0, 0.02 to 1.0, 0.3 to 0.42, 0.58 to 1.0, 0.58 to 0.0)),
+        'N' to listOf(ln(0.05 to 0.0, 0.05 to 1.0, 0.55 to 0.0, 0.55 to 1.0)),
+        'O' to listOf(arc(0.3, 0.5, 0.29, 0.5, 0.0, 360.0)),
+        'P' to listOf(
+            ln(0.05 to 0.0, 0.05 to 1.0, 0.3 to 1.0),
+            arc(0.3, 0.74, 0.24, 0.26, 90.0, -90.0),
+            ln(0.3 to 0.48, 0.05 to 0.48),
+        ),
         'Q' to listOf(
-            s(2.0 to 6.0, 0.4 to 5.0, 0.0 to 3.0, 0.4 to 1.0, 2.0 to 0.0, 3.6 to 1.0, 4.0 to 3.0, 3.6 to 5.0, 2.0 to 6.0),
-            s(2.6 to 1.4, 4.2 to -0.2),
+            arc(0.3, 0.5, 0.29, 0.5, 0.0, 360.0),
+            ln(0.38 to 0.24, 0.62 to -0.04),
         ),
         'R' to listOf(
-            s(0.0 to 0.0, 0.0 to 6.0, 2.6 to 6.0, 4.0 to 4.6, 2.6 to 3.0, 0.0 to 3.0),
-            s(2.2 to 3.0, 4.0 to 0.0),
+            ln(0.05 to 0.0, 0.05 to 1.0, 0.3 to 1.0),
+            arc(0.3, 0.74, 0.24, 0.26, 90.0, -90.0),
+            ln(0.3 to 0.48, 0.05 to 0.48), ln(0.3 to 0.48, 0.58 to 0.0),
         ),
-        'S' to listOf(s(4.0 to 5.2, 2.2 to 6.2, 0.4 to 5.0, 0.8 to 3.6, 3.4 to 2.4, 3.8 to 1.0, 2.0 to 0.0, 0.0 to 0.8)),
-        'T' to listOf(s(0.0 to 6.0, 4.0 to 6.0), s(2.0 to 6.0, 2.0 to 0.0)),
-        'U' to listOf(s(0.0 to 6.0, 0.2 to 1.2, 2.0 to 0.0, 3.8 to 1.2, 4.0 to 6.0)),
-        'V' to listOf(s(0.0 to 6.0, 2.0 to 0.0, 4.0 to 6.0)),
-        'W' to listOf(s(0.0 to 6.0, 1.0 to 0.0, 2.0 to 3.6, 3.0 to 0.0, 4.0 to 6.0)),
-        'X' to listOf(s(0.0 to 6.0, 4.0 to 0.0), s(0.0 to 0.0, 4.0 to 6.0)),
-        'Y' to listOf(s(0.0 to 6.0, 2.0 to 3.2, 4.0 to 6.0), s(2.0 to 3.2, 2.0 to 0.0)),
-        'Z' to listOf(s(0.0 to 6.0, 4.0 to 6.0, 0.0 to 0.0, 4.0 to 0.0)),
+        'S' to listOf(
+            arc(0.32, 0.74, 0.24, 0.26, 55.0, 270.0),
+            arc(0.28, 0.26, 0.24, 0.26, 90.0, -125.0),
+        ),
+        'T' to listOf(ln(0.0 to 1.0, 0.6 to 1.0), ln(0.3 to 1.0, 0.3 to 0.0)),
+        'U' to listOf(
+            ln(0.05 to 1.0, 0.05 to 0.3),
+            arc(0.3, 0.3, 0.25, 0.3, 180.0, 360.0),
+            ln(0.55 to 0.3, 0.55 to 1.0),
+        ),
+        'V' to listOf(ln(0.0 to 1.0, 0.3 to 0.0, 0.6 to 1.0)),
+        'W' to listOf(ln(0.0 to 1.0, 0.14 to 0.0, 0.3 to 0.62, 0.46 to 0.0, 0.6 to 1.0)),
+        'X' to listOf(ln(0.02 to 1.0, 0.58 to 0.0), ln(0.02 to 0.0, 0.58 to 1.0)),
+        'Y' to listOf(
+            ln(0.0 to 1.0, 0.3 to 0.52, 0.6 to 1.0), ln(0.3 to 0.52, 0.3 to 0.0),
+        ),
+        'Z' to listOf(ln(0.02 to 1.0, 0.58 to 1.0, 0.02 to 0.0, 0.58 to 0.0)),
+        '0' to listOf(arc(0.3, 0.5, 0.27, 0.5, 0.0, 360.0)),
+        '1' to listOf(ln(0.14 to 0.78, 0.34 to 1.0, 0.34 to 0.0), ln(0.14 to 0.0, 0.52 to 0.0)),
+        '2' to listOf(
+            arc(0.3, 0.72, 0.26, 0.28, 180.0, -30.0),
+            ln(0.52 to 0.58, 0.05 to 0.0, 0.56 to 0.0),
+        ),
+        '3' to listOf(
+            arc(0.3, 0.74, 0.24, 0.26, 130.0, -90.0),
+            arc(0.3, 0.25, 0.26, 0.25, 90.0, -140.0),
+        ),
+        '4' to listOf(ln(0.42 to 0.0, 0.42 to 1.0, 0.02 to 0.34, 0.6 to 0.34)),
+        '5' to listOf(
+            ln(0.54 to 1.0, 0.08 to 1.0, 0.08 to 0.56, 0.3 to 0.56),
+            arc(0.3, 0.28, 0.26, 0.28, 90.0, -140.0),
+        ),
+        '6' to listOf(
+            arc(0.32, 0.52, 0.27, 0.48, 60.0, 235.0),
+            arc(0.3, 0.26, 0.26, 0.26, 0.0, 360.0),
+        ),
+        '7' to listOf(ln(0.02 to 1.0, 0.58 to 1.0, 0.28 to 0.0)),
+        '8' to listOf(
+            arc(0.3, 0.74, 0.22, 0.26, 0.0, 360.0),
+            arc(0.3, 0.25, 0.26, 0.25, 0.0, 360.0),
+        ),
+        '9' to listOf(
+            arc(0.3, 0.74, 0.26, 0.26, 0.0, 360.0),
+            arc(0.28, 0.48, 0.27, 0.48, -120.0, 55.0),
+        ),
+        '¡' to listOf(ln(0.3 to 0.34, 0.3 to 0.86), ln(0.3 to 0.06, 0.3 to 0.12)),
+        '!' to listOf(ln(0.3 to 0.3, 0.3 to 1.0), ln(0.3 to 0.0, 0.3 to 0.08)),
+        '¿' to listOf(
+            arc(0.3, 0.26, 0.24, 0.26, 180.0, 430.0),
+            ln(0.3 to 0.52, 0.3 to 0.66), ln(0.3 to 0.9, 0.3 to 0.98),
+        ),
+        '?' to listOf(
+            arc(0.3, 0.72, 0.26, 0.28, 180.0, -90.0),
+            ln(0.3 to 0.44, 0.3 to 0.3), ln(0.3 to 0.0, 0.3 to 0.08),
+        ),
+        '\'' to listOf(ln(0.34 to 1.0, 0.26 to 0.78)),
+        '-' to listOf(ln(0.1 to 0.5, 0.5 to 0.5)),
+        '.' to listOf(ln(0.3 to 0.0, 0.3 to 0.07)),
+        ',' to listOf(ln(0.34 to 0.08, 0.24 to -0.08)),
+        ':' to listOf(ln(0.3 to 0.62, 0.3 to 0.7), ln(0.3 to 0.0, 0.3 to 0.08)),
+        '(' to listOf(arc(0.42, 0.5, 0.24, 0.52, 60.0, 300.0)),
+        ')' to listOf(arc(0.18, 0.5, 0.24, 0.52, -60.0, -300.0)),
     )
 }

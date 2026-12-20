@@ -68,46 +68,55 @@ class LyricsTest {
     }
 
     @Test
-    fun obstaclesAreUninteractableAndWithinView() {
+    fun geometryIsRoundedWholePhraseWithOutline() {
         val options = LyricsOptions(
             enabled = true,
             lines = listOf(
-                LyricLine(2.0, "Oye chiquita bonita"),
-                LyricLine(6.0, "Oye guambrita querida"),
+                LyricLine(2.0, "Si eres el ángel que cuida mi camino"),
+                LyricLine(6.0, "Oye guambrita querida, cariño"),
                 LyricLine(10.0, "Besar tu boca quisiera"),
             ),
         )
-        val obstacles = LyricsLogic.obstacles(options, bpm = 132.3, durationSec = 40.0)
-        assertTrue(obstacles.isNotEmpty())
-        for (o in obstacles) {
-            val cd = o.obj("customData")!!
-            assertEquals(true, cd.bool("uninteractable"))
-            val coords = cd.array("coordinates")!!
-            val x = (coords[0] as dev.saberlights.core.json.JsonNumber).double
-            val y = (coords[1] as dev.saberlights.core.json.JsonNumber).double
-            // Por defecto «Arriba al fondo» a z=36: las coordenadas
-            // absolutas crecen con la distancia (ancho máx. 12,5,
-            // centros y=6,4/4,9), pero en ángulo ocupan menos que
-            // antes a z=18 (x=±6,25 a z=36 son ~±9,9°, frente a
-            // ±4,3 a z=18, ~±13,4°) y quedan por encima de las notas.
-            assertTrue("x fuera de vista: $x", x in -6.3..6.3)
-            assertTrue("y fuera de vista: $y", y in 4.3..7.0)
+        val geo = LyricsLogic.geometry(options, bpm = 132.3, durationSec = 40.0)!!
+        // Pool reutilizado: pocos objetos, eventos con contorno + relleno.
+        assertTrue(geo.environment.isNotEmpty())
+        assertTrue(geo.environment.size < 1200)
+        assertEquals(geo.environment.size, geo.materials.fields.size)
+        assertTrue(geo.customEvents.isNotEmpty())
+        assertEquals(0, geo.customEvents.size % 2)
+        val colors = geo.customEvents.map {
+            val c = it.obj("d")!!.array("color")!![0] as dev.saberlights.core.json.JsonArray
+            (c[0] as dev.saberlights.core.json.JsonNumber).double
+        }.toSet()
+        // Amarillo fuerte actual, gris oscuro próxima y contorno casi negro.
+        assertTrue(3.5 in colors)
+        assertTrue(0.45 in colors)
+        assertTrue(0.01 in colors)
+        for (e in geo.customEvents) {
+            val d = e.obj("d")!!
+            val pos = d.array("position")!![0] as dev.saberlights.core.json.JsonArray
+            val x = (pos[0] as dev.saberlights.core.json.JsonNumber).double
+            val y = (pos[1] as dev.saberlights.core.json.JsonNumber).double
+            val z = (pos[2] as dev.saberlights.core.json.JsonNumber).double
+            assertTrue("x fuera de vista: $x", x in -6.6..6.6)
+            assertTrue("y fuera de vista: $y", y in 5.0..10.2)
+            assertTrue("z no es el fondo validado: $z", z == 72.0 || z == 72.35)
         }
         // Sin activar, no se genera nada.
-        assertTrue(
-            LyricsLogic.obstacles(options.copy(enabled = false), 132.3, 40.0).isEmpty()
+        assertNull(
+            LyricsLogic.geometry(options.copy(enabled = false), 132.3, 40.0)
         )
     }
 
     @Test
-    fun handwrittenStyleAlsoGeneratesObstacles() {
+    fun handwrittenStyleAlsoGeneratesGeometry() {
         val options = LyricsOptions(
             enabled = true,
             style = LyricsStyle.HANDWRITTEN,
             lines = listOf(LyricLine(2.0, "Hola Jonathan")),
         )
-        val obstacles = LyricsLogic.obstacles(options, bpm = 120.0, durationSec = 30.0)
-        assertTrue(obstacles.size > 50)
+        val geo = LyricsLogic.geometry(options, bpm = 120.0, durationSec = 30.0)!!
+        assertTrue(geo.customEvents.size > 50)
     }
 }
 
@@ -118,44 +127,38 @@ class LyricsPositionTest {
         val options = LyricsOptions(
             enabled = true,
             lines = listOf(
-                LyricLine(2.0, "Primera frase"),
-                LyricLine(6.0, "Segunda frase"),
-                LyricLine(10.0, "Tercera frase"),
+                LyricLine(2.0, "Primera frase entera"),
+                LyricLine(6.0, "Segunda frase entera"),
+                LyricLine(10.0, "Tercera frase entera"),
             ),
         )
         val bpm = 120.0
-        val obstacles = LyricsLogic.obstacles(options, bpm, durationSec = 30.0)
-        assertTrue(obstacles.isNotEmpty())
-        // Por defecto arriba al fondo: definitePosition fija y muy lejos
-        // (z=36, casi donde aparecen las notas; antes z=18 quedaba muy
-        // cerca y grande según la prueba de Jonathan con Amaral).
-        val first = obstacles.first().obj("customData")!!
-        assertNotNull(first.obj("animation"))
-        for (o in obstacles) {
-            val pos = o.obj("customData")!!.obj("animation")!!
-                .array("definitePosition")!![0] as dev.saberlights.core.json.JsonArray
-            assertEquals(36.0, (pos[2] as dev.saberlights.core.json.JsonNumber).double, 0.001)
-        }
-        // Ningún segmento invade el inicio de la frase siguiente:
-        // b + d queda antes del siguiente inicio menos la pausa limpia.
+        val geo = LyricsLogic.geometry(options, bpm, durationSec = 30.0)!!
+        assertTrue(geo.customEvents.isNotEmpty())
+        // Ningún evento invade el inicio de la frase siguiente.
         val starts = listOf(2.0, 6.0, 10.0).map { it * bpm / 60.0 }
-        for (o in obstacles) {
-            val b = o.double("b")!!
-            val d = o.double("d")!!
-            val nextStart = starts.firstOrNull { it > b + 0.01 } ?: continue
+        for (e in geo.customEvents) {
+            val b = e.double("b")!!
+            val d = e.obj("d")!!.double("duration")!!
+            val nextStart = starts.firstOrNull { it > b + 0.5 } ?: continue
             assertTrue("solape: b=$b d=$d siguiente=$nextStart", b + d < nextStart)
         }
+        // Frase entera, sin trocear: el evento lleva la frase completa
+        // como actual y la siguiente completa debajo.
+        val events = LyricsLogic.displayEvents(options.lines, 30.0)
+        assertEquals("Primera frase entera", events[0].current)
+        assertEquals("Segunda frase entera", events[0].next)
     }
 
     @Test
     fun sidesAndApproachingAlsoGenerate() {
         val lines = listOf(LyricLine(2.0, "Hola Jonathan"), LyricLine(6.0, "Segunda frase"))
         for (position in LyricsPosition.entries) {
-            val obstacles = LyricsLogic.obstacles(
+            val geo = LyricsLogic.geometry(
                 LyricsOptions(enabled = true, position = position, lines = lines),
                 bpm = 120.0, durationSec = 30.0,
             )
-            assertTrue("$position sin obstáculos", obstacles.isNotEmpty())
+            assertTrue("$position sin geometría", geo != null && geo.customEvents.isNotEmpty())
         }
     }
 }
