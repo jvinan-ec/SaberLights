@@ -85,8 +85,13 @@ class LyricsTest {
             val coords = cd.array("coordinates")!!
             val x = (coords[0] as dev.saberlights.core.json.JsonNumber).double
             val y = (coords[1] as dev.saberlights.core.json.JsonNumber).double
-            assertTrue("x fuera de vista: $x", x in -4.6..4.6)
-            assertTrue("y fuera de vista: $y", y in 0.8..5.4)
+            // Por defecto «Arriba al fondo» a z=36: las coordenadas
+            // absolutas crecen con la distancia (ancho máx. 12,5,
+            // centros y=6,4/4,9), pero en ángulo ocupan menos que
+            // antes a z=18 (x=±6,25 a z=36 son ~±9,9°, frente a
+            // ±4,3 a z=18, ~±13,4°) y quedan por encima de las notas.
+            assertTrue("x fuera de vista: $x", x in -6.3..6.3)
+            assertTrue("y fuera de vista: $y", y in 4.3..7.0)
         }
         // Sin activar, no se genera nada.
         assertTrue(
