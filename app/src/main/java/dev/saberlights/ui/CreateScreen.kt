@@ -29,6 +29,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +54,8 @@ import dev.saberlights.core.mapping.ArcMode
 import dev.saberlights.core.mapping.DanceStyle
 import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapDifficulty
+import dev.saberlights.core.LyricsPosition
+import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.mapping.SaberMode
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
@@ -72,6 +77,10 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
     val openAltLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAudio(uri)
     }
+    val lyricsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importLyrics(uri)
+    }
+    var lyricsPasteDialog by remember(st.sourceUri) { mutableStateOf(false) }
     val quest = LocalQuestUi.current
     // Posición del reproductor y petición de escuchar solo el recorte.
     var playerPositionMs by remember(st.sourceUri) { mutableIntStateOf(0) }
@@ -370,6 +379,160 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             coverColors = st.coverColors,
             help = null,
         )
+
+
+        // Tarjeta Letra flotante: interruptor y, al activarla, posición,
+        // estilo, fuente de la letra y ajuste fino de tiempo. Sin letra
+        // aplicada no se puede crear (evita mapas sin texto en silencio).
+        GlassCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Letra flotante", fontSize = if (quest) 20.sp else 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        if (st.lyricsEnabled) {
+                            if (st.lyricLines.isNotEmpty())
+                                "Letra aplicada: ${st.lyricLines.size} líneas" +
+                                    (st.lyricsSource?.let { " · $it" } ?: "")
+                            else "Falta la letra: búscala o añádela para poder crear."
+                        } else "La letra de la canción flotando arriba. Necesita Chroma y Noodle Extensions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = st.lyricsEnabled,
+                    onCheckedChange = vm::setLyricsEnabled,
+                    enabled = !busy,
+                    colors = glassSwitchColors(),
+                    modifier = Modifier.questMinHeight(52.dp),
+                )
+            }
+            if (st.lyricsEnabled) {
+                Spacer(Modifier.height(12.dp))
+                LabeledPillRow("Posición") {
+                    LyricsPosition.entries.forEach { pos ->
+                        GlassPill(
+                            label = pos.label,
+                            selected = st.lyricsPosition == pos,
+                            enabled = !busy,
+                            onClick = { vm.setLyricsPosition(pos) },
+                        )
+                    }
+                }
+                LabeledPillRow("Estilo") {
+                    LyricsStyle.entries.forEach { styleOption ->
+                        GlassPill(
+                            label = styleOption.label,
+                            selected = st.lyricsStyle == styleOption,
+                            enabled = !busy,
+                            onClick = { vm.setLyricsStyle(styleOption) },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GlassPill(
+                        label = if (st.lyricsSearching) "Buscando…" else "Buscar letra",
+                        selected = false,
+                        enabled = !busy && !st.lyricsSearching,
+                        onClick = vm::searchLyrics,
+                    )
+                    GlassPill(
+                        label = "Importar .lrc",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = {
+                            lyricsLauncher.launch(
+                                arrayOf("text/*", "application/octet-stream", "*/*")
+                            )
+                        },
+                    )
+                    GlassPill(
+                        label = "Pegar letra",
+                        selected = false,
+                        enabled = !busy,
+                        onClick = { lyricsPasteDialog = true },
+                    )
+                    if (st.lyricLines.isNotEmpty()) {
+                        GlassPill(
+                            label = "Quitar letra",
+                            selected = false,
+                            enabled = !busy,
+                            onClick = vm::clearLyrics,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Ajuste de tiempo: " +
+                            (if (st.lyricsOffsetSec > 0) "+" else "") +
+                            String.format("%.1f", st.lyricsOffsetSec).replace('.', ',') + " s",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPill("−0,5 s", selected = false, enabled = !busy) {
+                        vm.shiftLyricsOffset(-0.5)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    GlassPill("+0,5 s", selected = false, enabled = !busy) {
+                        vm.shiftLyricsOffset(0.5)
+                    }
+                }
+                st.lyricsNotice?.let { notice ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        notice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (lyricsPasteDialog) {
+            var pasted by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { lyricsPasteDialog = false },
+                title = { Text("Pegar letra") },
+                text = {
+                    Column {
+                        Text(
+                            "Pega la letra con tiempos LRC ([01:23.45] frase) o solo el texto: " +
+                                "sin tiempos se reparte por la canción y luego ajustas el tiempo.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = pasted,
+                            onValueChange = { pasted = it },
+                            placeholder = { Text("[00:12.00] Primera frase…") },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                            minLines = 6,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            vm.applyPastedLyrics(pasted)
+                            lyricsPasteDialog = false
+                        },
+                        enabled = pasted.isNotBlank(),
+                        modifier = Modifier.questMinHeight(56.dp),
+                    ) { Text("Aplicar letra", fontWeight = FontWeight.SemiBold) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { lyricsPasteDialog = false },
+                        modifier = Modifier.questMinHeight(56.dp),
+                    ) { Text("Cancelar") }
+                },
+            )
+        }
 
         GlassCard(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

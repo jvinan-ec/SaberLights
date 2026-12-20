@@ -1,4 +1,4 @@
-# SaberLights — v1.0.2
+# SaberLights — v1.1.0
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -88,6 +88,35 @@ luces. Con **Ambos**, la misma carpeta de canción lleva los dos modos y en el
 juego eliges cuál jugar, sin duplicar audio ni carátula. La elección se
 recuerda. En **«Modificar música»** también puedes añadir o quitar
 dificultades de un solo sable a una canción instalada, igual que las de dos.
+
+
+### Letra flotante (v1.1.0)
+
+En la tarjeta **«Letra flotante»** de Crear puedes añadir la letra de la
+canción flotando en el escenario mientras juegas, tipo karaoke: dos líneas
+arriba sin tapar los cuadritos (la frase actual en blanco con la palabra que
+se canta resaltada en amarillo, y la siguiente debajo en azul apagado),
+partidas en trozos cortos de 10–12 caracteres. Eliges **posición** (Arriba o
+Centrada) y **estilo** (Legible, con píxeles uniformes, o Escrito a mano,
+con trazos y subrayado); la elección se recuerda.
+
+Al activarla, la app busca sola la **letra sincronizada en LRCLIB**
+(gratuito, sin clave) por título y artista, y solo la aplica si la duración
+de esa versión encaja con tu canción; si no la encuentra o no encaja (otra
+versión, un remix), avisa claro y no aplica nada en silencio. Nunca pisa una
+letra puesta a mano. Si no hay letra automática puedes **importar un archivo
+.lrc**, **pegar la letra** (con tiempos LRC o solo el texto, que se reparte
+por la canción) y ajustar el **desplazamiento de tiempo** en pasos de medio
+segundo. Sin letra aplicada no se puede crear el mapa con la opción activa,
+para no generar mapas sin texto sin darte cuenta. Con recorte, la letra se
+desplaza sola al trozo elegido.
+
+La letra se dibuja con obstáculos no interactuables de **Noodle Extensions**
+y colores de **Chroma**: el mapa los declara como requisitos, así que el
+juego avisa si faltan esos mods (se instalan una vez desde
+ModsBeforeFriday). Sin ellos, el resto del mapa se juega igual pero sin
+letra. La sincronización por toques (marcar cada línea escuchando la
+canción) queda apuntada para una versión siguiente.
 
 ### Estilos de baile
 

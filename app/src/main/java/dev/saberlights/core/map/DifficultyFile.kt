@@ -212,6 +212,16 @@ class DifficultyFile private constructor(val root: JsonObject, val format: MapFo
         }.toMutableList<JsonValue>())
     }
 
+    /**
+     * Añade obstáculos ya montados en JSON v3 (letra flotante de Noodle)
+     * a las paredes existentes, ordenados por tiempo. Solo v3.
+     */
+    fun addObstacles(extra: List<JsonObject>) {
+        if (format != MapFormat.V3 || extra.isEmpty()) return
+        val kept = (root.array("obstacles") ?: JsonArray()).toList()
+        root["obstacles"] = sortedArray(kept + extra, "b")
+    }
+
     fun toJsonString(): String = Json.write(root)
 
     private fun versionBelow(v: String?, major: Int, minor: Int): Boolean {

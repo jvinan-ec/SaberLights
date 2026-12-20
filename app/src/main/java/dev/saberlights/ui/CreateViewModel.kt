@@ -13,8 +13,14 @@ import dev.saberlights.android.DownloadsSaver
 import dev.saberlights.android.PcmAudio
 import dev.saberlights.android.VorbisEncoder
 import dev.saberlights.android.CoverSearchClient
+import dev.saberlights.android.LyricsClient
 import dev.saberlights.core.AutoCoverLogic
 import dev.saberlights.core.CoverCandidate
+import dev.saberlights.core.LyricLine
+import dev.saberlights.core.LyricsLogic
+import dev.saberlights.core.LyricsOptions
+import dev.saberlights.core.LyricsPosition
+import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.Trim
 import dev.saberlights.core.TrimSpec
 import dev.saberlights.core.SavedScenario
@@ -92,6 +98,18 @@ data class CreateState(
     val trimEndSec: Double = 0.0,
     /** Fundido de entrada y salida del trozo, en segundos (0, 1 o 2). */
     val trimFadeSec: Double = 0.0,
+    /** Letra flotante en el mapa (necesita Chroma y Noodle Extensions). */
+    val lyricsEnabled: Boolean = false,
+    val lyricsPosition: LyricsPosition = LyricsPosition.TOP,
+    val lyricsStyle: LyricsStyle = LyricsStyle.LEGIBLE,
+    /** Ajuste fino de la letra en segundos (+ retrasa, − adelanta). */
+    val lyricsOffsetSec: Double = 0.0,
+    val lyricLines: List<LyricLine> = emptyList(),
+    /** De dónde salió la letra aplicada, para mostrarlo en Crear. */
+    val lyricsSource: String? = null,
+    /** Aviso claro de la búsqueda/aplicación de la letra. */
+    val lyricsNotice: String? = null,
+    val lyricsSearching: Boolean = false,
     val busy: String? = null,
     val progress: Float? = null,
     val error: String? = null,
@@ -114,7 +132,7 @@ data class CreateState(
     val effectiveDanceStyle get() = if (advancedExtras) danceStyle else DanceStyle.NONE
     /** Error del recorte si está activado y no vale; null si vale o está apagado. */
     val trimError: String? get() = if (trimEnabled) Trim.validate(trimSpec, durationSec) else null
-    val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null && trimError == null
+    val canCreate get() = loaded && busy == null && difficulties.isNotEmpty() && parsedBpm != null && trimError == null && (!lyricsEnabled || lyricLines.isNotEmpty())
 }
 
 /** Estilo que se comparte con la pestaña de luces. */
@@ -140,6 +158,8 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             chains = amount("extrasChainsAmount", "extrasArcsChains"),
             advancedExtras = prefs.getBoolean("advancedExtras", false),
             autoCoverEnabled = prefs.getBoolean("autoCoverEnabled", true),
+            lyricsPosition = LyricsPosition.fromName(prefs.getString("lyricsPosition", null)),
+            lyricsStyle = LyricsStyle.fromName(prefs.getString("lyricsStyle", null)),
         )
     )
     val state: StateFlow<CreateState> = _state
@@ -158,6 +178,9 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     /** Jonathan ya tocó título/artista o carátula a mano en esta canción. */
     private var manualMetaEdited = false
     private var manualCoverEdited = false
+    /** Letra puesta a mano en esta canción: la búsqueda nunca la pisa. */
+    private var manualLyrics = false
+    private var lyricsJob: Job? = null
 
     /**
      * Elige la canción para crear el mapa. Desde la sección «Música» ya se
@@ -167,8 +190,10 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     fun pickAudio(uri: Uri, titleHint: String? = null, artistHint: String? = null) {
         val generation = ++songGeneration
         autoCoverJob?.cancel()
+        lyricsJob?.cancel()
         manualMetaEdited = false
         manualCoverEdited = false
+        manualLyrics = false
         viewModelScope.launch {
             val keep = _state.value
             _state.value = CreateState(
@@ -178,6 +203,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                 environment = keep.environment, scenarioId = keep.scenarioId,
                 autoCoverEnabled = keep.autoCoverEnabled,
+                lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle,
             )
             pcm = null; analysis = null; grid = null; output = null
             try {
@@ -213,6 +239,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     autoCoverEnabled = keep.autoCoverEnabled,
+                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle,
                     sourceName = name,
                     sourceUri = uri,
                     title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
@@ -231,6 +258,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     autoCoverEnabled = keep.autoCoverEnabled,
+                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle,
                 )
             }
         }
@@ -320,6 +348,167 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(autoCoverNotice = null) }
                 }
             }
+        }
+    }
+
+
+    /** Activa la letra flotante; al activarla sin letra busca en LRCLIB. */
+    fun setLyricsEnabled(on: Boolean) {
+        _state.update {
+            it.copy(
+                lyricsEnabled = on,
+                lyricsNotice = when {
+                    !on -> null
+                    it.lyricLines.isNotEmpty() -> it.lyricsNotice
+                    else -> "Buscando la letra sincronizada en LRCLIB…"
+                },
+                stats = null, savedTo = null, installedTo = null, installError = null,
+            )
+        }
+        if (on && _state.value.lyricLines.isEmpty() && !manualLyrics) searchLyrics()
+    }
+
+    fun setLyricsPosition(position: LyricsPosition) {
+        prefs.edit().putString("lyricsPosition", position.name).apply()
+        _state.update { it.copy(lyricsPosition = position, stats = null, savedTo = null) }
+    }
+
+    fun setLyricsStyle(style: LyricsStyle) {
+        prefs.edit().putString("lyricsStyle", style.name).apply()
+        _state.update { it.copy(lyricsStyle = style, stats = null, savedTo = null) }
+    }
+
+    /** Ajuste fino en pasos de medio segundo, entre −5 y +5 s. */
+    fun shiftLyricsOffset(deltaSec: Double) = _state.update {
+        it.copy(
+            lyricsOffsetSec = (it.lyricsOffsetSec + deltaSec).coerceIn(-5.0, 5.0),
+            stats = null, savedTo = null, installedTo = null, installError = null,
+        )
+    }
+
+    /**
+     * Busca la letra sincronizada en LRCLIB por título y artista. Solo se
+     * aplica si la duración encaja con la canción; si no, avisa claro y
+     * no toca nada. Nunca pisa una letra puesta a mano.
+     */
+    fun searchLyrics() {
+        val st = _state.value
+        if (!st.loaded || st.title.isBlank()) {
+            _state.update {
+                it.copy(lyricsNotice = "Escribe el título de la canción para buscar su letra.")
+            }
+            return
+        }
+        val generation = songGeneration
+        lyricsJob?.cancel()
+        _state.update { it.copy(lyricsSearching = true, lyricsNotice = "Buscando la letra sincronizada en LRCLIB…") }
+        lyricsJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    LyricsClient.search(st.title.trim(), st.artist.trim(), st.durationSec)
+                }
+                if (generation != songGeneration || manualLyrics) return@launch
+                _state.update {
+                    if (result.lines != null) {
+                        it.copy(
+                            lyricLines = result.lines,
+                            lyricsSource = "LRCLIB",
+                            lyricsNotice = result.notice,
+                            lyricsSearching = false,
+                            stats = null, savedTo = null, installedTo = null, installError = null,
+                        )
+                    } else {
+                        it.copy(lyricsNotice = result.notice, lyricsSearching = false)
+                    }
+                }
+            } catch (e: Exception) {
+                if (generation == songGeneration) {
+                    _state.update {
+                        it.copy(
+                            lyricsSearching = false,
+                            lyricsNotice = e.message
+                                ?: "No se pudo buscar la letra. Importa un .lrc o pégala a mano.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Aplica letra pegada a mano (con tiempos LRC o texto plano). */
+    fun applyPastedLyrics(text: String) {
+        val st = _state.value
+        val lines = LyricsLogic.parseLyrics(text, st.durationSec)
+        if (lines.isEmpty()) {
+            _state.update {
+                it.copy(lyricsNotice = "No se reconoció ninguna línea de letra en el texto pegado.")
+            }
+            return
+        }
+        manualLyrics = true
+        lyricsJob?.cancel()
+        _state.update {
+            it.copy(
+                lyricsEnabled = true,
+                lyricLines = lines,
+                lyricsSource = "Pegada a mano",
+                lyricsNotice = "Letra pegada a mano aplicada (${lines.size} líneas).",
+                lyricsSearching = false,
+                stats = null, savedTo = null, installedTo = null, installError = null,
+            )
+        }
+    }
+
+    /** Importa un archivo .lrc (o .txt con tiempos LRC) elegido por Jonathan. */
+    fun importLyrics(uri: Uri) {
+        val generation = songGeneration
+        viewModelScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                        ?: throw IllegalStateException("No se pudo leer el archivo de letra.")
+                }
+                if (generation != songGeneration) return@launch
+                val lines = LyricsLogic.parseLyrics(text, _state.value.durationSec)
+                if (lines.isEmpty()) {
+                    _state.update {
+                        it.copy(lyricsNotice = "Ese archivo no trae líneas de letra reconocibles (.lrc con tiempos).")
+                    }
+                    return@launch
+                }
+                manualLyrics = true
+                lyricsJob?.cancel()
+                _state.update {
+                    it.copy(
+                        lyricsEnabled = true,
+                        lyricLines = lines,
+                        lyricsSource = "Archivo .lrc",
+                        lyricsNotice = "Letra importada del archivo (${lines.size} líneas).",
+                        lyricsSearching = false,
+                        stats = null, savedTo = null, installedTo = null, installError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                if (generation == songGeneration) {
+                    _state.update {
+                        it.copy(lyricsNotice = e.message ?: "No se pudo importar la letra.")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Quita la letra aplicada para poder buscarla o ponerla de nuevo. */
+    fun clearLyrics() {
+        manualLyrics = false
+        lyricsJob?.cancel()
+        _state.update {
+            it.copy(
+                lyricLines = emptyList(), lyricsSource = null, lyricsNotice = null,
+                lyricsSearching = false,
+                stats = null, savedTo = null, installedTo = null, installError = null,
+            )
         }
     }
 
@@ -522,6 +711,18 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         extras = if (st.advancedExtras) MapExtras(st.dotNotes, st.walls, st.bombs, st.arcMode, st.arcs, st.chains) else MapExtras(ExtraAmount.NORMAL, ExtraAmount.NORMAL, ExtraAmount.NORMAL, ArcMode.CURVED, ExtraAmount.NORMAL, ExtraAmount.NORMAL),
                         danceStyle = st.effectiveDanceStyle,
                         saberMode = st.saberMode,
+                        lyrics = LyricsOptions(
+                            enabled = st.lyricsEnabled,
+                            position = st.lyricsPosition,
+                            style = st.lyricsStyle,
+                            offsetSec = st.lyricsOffsetSec,
+                            lines = st.lyricLines,
+                            sourceLabel = st.lyricsSource,
+                        ),
+                        // La letra va en segundos de la canción original:
+                        // se desplaza por el silencio inicial y el recorte.
+                        lyricsTimeShiftSec = g.paddingSec -
+                            if (trimming) st.trimStartSec else 0.0,
                     )
                     previews = MapPreviewReader.read(map.pkg)
                     Triple(map.pkg.toZip(), map.stats, g.bpm to map.scenarioWarnings)

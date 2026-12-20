@@ -1,0 +1,107 @@
+package dev.saberlights.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LyricsTest {
+
+    @Test
+    fun parsesLrcWithOffsetAndWordTags() {
+        val lines = LyricsLogic.parseLyrics(
+            """
+            [ti:Rosas]
+            [offset:+500]
+            [00:12.00]Primera <00:12.50>frase
+            [00:16.50][01:16.50]Estribillo
+            """.trimIndent(),
+            durationSec = 200.0,
+        )
+        assertEquals(3, lines.size)
+        assertEquals(11.5, lines[0].timeSec, 0.001)
+        assertEquals("Primera frase", lines[0].text)
+        assertEquals("Estribillo", lines[1].text)
+        assertEquals(76.0, lines[2].timeSec, 0.001)
+    }
+
+    @Test
+    fun plainTextIsSpreadOverTheSong() {
+        val lines = LyricsLogic.parseLyrics("Uno\nDos\nTres", durationSec = 62.0)
+        assertEquals(3, lines.size)
+        assertTrue(lines[0].timeSec < lines[1].timeSec)
+        assertTrue(lines[2].timeSec < 62.0)
+    }
+
+    @Test
+    fun wrapsLongLinesToTwelveChars() {
+        val parts = LyricsLogic.wrapLine("Quisiera ser el aire que respiras")
+        assertTrue(parts.all { it.length <= LyricsLogic.MAX_CHARS_PER_LINE })
+        assertEquals("Quisiera ser el aire que respiras", parts.joinToString(" "))
+    }
+
+    @Test
+    fun lrclibOnlyAppliesWhenDurationFits() {
+        val json = """
+            [{"trackName":"Rosas","artistName":"La Oreja de Van Gogh","duration":261,
+              "syncedLyrics":"[00:10.00]Primera frase\n[00:14.00]Segunda frase"}]
+        """.trimIndent()
+        val ok = LyricsLogic.parseLrclib(json, "Rosas", "La Oreja de Van Gogh", 263.0)
+        assertNotNull(ok.lines)
+        assertEquals(2, ok.lines!!.size)
+
+        val remix = LyricsLogic.parseLrclib(json, "Rosas", "La Oreja de Van Gogh", 180.0)
+        assertNull(remix.lines)
+        assertTrue(remix.notice.contains("no encaja"))
+    }
+
+    @Test
+    fun lrclibWithoutSyncedLyricsAppliesNothing() {
+        val json = """
+            [{"trackName":"Rosas","artistName":"La Oreja de Van Gogh","duration":261,
+              "syncedLyrics":null,"plainLyrics":"letra sin tiempos"}]
+        """.trimIndent()
+        val result = LyricsLogic.parseLrclib(json, "Rosas", "La Oreja de Van Gogh", 261.0)
+        assertNull(result.lines)
+        assertTrue(result.notice.contains("sin letra sincronizada"))
+    }
+
+    @Test
+    fun obstaclesAreUninteractableAndWithinView() {
+        val options = LyricsOptions(
+            enabled = true,
+            lines = listOf(
+                LyricLine(2.0, "Oye chiquita bonita"),
+                LyricLine(6.0, "Oye guambrita querida"),
+                LyricLine(10.0, "Besar tu boca quisiera"),
+            ),
+        )
+        val obstacles = LyricsLogic.obstacles(options, bpm = 132.3, durationSec = 40.0)
+        assertTrue(obstacles.isNotEmpty())
+        for (o in obstacles) {
+            val cd = o.obj("customData")!!
+            assertEquals(true, cd.bool("uninteractable"))
+            val coords = cd.array("coordinates")!!
+            val x = (coords[0] as dev.saberlights.core.json.JsonNumber).double
+            val y = (coords[1] as dev.saberlights.core.json.JsonNumber).double
+            assertTrue("x fuera de vista: $x", x in -4.2..4.2)
+            assertTrue("y fuera de vista: $y", y in 0.8..4.2)
+        }
+        // Sin activar, no se genera nada.
+        assertTrue(
+            LyricsLogic.obstacles(options.copy(enabled = false), 132.3, 40.0).isEmpty()
+        )
+    }
+
+    @Test
+    fun handwrittenStyleAlsoGeneratesObstacles() {
+        val options = LyricsOptions(
+            enabled = true,
+            style = LyricsStyle.HANDWRITTEN,
+            lines = listOf(LyricLine(2.0, "Hola Jonathan")),
+        )
+        val obstacles = LyricsLogic.obstacles(options, bpm = 120.0, durationSec = 30.0)
+        assertTrue(obstacles.size > 50)
+    }
+}
