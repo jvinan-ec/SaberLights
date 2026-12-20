@@ -13,14 +13,18 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
 
-/** Dónde va la letra flotante: arriba (sin tapar notas) o centrada. */
+/**
+ * Dónde va la letra flotante. Por defecto arriba al fondo del escenario,
+ * quieta y sin tapar las notas, como pidió Jonathan tras el prototipo 7.
+ */
 enum class LyricsPosition(val label: String) {
-    TOP("Arriba"),
-    CENTER("Centrada");
+    TOP_BACKGROUND("Arriba al fondo"),
+    APPROACHING_TOP("Viniendo hacia ti"),
+    SIDES("Laterales");
 
     companion object {
         fun fromName(name: String?): LyricsPosition =
-            entries.firstOrNull { it.name == name } ?: TOP
+            entries.firstOrNull { it.name == name } ?: TOP_BACKGROUND
     }
 }
 
@@ -45,7 +49,7 @@ data class LyricLine(val timeSec: Double, val text: String)
  */
 data class LyricsOptions(
     val enabled: Boolean = false,
-    val position: LyricsPosition = LyricsPosition.TOP,
+    val position: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val style: LyricsStyle = LyricsStyle.LEGIBLE,
     /** Ajuste fino: positivo retrasa la letra, negativo la adelanta. */
     val offsetSec: Double = 0.0,
@@ -286,11 +290,13 @@ object LyricsLogic {
     // ---------------------------------------------------------------
 
     /**
-     * Obstáculos reales no interactuables con píxeles uniformes que se
-     * acercan por arriba (método verificado en Quest; el texto fijo al
-     * fondo del prototipo 7 aún no está confirmado). Cada evento se
-     * repite en copias sin solape y el resaltado amarillo avanza por
-     * palabras entre copias.
+     * Obstáculos no interactuables con píxeles uniformes. Tres posiciones:
+     * arriba al fondo quieta (definitePosition lejos, z=18), viniendo
+     * hacia ti por arriba (método de los prototipos 5/6, lento) y a los
+     * laterales alternando lado. En todas, cada frase vive en segmentos
+     * que terminan antes de que empiece la siguiente, con una pequeña
+     * pausa limpia: la anterior desaparece y no se mezcla con la nueva
+     * (feedback de Jonathan tras el prototipo 7).
      */
     fun obstacles(
         options: LyricsOptions,
@@ -306,35 +312,91 @@ object LyricsLogic {
         if (events.isEmpty()) return emptyList()
         val out = ArrayList<JsonObject>()
         val manyEvents = events.size > 70
-        for (event in events) {
+        val gapSec = 0.45
+        for ((eventIndex, event) in events.withIndex()) {
             val interval = max(0.8, event.endSec - event.timeSec)
-            val copies = when {
+            val segments = when {
                 manyEvents -> 1
                 interval >= 4.2 -> 3
                 interval >= 2.2 -> 2
                 else -> 1
             }
             val words = event.current.split(' ').filter { it.isNotEmpty() }
-            for (copy in 0 until copies) {
-                val t = event.timeSec + interval * copy / copies
-                if (t < 0.2 || t > durationSec - 0.3) continue
-                val beat = t * bpm / 60.0
+            val segLen = interval / segments
+            for (segment in 0 until segments) {
+                val segStart = event.timeSec + segLen * segment
+                // La frase (o su segmento) termina antes de la siguiente:
+                // pausa limpia de [gapSec] sin letras mezcladas.
+                val segEnd = min(event.endSec, segStart + segLen) - gapSec
+                if (segEnd <= segStart + 0.25) continue
+                if (segStart < 0.2 || segStart > durationSec - 0.3) continue
+                val beat = segStart * bpm / 60.0
+                val durationBeats = (segEnd - segStart) * bpm / 60.0
                 val highlight = if (words.isEmpty()) -1
-                else min(words.size - 1, (words.size * (copy + 0.5) / copies).toInt())
-                out += renderLine(
-                    event.current, beat, options,
-                    centerY = if (options.position == LyricsPosition.TOP) 3.05 else 2.35,
-                    baseColor = if (options.style == LyricsStyle.HANDWRITTEN)
-                        listOf(0.95, 0.40, 0.65, 1.0) else listOf(1.0, 1.0, 1.0, 1.0),
-                    highlightWord = highlight,
-                )
-                event.next?.let { next ->
-                    out += renderLine(
-                        next, beat, options,
-                        centerY = if (options.position == LyricsPosition.TOP) 2.12 else 1.42,
-                        baseColor = listOf(0.35, 0.50, 0.95, 1.0),
-                        highlightWord = -1,
-                    )
+                else min(words.size - 1, (words.size * (segment + 0.5) / segments).toInt())
+                val baseColor = if (options.style == LyricsStyle.HANDWRITTEN)
+                    listOf(0.95, 0.40, 0.65, 1.0) else listOf(1.0, 1.0, 1.0, 1.0)
+                when (options.position) {
+                    LyricsPosition.TOP_BACKGROUND -> {
+                        out += renderLine(
+                            event.current, beat, options,
+                            centerX = 0.0, centerY = 4.35,
+                            maxWidth = 8.6, unitCap = 0.135,
+                            baseColor = baseColor, highlightWord = highlight,
+                            staticDepth = 18.0, durationBeats = durationBeats,
+                        )
+                        event.next?.let { next ->
+                            out += renderLine(
+                                next, beat, options,
+                                centerX = 0.0, centerY = 3.30,
+                                maxWidth = 8.6, unitCap = 0.135,
+                                baseColor = listOf(0.35, 0.50, 0.95, 1.0),
+                                highlightWord = -1,
+                                staticDepth = 18.0, durationBeats = durationBeats,
+                            )
+                        }
+                    }
+                    LyricsPosition.APPROACHING_TOP -> {
+                        out += renderLine(
+                            event.current, beat, options,
+                            centerX = 0.0, centerY = 3.05,
+                            maxWidth = 7.4, unitCap = 0.105,
+                            baseColor = baseColor, highlightWord = highlight,
+                            staticDepth = null, durationBeats = 1.0,
+                        )
+                        event.next?.let { next ->
+                            out += renderLine(
+                                next, beat, options,
+                                centerX = 0.0, centerY = 2.12,
+                                maxWidth = 7.4, unitCap = 0.105,
+                                baseColor = listOf(0.35, 0.50, 0.95, 1.0),
+                                highlightWord = -1,
+                                staticDepth = null, durationBeats = 1.0,
+                            )
+                        }
+                    }
+                    LyricsPosition.SIDES -> {
+                        // Actual a un lado y siguiente al otro, alternando
+                        // por frase; texto más estrecho para no tapar la cara.
+                        val side = if (eventIndex % 2 == 0) -1.0 else 1.0
+                        out += renderLine(
+                            event.current, beat, options,
+                            centerX = side * 4.35, centerY = 2.75,
+                            maxWidth = 3.9, unitCap = 0.075,
+                            baseColor = baseColor, highlightWord = highlight,
+                            staticDepth = null, durationBeats = 1.0,
+                        )
+                        event.next?.let { next ->
+                            out += renderLine(
+                                next, beat, options,
+                                centerX = -side * 4.35, centerY = 2.75,
+                                maxWidth = 3.9, unitCap = 0.075,
+                                baseColor = listOf(0.35, 0.50, 0.95, 1.0),
+                                highlightWord = -1,
+                                staticDepth = null, durationBeats = 1.0,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -345,19 +407,23 @@ object LyricsLogic {
         text: String,
         beat: Double,
         options: LyricsOptions,
+        centerX: Double,
         centerY: Double,
+        maxWidth: Double,
+        unitCap: Double,
         baseColor: List<Double>,
         highlightWord: Int,
+        staticDepth: Double?,
+        durationBeats: Double,
     ): List<JsonObject> {
         val words = text.split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         val handwritten = options.style == LyricsStyle.HANDWRITTEN
-        // Ancho total máximo ~7,4 carriles para que quepa entero en la vista.
         val advanceUnits = if (handwritten) 5.0 else 6.0
         val totalUnits = text.length * advanceUnits - 1.0
-        val unit = min(if (handwritten) 0.13 else 0.105, 7.4 / max(1.0, totalUnits))
+        val unit = min(unitCap, maxWidth / max(1.0, totalUnits))
         val pixel = unit * 0.92
-        val startX = -totalUnits * unit / 2.0
+        val startX = centerX - totalUnits * unit / 2.0
         val out = ArrayList<JsonObject>()
         var charIndex = 0
         for ((wordIndex, word) in words.withIndex()) {
@@ -369,7 +435,7 @@ object LyricsLogic {
                     val shear = if (handwritten) gy * unit * 0.18 else 0.0
                     val x = startX + (charIndex * advanceUnits + gx) * unit + shear
                     val y = centerY + (gy - 3.0) * unit
-                    out += obstacle(beat, x, y, pixel, color)
+                    out += obstacle(beat, x, y, pixel, color, staticDepth, durationBeats)
                 }
                 charIndex++
             }
@@ -379,8 +445,10 @@ object LyricsLogic {
             // Subrayado de rotulador bajo la línea, como en el prototipo 6.
             val y = centerY - 3.9 * unit
             var x = startX
-            while (x < -startX) {
-                out += obstacle(beat, x, y, pixel * 0.7, baseColor)
+            while (x < centerX + totalUnits * unit / 2.0) {
+                out += obstacle(
+                    beat, x, y, pixel * 0.7, baseColor, staticDepth, durationBeats,
+                )
                 x += unit * 0.9
             }
         }
@@ -389,22 +457,38 @@ object LyricsLogic {
 
     private fun obstacle(
         beat: Double, x: Double, y: Double, size: Double, color: List<Double>,
-    ): JsonObject = jsonObj(
-        "b" to round3(beat),
-        "x" to 0,
-        "y" to 0,
-        "d" to 1.0,
-        "w" to 1,
-        "h" to 5,
-        "customData" to jsonObj(
+        staticDepth: Double?, durationBeats: Double,
+    ): JsonObject {
+        val custom = jsonObj(
             "coordinates" to listOf(round3(x), round3(y)),
             "size" to listOf(round3(size), round3(size), 0.15),
             "uninteractable" to true,
             "color" to color,
-            "noteJumpMovementSpeed" to 6.5,
-            "noteJumpStartBeatOffset" to 2.0,
-        ),
-    )
+            // Quieta al fondo: salto rápido y definitePosition fija lejos.
+            // Viniendo hacia ti: lenta (NJS 6,5) y con poca anticipación
+            // de aparición, para que la frase siguiente no se vea venir
+            // mientras la anterior aún está en pantalla.
+            "noteJumpMovementSpeed" to if (staticDepth != null) 18.0 else 6.5,
+            "noteJumpStartBeatOffset" to if (staticDepth != null) -1.0 else 0.5,
+        )
+        if (staticDepth != null) {
+            custom["animation"] = jsonObj(
+                "definitePosition" to listOf(
+                    listOf(round3(x), round3(y), staticDepth, 0),
+                    listOf(round3(x), round3(y), staticDepth, 1),
+                ),
+            )
+        }
+        return jsonObj(
+            "b" to round3(beat),
+            "x" to 0,
+            "y" to 0,
+            "d" to round3(durationBeats),
+            "w" to 1,
+            "h" to 5,
+            "customData" to custom,
+        )
+    }
 
     private fun round3(v: Double): Double = round(v * 1000) / 1000.0
 

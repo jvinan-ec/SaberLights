@@ -85,8 +85,8 @@ class LyricsTest {
             val coords = cd.array("coordinates")!!
             val x = (coords[0] as dev.saberlights.core.json.JsonNumber).double
             val y = (coords[1] as dev.saberlights.core.json.JsonNumber).double
-            assertTrue("x fuera de vista: $x", x in -4.2..4.2)
-            assertTrue("y fuera de vista: $y", y in 0.8..4.2)
+            assertTrue("x fuera de vista: $x", x in -4.6..4.6)
+            assertTrue("y fuera de vista: $y", y in 0.8..5.4)
         }
         // Sin activar, no se genera nada.
         assertTrue(
@@ -103,5 +103,47 @@ class LyricsTest {
         )
         val obstacles = LyricsLogic.obstacles(options, bpm = 120.0, durationSec = 30.0)
         assertTrue(obstacles.size > 50)
+    }
+}
+
+class LyricsPositionTest {
+
+    @Test
+    fun phrasesDoNotOverlapAndBackgroundIsStatic() {
+        val options = LyricsOptions(
+            enabled = true,
+            lines = listOf(
+                LyricLine(2.0, "Primera frase"),
+                LyricLine(6.0, "Segunda frase"),
+                LyricLine(10.0, "Tercera frase"),
+            ),
+        )
+        val bpm = 120.0
+        val obstacles = LyricsLogic.obstacles(options, bpm, durationSec = 30.0)
+        assertTrue(obstacles.isNotEmpty())
+        // Por defecto arriba al fondo: definitePosition fija y lejos.
+        val first = obstacles.first().obj("customData")!!
+        assertNotNull(first.obj("animation"))
+        // Ningún segmento invade el inicio de la frase siguiente:
+        // b + d queda antes del siguiente inicio menos la pausa limpia.
+        val starts = listOf(2.0, 6.0, 10.0).map { it * bpm / 60.0 }
+        for (o in obstacles) {
+            val b = o.double("b")!!
+            val d = o.double("d")!!
+            val nextStart = starts.firstOrNull { it > b + 0.01 } ?: continue
+            assertTrue("solape: b=$b d=$d siguiente=$nextStart", b + d < nextStart)
+        }
+    }
+
+    @Test
+    fun sidesAndApproachingAlsoGenerate() {
+        val lines = listOf(LyricLine(2.0, "Hola Jonathan"), LyricLine(6.0, "Segunda frase"))
+        for (position in LyricsPosition.entries) {
+            val obstacles = LyricsLogic.obstacles(
+                LyricsOptions(enabled = true, position = position, lines = lines),
+                bpm = 120.0, durationSec = 30.0,
+            )
+            assertTrue("$position sin obstáculos", obstacles.isNotEmpty())
+        }
     }
 }

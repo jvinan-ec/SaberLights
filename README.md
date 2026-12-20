@@ -96,9 +96,14 @@ En la tarjeta **«Letra flotante»** de Crear puedes añadir la letra de la
 canción flotando en el escenario mientras juegas, tipo karaoke: dos líneas
 arriba sin tapar los cuadritos (la frase actual en blanco con la palabra que
 se canta resaltada en amarillo, y la siguiente debajo en azul apagado),
-partidas en trozos cortos de 10–12 caracteres. Eliges **posición** (Arriba o
-Centrada) y **estilo** (Legible, con píxeles uniformes, o Escrito a mano,
-con trazos y subrayado); la elección se recuerda.
+partidas en trozos cortos de 10–12 caracteres. Eliges **posición**:
+**Arriba al fondo** (por defecto, quieta atrás en el escenario),
+**Viniendo hacia ti** (se acerca lenta por arriba, sin tapar la cara) o
+**Laterales** (actual a un lado y siguiente al otro, alternando), y
+**estilo** (Legible, con píxeles uniformes, o Escrito a mano, con trazos y
+subrayado); la elección se recuerda. Al cambiar de frase, la anterior
+desaparece antes de que aparezca la siguiente, con una pequeña pausa
+limpia, para que no se mezclen las letras.
 
 Al activarla, la app busca sola la **letra sincronizada en LRCLIB**
 (gratuito, sin clave) por título y artista, y solo la aplica si la duración
