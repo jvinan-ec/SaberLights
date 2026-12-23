@@ -31,8 +31,12 @@
       (y en móvil no aporta nada). Sin esa declaración, en Quest se abre en
       un panel 2D y en el móvil se instala igual que siempre.
     -->
+    <!-- largeHeap: red de seguridad para canciones largas (PCM + mapa en
+         memoria). El consumo se redujo de raíz analizando sin copias del
+         audio; esto solo da margen extra en móvil y Quest. -->
     <application
         android:allowBackup="true"
+        android:largeHeap="true"
         android:label="@string/app_name"
         android:resizeableActivity="true"
         android:supportsRtl="true"

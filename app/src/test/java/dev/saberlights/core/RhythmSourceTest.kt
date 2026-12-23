@@ -148,4 +148,64 @@ class RhythmSourceTest {
         )
         assertTrue("batería sin curva", meanIn(f.drums, 2.0, 11.0) > 0.02f)
     }
+
+    @Test
+    fun analyzePcmMatchesFloatAnalysisWithoutCopies() {
+        // Arreglo del OOM creando mapas con ritmo Voz: el análisis lee el
+        // PCM de 16 bits al vuelo, sin materializar la canción en Float.
+        // Debe dar exactamente las mismas curvas que el camino anterior
+        // (convertir a Float a mitad de frecuencia + silencio inicial).
+        val sourceRate = 44100
+        val seconds = 6
+        val frames = sourceRate * seconds
+        val pcm = ShortArray(frames * 2)
+        for (i in 0 until frames) {
+            val t = i.toDouble() / sourceRate
+            val singing = if (t % 0.4 < 0.25) 0.8 * sin(2 * PI * 440 * t) else 0.0
+            val guitar = 0.4 * sin(2 * PI * 880 * t)
+            val kick = if (t % 0.5 < 0.03) 0.6 * sin(2 * PI * 60 * t) else 0.0
+            pcm[2 * i] = ((singing + guitar + kick) * 16000).toInt().toShort()
+            pcm[2 * i + 1] = ((singing + kick) * 16000).toInt().toShort()
+        }
+        // Conversión anterior (AudioDecoder.toAnalysisStereo + padding).
+        val halfLen = frames / 2
+        val pad = 8159 // (0,37 s * 22050).roundToInt(), como en analyzePcm
+        fun channel(frame: Int, ch: Int) = pcm[2 * frame + ch] / 32768f
+        val left = FloatArray(pad + halfLen)
+        val right = FloatArray(pad + halfLen)
+        for (i in 0 until halfLen) {
+            left[pad + i] = (channel(2 * i, 0) + channel(2 * i + 1, 0)) * 0.5f
+            right[pad + i] = (channel(2 * i, 1) + channel(2 * i + 1, 1)) * 0.5f
+        }
+        val expected = AudioAnalyzer.analyze(left, sourceRate / 2, rightSamples = right)
+        val actual = AudioAnalyzer.analyzePcm(
+            pcm, channels = 2, sampleRate = sourceRate, stereo = true, leadingPadSec = 0.37,
+        )
+        assertEquals(expected.frameCount, actual.frameCount)
+        assertEquals(expected.durationSec, actual.durationSec, 1e-9)
+        for ((name, a, b) in listOf(
+            Triple("onset", expected.onset, actual.onset),
+            Triple("voice", expected.voice, actual.voice),
+            Triple("drums", expected.drums, actual.drums),
+            Triple("mid", expected.mid, actual.mid),
+            Triple("rms", expected.rms, actual.rms),
+        )) {
+            for (i in a.indices) assertEquals("$name[$i]", a[i].toDouble(), b[i].toDouble(), 1e-6)
+        }
+        // Y en mono (golpes fuertes) igual que toAnalysisMono + padding.
+        fun monoFrame(frame: Int) = (pcm[2 * frame] + pcm[2 * frame + 1]) / 65536f
+        val mono = FloatArray(pad + halfLen)
+        for (i in 0 until halfLen) {
+            mono[pad + i] = (monoFrame(2 * i) + monoFrame(2 * i + 1)) * 0.5f
+        }
+        val expectedMono = AudioAnalyzer.analyze(mono, sourceRate / 2)
+        val actualMono = AudioAnalyzer.analyzePcm(
+            pcm, channels = 2, sampleRate = sourceRate, stereo = false, leadingPadSec = 0.37,
+        )
+        assertEquals(expectedMono.frameCount, actualMono.frameCount)
+        for (i in expectedMono.onset.indices) {
+            assertEquals(expectedMono.onset[i].toDouble(), actualMono.onset[i].toDouble(), 1e-6)
+        }
+        assertTrue(actualMono.voice.isEmpty())
+    }
 }

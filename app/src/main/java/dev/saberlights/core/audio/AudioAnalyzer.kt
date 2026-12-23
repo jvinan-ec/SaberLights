@@ -6,6 +6,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -98,18 +99,99 @@ object AudioAnalyzer {
         sampleRate: Int,
         rightSamples: FloatArray? = null,
         progress: (Float) -> Unit = {},
+    ): AudioFeatures = analyzeInternal(
+        length = samples.size,
+        sampleRate = sampleRate,
+        stereo = rightSamples != null,
+        primary = { samples[it] },
+        right = { rightSamples?.get(it) ?: 0f },
+        progress = progress,
+    )
+
+    /**
+     * Igual que [analyze] pero leyendo directamente del PCM de 16 bits
+     * entrelazado, sin materializar la canción en arrays Float.
+     *
+     * Antes, crear un mapa con ritmo de voz/batería convivía en memoria
+     * con el PCM (36 MB en una canción de 3:22) más la copia mono, la
+     * mono con silencio inicial y las dos copias estéreo con silencio:
+     * más de 100 MB de Float solo para analizar, y el heap de 256 MB
+     * reventaba (OOM de Jony creando «LA CAPI» con ritmo Voz). Aquí cada
+     * muestra se convierte al vuelo dentro de la ventana FFT: el análisis
+     * no asigna nada proporcional a la duración salvo las curvas por
+     * frame (unos pocos KB).
+     *
+     * La conversión replica exactamente la de antes: si la frecuencia es
+     * >= 32000 se promedian pares de frames (mitad de frecuencia), mono =
+     * media de canales y estéreo = cada canal por su cuenta (origen mono:
+     * ambos iguales). [leadingPadSec] es el silencio inicial de la
+     * rejilla, sin copiar el audio desplazado.
+     */
+    fun analyzePcm(
+        samples: ShortArray,
+        channels: Int,
+        sampleRate: Int,
+        stereo: Boolean,
+        leadingPadSec: Double = 0.0,
+        progress: (Float) -> Unit = {},
     ): AudioFeatures {
-        val frames = if (samples.size < FFT_SIZE) 0 else 1 + (samples.size - FFT_SIZE) / HOP_SIZE
+        require(channels in 1..2) { "PCM de 1 o 2 canales" }
+        val half = sampleRate >= 32000
+        val analysisRate = if (half) sampleRate / 2 else sampleRate
+        val sourceFrames = samples.size / channels
+        val baseLength = if (half) sourceFrames / 2 else sourceFrames
+        val pad = (leadingPadSec * analysisRate).roundToInt().coerceAtLeast(0)
+
+        fun channel(frame: Int, ch: Int): Float =
+            if (channels == 1) samples[frame] / 32768f
+            else samples[2 * frame + ch] / 32768f
+
+        fun monoFrame(frame: Int): Float =
+            if (channels == 1) samples[frame] / 32768f
+            else (samples[2 * frame] + samples[2 * frame + 1]) / 65536f
+
+        // Muestra de análisis i (sin contar el silencio inicial).
+        fun monoAt(i: Int): Float =
+            if (half) (monoFrame(2 * i) + monoFrame(2 * i + 1)) * 0.5f else monoFrame(i)
+
+        fun channelAt(i: Int, ch: Int): Float =
+            if (half) (channel(2 * i, ch) + channel(2 * i + 1, ch)) * 0.5f else channel(i, ch)
+
+        return analyzeInternal(
+            length = pad + baseLength,
+            sampleRate = analysisRate,
+            stereo = stereo,
+            primary = { i ->
+                when {
+                    i < pad -> 0f
+                    stereo -> channelAt(i - pad, 0)
+                    else -> monoAt(i - pad)
+                }
+            },
+            right = { i -> if (i < pad) 0f else channelAt(i - pad, 1) },
+            progress = progress,
+        )
+    }
+
+    private inline fun analyzeInternal(
+        length: Int,
+        sampleRate: Int,
+        stereo: Boolean,
+        primary: (Int) -> Float,
+        right: (Int) -> Float,
+        progress: (Float) -> Unit,
+    ): AudioFeatures {
+        val frames = if (length < FFT_SIZE) 0 else 1 + (length - FFT_SIZE) / HOP_SIZE
         val onset = FloatArray(frames)
         val rms = FloatArray(frames)
         val low = FloatArray(frames)
         val mid = FloatArray(frames)
         val high = FloatArray(frames)
         val centroid = FloatArray(frames)
-        val voice = if (rightSamples != null) FloatArray(frames) else FloatArray(0)
+        val voice = if (stereo) FloatArray(frames) else FloatArray(0)
         val kick = FloatArray(frames)
         val snare = FloatArray(frames)
-        val duration = samples.size.toDouble() / sampleRate
+        val duration = length.toDouble() / sampleRate
         val latency = (FFT_SIZE / 2 + HOP_SIZE / 2).toDouble() / sampleRate
         if (frames == 0) return AudioFeatures(
             sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency,
@@ -139,18 +221,18 @@ object AudioAnalyzer {
             val start = f * HOP_SIZE
             var sq = 0.0
             for (i in 0 until FFT_SIZE) {
-                val s = samples[start + i]
+                val s = primary(start + i)
                 sq += s * s
                 re[i] = s * window[i]
                 im[i] = 0f
-                if (rightSamples != null) {
-                    reR[i] = rightSamples[start + i] * window[i]
+                if (stereo) {
+                    reR[i] = right(start + i) * window[i]
                     imR[i] = 0f
                 }
             }
             rms[f] = sqrt(sq / FFT_SIZE).toFloat()
             fft.transform(re, im)
-            if (rightSamples != null) fft.transform(reR, imR)
+            if (stereo) fft.transform(reR, imR)
 
             var flux = 0f
             var midFlux = 0f
@@ -165,7 +247,7 @@ object AudioAnalyzer {
                 // Con estéreo, la magnitud «mono» es la del canal central
                 // (L+R)/2: así onset/rms/luces no cambian respecto al
                 // análisis mono de siempre.
-                val magMid = if (rightSamples != null) {
+                val magMid = if (stereo) {
                     val midRe = (re[k] + reR[k]) * 0.5f
                     val midIm = (im[k] + imR[k]) * 0.5f
                     sqrt(midRe * midRe + midIm * midIm)
@@ -185,7 +267,7 @@ object AudioAnalyzer {
                     if (k <= kickHighBin) kickFlux += d
                     if (k in snareLowBin..snareHighBin) snareFlux += d
                 }
-                if (rightSamples != null && k in voiceLowBin..midHighBin) {
+                if (stereo && k in voiceLowBin..midHighBin) {
                     // Voz estimada: magnitud del canal central (L+R)/2
                     // ponderada por dominancia central^6. Lo que suena
                     // centrado (la voz) se queda; lo panoramizado a los
@@ -216,7 +298,7 @@ object AudioAnalyzer {
             high[f] = highFlux
             kick[f] = kickFlux
             snare[f] = snareFlux
-            if (rightSamples != null) voice[f] = voiceFlux
+            if (stereo) voice[f] = voiceFlux
             low[f] = lowE / lowBin
             centroid[f] = if (centDen > 0) (centNum / centDen / 4.0).toFloat().coerceIn(0f, 1f) else 0f
             val t = prevMag; prevMag = curMag; curMag = t
@@ -244,7 +326,7 @@ object AudioAnalyzer {
         normalize(snare, 0.99)
         val drums = FloatArray(frames) { kick[it] + 0.8f * snare[it] }
         normalize(drums, 0.99)
-        if (rightSamples != null) {
+        if (stereo) {
             voice[0] = 0f
             removeLocalMean(voice, meanRadius)
             normalize(voice, 0.99)

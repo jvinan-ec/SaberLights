@@ -243,8 +243,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _state.update { it.copy(busy = "Buscando el ritmo…") }
                 val (features, beatGrid) = withContext(Dispatchers.Default) {
-                    val mono = decoded.toAnalysisMono()
-                    val f = AudioAnalyzer.analyze(mono.samples, mono.sampleRate) { p ->
+                    val f = AudioAnalyzer.analyzePcm(decoded.samples, decoded.channels, decoded.sampleRate, stereo = false) { p ->
                         _state.update { it.copy(progress = 0.6f + p * 0.3f) }
                     }
                     f to TempoTracker.track(f, AudioAnalyzer.estimateBpm(f))
@@ -699,8 +698,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     } else fullAudio
                     val features0 = if (trimming) {
-                        val mono0 = audio.toAnalysisMono()
-                        AudioAnalyzer.analyze(mono0.samples, mono0.sampleRate)
+                        AudioAnalyzer.analyzePcm(audio.samples, audio.channels, audio.sampleRate, stereo = false)
                     } else featuresFull
 
                     // 1. Rejilla: la detectada, o la fase para el BPM que haya escrito el usuario.
@@ -717,27 +715,18 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
 
                     // 2. Silencio inicial para que los beats caigan en beats enteros del mapa
                     val padFrames = (g.paddingSec * audio.sampleRate).roundToInt()
-                    val mono = audio.toAnalysisMono()
-                    val padMono = (g.paddingSec * mono.sampleRate).roundToInt()
-                    val padded = FloatArray(padMono + mono.samples.size)
-                    mono.samples.copyInto(padded, padMono)
                     _state.update { it.copy(busy = "Analizando la música…", progress = 0f) }
                     // Ritmo de voz/batería: análisis estéreo para la
-                    // curva del instrumento. Con golpes fuertes, el
-                    // análisis mono de siempre, sin coste extra.
-                    val features = if (st.rhythmSource == RhythmSource.HITS) {
-                        AudioAnalyzer.analyze(padded, mono.sampleRate) { p ->
-                            _state.update { it.copy(progress = p * 0.2f) }
-                        }
-                    } else {
-                        val stereo = audio.toAnalysisStereo()
-                        val padLeft = FloatArray(padMono + stereo.left.size)
-                        val padRight = FloatArray(padMono + stereo.right.size)
-                        stereo.left.copyInto(padLeft, padMono)
-                        stereo.right.copyInto(padRight, padMono)
-                        AudioAnalyzer.analyze(padLeft, stereo.sampleRate, rightSamples = padRight) { p ->
-                            _state.update { it.copy(progress = p * 0.2f) }
-                        }
+                    // curva del instrumento; con golpes fuertes, mono.
+                    // Directo desde el PCM, sin copias Float de la canción
+                    // (antes mono + mono con silencio + estéreo con
+                    // silencio pasaban de 100 MB y el heap reventaba).
+                    val features = AudioAnalyzer.analyzePcm(
+                        audio.samples, audio.channels, audio.sampleRate,
+                        stereo = st.rhythmSource != RhythmSource.HITS,
+                        leadingPadSec = g.paddingSec,
+                    ) { p ->
+                        _state.update { it.copy(progress = p * 0.2f) }
                     }
 
                     // 3. Audio en OGG

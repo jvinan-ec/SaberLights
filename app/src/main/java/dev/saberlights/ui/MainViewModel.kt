@@ -1171,8 +1171,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val tmp = File(getApplication<Application>().cacheDir, "song_analysis.ogg")
         return try {
             tmp.writeBytes(pkg.bytes(summary.songFileName))
-            val audio = AudioDecoder.decode(tmp) { p -> _state.update { it.copy(progress = p * 0.6f) } }
-            AudioAnalyzer.analyze(audio.samples, audio.sampleRate) { p ->
+            val audio = AudioDecoder.decodePcm(tmp) { p -> _state.update { it.copy(progress = p * 0.6f) } }
+            AudioAnalyzer.analyzePcm(audio.samples, audio.channels, audio.sampleRate, stereo = false) { p ->
                 _state.update { it.copy(progress = 0.6f + p * 0.4f) }
             }
         } catch (e: Exception) {

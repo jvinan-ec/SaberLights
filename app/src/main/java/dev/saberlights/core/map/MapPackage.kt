@@ -133,7 +133,9 @@ class MapPackage private constructor(
     }
 
     fun toZip(): ByteArray {
-        val out = ByteArrayOutputStream()
+        // Reservar el tamaño final aproximado: sin esto el buffer crece
+        // duplicándose y copia el zip entero varias veces en memoria.
+        val out = ByteArrayOutputStream(files.values.sumOf { it.size } + 1024)
         ZipOutputStream(out).use { zip ->
             for ((name, data) in files) {
                 zip.putNextEntry(ZipEntry(name))
