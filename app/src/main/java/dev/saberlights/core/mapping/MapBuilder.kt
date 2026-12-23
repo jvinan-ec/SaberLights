@@ -97,6 +97,7 @@ object MapBuilder {
         saberMode: SaberMode = SaberMode.TWO,
         lyrics: LyricsOptions = LyricsOptions(),
         lyricsTimeShiftSec: Double = 0.0,
+        rhythmSource: RhythmSource = RhythmSource.HITS,
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
@@ -108,7 +109,7 @@ object MapBuilder {
             for (d in ordered) {
                 val (text, stat) = generateDifficulty(
                     features, bpm, d, lightOptions, extras, seed, danceStyle, oneSaber,
-                    lyrics, lyricsTimeShiftSec,
+                    lyrics, lyricsTimeShiftSec, rhythmSource,
                 )
                 pkg.putText(if (oneSaber) d.oneSaberFileName else d.fileName, text)
                 stats += stat
@@ -188,9 +189,22 @@ object MapBuilder {
         oneSaber: Boolean = false,
         lyrics: LyricsOptions = LyricsOptions(),
         lyricsTimeShiftSec: Double = 0.0,
+        rhythmSource: RhythmSource = RhythmSource.HITS,
     ): Pair<String, DifficultyStats> {
-        val notes = NoteGenerator(seed, danceStyle, extras.dotNotes, oneSaber)
-            .generate(features, bpm, d)
+        // Puerta de voz: frases cantadas según la letra aplicada, ya en
+        // segundos del audio alineado. Sin letra, la voz va sin puerta.
+        val lyricPhrases = if (rhythmSource == RhythmSource.VOICE && lyrics.active) {
+            val sorted = lyrics.lines.sortedBy { it.timeSec }
+            sorted.mapIndexed { i, line ->
+                val start = line.timeSec + lyrics.offsetSec + lyricsTimeShiftSec
+                val next = sorted.getOrNull(i + 1)?.timeSec
+                    ?.plus(lyrics.offsetSec + lyricsTimeShiftSec)
+                start to minOf(next ?: (start + 4.0), start + 6.0)
+            }
+        } else emptyList()
+        val notes = NoteGenerator(
+            seed, danceStyle, extras.dotNotes, oneSaber, rhythmSource, lyricPhrases,
+        ).generate(features, bpm, d)
         val diff = DifficultyFile.empty(MapFormat.V3)
         diff.setNotes(notes)
         // Primero arcos y cadenas: los eslabones ocupan celdas que paredes y bombas respetan

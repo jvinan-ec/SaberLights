@@ -1,4 +1,4 @@
-# SaberLights — v1.2.0
+# SaberLights — v1.3.0 (en rama, sin publicar)
 
 App Android (Kotlin + Jetpack Compose) para crear mapas de Beat Saber desde el móvil
 (pensada para un S24 Ultra) o desde la propia Quest 3, y jugarlos en la Quest 3.
@@ -90,7 +90,20 @@ recuerda. En **«Modificar música»** también puedes añadir o quitar
 dificultades de un solo sable a una canción instalada, igual que las de dos.
 
 
-### Letra flotante (v1.2.0)
+### Ritmo de los cubitos (v1.3.0)
+
+En Crear, la fila **«Ritmo de»** elige a qué salen los cubitos:
+**Golpes fuertes** (el de siempre, por defecto), **Voz** (solo cuando
+canta, con pausas entre frases; si hay letra aplicada, las frases de
+la letra marcan dónde hay voz) o **Batería** (bombo y caja sin
+pausas). Se probó primero en Quest con separación por IA en PC y la
+voz salió la mejor y la batería al ritmo a ratos (la guitarra se
+descartó por no ir en ritmo). En el móvil/Quest no hay esa IA: la voz
+se estima por el canal central estéreo y la batería por bombo y caja,
+validado contra la prueba de PC, así que se nota la diferencia aunque
+no sea idéntico. La elección se recuerda.
+
+### Letra flotante (v1.2.0, efectos en v1.3.0)
 
 En la tarjeta **«Letra flotante»** de Crear puedes añadir la letra de la
 canción flotando en el escenario mientras juegas, tipo karaoke. Desde la
@@ -98,8 +111,8 @@ v1.2.0 el texto es **lineal y redondeado** (geometría Chroma con curvas
 suaves, la O es una circunferencia completa), validado en Quest: la
 **frase entera actual arriba al fondo en amarillo fuerte con contorno
 oscuro** y la **próxima frase entera debajo en gris oscuro con contorno**,
-para leerla antes de que se cante. Lleva acentos y ñ, sin karaoke por
-palabra y sin efectos, y carga rápido porque las cápsulas del texto se
+para leerla antes de que se cante. Lleva acentos y ñ y carga rápido
+porque las cápsulas del texto se
 reutilizan en un pool. Las frases largas se parten en dos filas
 equilibradas dentro del bloque. Eliges **posición**: **Arriba al fondo**
 (por defecto, quieta muy atrás en el escenario, para leerla de lejos
@@ -107,7 +120,17 @@ viendo las notas), **Viniendo hacia ti** (se acerca por arriba, sin tapar
 la cara) o **Laterales** (alternando lado), y **estilo** (Legible o
 Escrito a mano, inclinado y con subrayado) y los **colores del karaoke**:
 un color para la frase que se canta y otro para la siguiente, a tu gusto
-(por defecto amarillo fuerte y gris oscuro); la elección se recuerda. Al
+(por defecto amarillo fuerte y gris oscuro); la elección se recuerda.
+Desde la v1.3.0 puedes elegir además un **efecto** de entrada (en Crear
+y en Modificar): **Sin efecto** (el diseño validado, por defecto),
+**Explosión** (la frase nace expandida y se asienta), **Subida** (sube
+de abajo arriba), **Palabra por palabra** (cada palabra aparece en su
+turno y la frase sale hacia arriba) o **Viniendo hacia ti** (llega
+desde el fondo y se queda cerca). Son los del prototipo que Jonathan
+probó en Quest; usan el mismo pool de cápsulas, sin objetos extra.
+Si la letra viene troceada en fragmentos cortos (LRCLIB o un .lrc por
+palabras), la app los fusiona en la frase que canta el cantante antes
+de dibujarla, sin cruzar pausas largas. Al
 cambiar de frase, la anterior desaparece antes de que aparezca la
 siguiente, con una pequeña pausa limpia, para que no se mezclen las
 letras.

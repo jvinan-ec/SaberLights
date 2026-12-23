@@ -18,6 +18,11 @@ import kotlin.math.sqrt
  *  - high: golpes agudos (charles, brillo).
  *  - centroid: altura melódica aproximada 0-1 (centroide espectral de la banda
  *    media, en escala logarítmica); su subida/bajada sigue la melodía.
+ *  - voice: golpes de la voz estimada por dominancia del canal central
+ *    estéreo en la banda 300-3400 Hz (la voz suele ir centrada; lo que suena
+ *    a los lados se descarta). Sin estéreo queda vacío.
+ *  - drums: golpes de batería, bombo (40-200 Hz) y caja/charles
+ *    (1500-7000 Hz) normalizados por separado y sumados.
  */
 class AudioFeatures(
     val sampleRate: Int,
@@ -34,6 +39,8 @@ class AudioFeatures(
      * (medido: ~media ventana + medio salto).
      */
     val latencySec: Double = 0.0,
+    val voice: FloatArray = FloatArray(0),
+    val drums: FloatArray = FloatArray(0),
 ) {
     val frameCount get() = onset.size
     val frameSec: Double get() = hopSize.toDouble() / sampleRate
@@ -80,10 +87,18 @@ object AudioAnalyzer {
     const val HOP_SIZE = 512
 
     /**
-     * @param samples audio mono en [-1, 1]
+     * @param samples audio mono en [-1, 1] (canal izquierdo si hay estéreo)
      * @param progress callback 0..1 opcional
+     * @param rightSamples canal derecho, solo si se quiere la curva de voz
+     * por dominancia central; sin él, [AudioFeatures.voice] queda vacía y
+     * el análisis es el de siempre (una FFT por frame).
      */
-    fun analyze(samples: FloatArray, sampleRate: Int, progress: (Float) -> Unit = {}): AudioFeatures {
+    fun analyze(
+        samples: FloatArray,
+        sampleRate: Int,
+        progress: (Float) -> Unit = {},
+        rightSamples: FloatArray? = null,
+    ): AudioFeatures {
         val frames = if (samples.size < FFT_SIZE) 0 else 1 + (samples.size - FFT_SIZE) / HOP_SIZE
         val onset = FloatArray(frames)
         val rms = FloatArray(frames)
@@ -91,19 +106,33 @@ object AudioAnalyzer {
         val mid = FloatArray(frames)
         val high = FloatArray(frames)
         val centroid = FloatArray(frames)
+        val voice = if (rightSamples != null) FloatArray(frames) else FloatArray(0)
+        val kick = FloatArray(frames)
+        val snare = FloatArray(frames)
         val duration = samples.size.toDouble() / sampleRate
         val latency = (FFT_SIZE / 2 + HOP_SIZE / 2).toDouble() / sampleRate
-        if (frames == 0) return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency)
+        if (frames == 0) return AudioFeatures(
+            sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency,
+            voice, FloatArray(0),
+        )
 
         val window = FloatArray(FFT_SIZE) { (0.5 - 0.5 * cos(2 * PI * it / FFT_SIZE)).toFloat() }
         val re = FloatArray(FFT_SIZE)
         val im = FloatArray(FFT_SIZE)
+        val reR = FloatArray(FFT_SIZE)
+        val imR = FloatArray(FFT_SIZE)
         val bins = FFT_SIZE / 2
         var prevMag = FloatArray(bins)
         var curMag = FloatArray(bins)
+        var prevVoiceMag = FloatArray(bins)
+        var curVoiceMag = FloatArray(bins)
         val lowBin = max(1, (150.0 * FFT_SIZE / sampleRate).toInt()) // graves < ~150 Hz
+        val kickHighBin = max(1, (200.0 * FFT_SIZE / sampleRate).toInt())
         val midLowBin = max(1, (250.0 * FFT_SIZE / sampleRate).toInt())
+        val voiceLowBin = max(1, (300.0 * FFT_SIZE / sampleRate).toInt())
         val midHighBin = minOf(bins - 1, (3400.0 * FFT_SIZE / sampleRate).toInt())
+        val snareLowBin = max(1, (1500.0 * FFT_SIZE / sampleRate).toInt())
+        val snareHighBin = minOf(bins - 1, (7000.0 * FFT_SIZE / sampleRate).toInt())
         val fft = Fft(FFT_SIZE)
 
         for (f in 0 until frames) {
@@ -114,19 +143,35 @@ object AudioAnalyzer {
                 sq += s * s
                 re[i] = s * window[i]
                 im[i] = 0f
+                if (rightSamples != null) {
+                    reR[i] = rightSamples[start + i] * window[i]
+                    imR[i] = 0f
+                }
             }
             rms[f] = sqrt(sq / FFT_SIZE).toFloat()
             fft.transform(re, im)
+            if (rightSamples != null) fft.transform(reR, imR)
 
             var flux = 0f
             var midFlux = 0f
             var highFlux = 0f
+            var kickFlux = 0f
+            var snareFlux = 0f
+            var voiceFlux = 0f
             var lowE = 0f
             var centNum = 0.0
             var centDen = 0.0
             for (k in 1 until bins) {
+                // Con estéreo, la magnitud «mono» es la del canal central
+                // (L+R)/2: así onset/rms/luces no cambian respecto al
+                // análisis mono de siempre.
+                val magMid = if (rightSamples != null) {
+                    val midRe = (re[k] + reR[k]) * 0.5f
+                    val midIm = (im[k] + imR[k]) * 0.5f
+                    sqrt(midRe * midRe + midIm * midIm)
+                } else sqrt(re[k] * re[k] + im[k] * im[k])
                 // Compresión logarítmica: hace el flujo menos sensible al volumen global
-                val mag = ln(1f + 100f * sqrt(re[k] * re[k] + im[k] * im[k]))
+                val mag = ln(1f + 100f * magMid)
                 curMag[k] = mag
                 val d = mag - prevMag[k]
                 if (d > 0) {
@@ -135,6 +180,26 @@ object AudioAnalyzer {
                     // no solo cuando el golpe total es fuerte.
                     if (k in midLowBin..midHighBin) midFlux += d
                     else if (k > midHighBin) highFlux += d
+                    // Batería: bombo en graves y caja/charles en agudos,
+                    // cada uno por su cuenta (se normalizan por separado).
+                    if (k <= kickHighBin) kickFlux += d
+                    if (k in snareLowBin..snareHighBin) snareFlux += d
+                }
+                if (rightSamples != null && k in voiceLowBin..midHighBin) {
+                    // Voz estimada: magnitud del canal central (L+R)/2
+                    // ponderada por dominancia central^6. Lo que suena
+                    // centrado (la voz) se queda; lo panoramizado a los
+                    // lados (guitarras, coros abiertos) casi desaparece.
+                    // Validado contra stems Demucs: correlación 0,80.
+                    val sideRe = (re[k] - reR[k]) * 0.5f
+                    val sideIm = (im[k] - imR[k]) * 0.5f
+                    val magSide = sqrt(sideRe * sideRe + sideIm * sideIm)
+                    val center = magMid / (magMid + magSide + 1e-9f)
+                    val c2 = center * center
+                    val voiceMag = ln(1f + 100f * magMid * c2 * c2 * c2)
+                    curVoiceMag[k] = voiceMag
+                    val dv = voiceMag - prevVoiceMag[k]
+                    if (dv > 0) voiceFlux += dv
                 }
                 if (k <= lowBin) lowE += mag
                 if (k in midLowBin..midHighBin) {
@@ -149,9 +214,13 @@ object AudioAnalyzer {
             onset[f] = flux
             mid[f] = midFlux
             high[f] = highFlux
+            kick[f] = kickFlux
+            snare[f] = snareFlux
+            if (rightSamples != null) voice[f] = voiceFlux
             low[f] = lowE / lowBin
             centroid[f] = if (centDen > 0) (centNum / centDen / 4.0).toFloat().coerceIn(0f, 1f) else 0f
             val t = prevMag; prevMag = curMag; curMag = t
+            val tv = prevVoiceMag; prevVoiceMag = curVoiceMag; curVoiceMag = tv
             if (f % 256 == 0) progress(f.toFloat() / frames)
         }
 
@@ -166,8 +235,25 @@ object AudioAnalyzer {
         normalize(rms, 0.98)
         normalize(low, 0.98)
         smooth(centroid, 5)
+        // Batería: bombo y caja normalizados por separado (si no, el
+        // bombo tapa la caja) y sumados; validado contra Demucs (0,86 de
+        // coincidencia de notas en Experto+ en la canción de prueba).
+        removeLocalMean(kick, meanRadius)
+        removeLocalMean(snare, meanRadius)
+        normalize(kick, 0.99)
+        normalize(snare, 0.99)
+        val drums = FloatArray(frames) { kick[it] + 0.8f * snare[it] }
+        normalize(drums, 0.99)
+        if (rightSamples != null) {
+            voice[0] = 0f
+            removeLocalMean(voice, meanRadius)
+            normalize(voice, 0.99)
+        }
         progress(1f)
-        return AudioFeatures(sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency)
+        return AudioFeatures(
+            sampleRate, HOP_SIZE, onset, rms, low, duration, mid, high, centroid, latency,
+            voice, drums,
+        )
     }
 
     /** Resta la media local y recorta a >= 0: deja solo los picos que destacan. */

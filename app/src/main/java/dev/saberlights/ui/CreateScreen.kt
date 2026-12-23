@@ -55,7 +55,9 @@ import dev.saberlights.core.mapping.DanceStyle
 import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.LyricsPosition
+import dev.saberlights.core.LyricsEffect
 import dev.saberlights.core.LyricsStyle
+import dev.saberlights.core.mapping.RhythmSource
 import dev.saberlights.core.mapping.SaberMode
 
 /** Sección «Crear mapas»: mapa completo (notas + luces + colores) a partir de una canción. */
@@ -367,6 +369,17 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     )
                 }
             }
+            LabeledPillRow("Ritmo de") {
+                RhythmSource.entries.forEach { source ->
+                    val sel = st.rhythmSource == source
+                    GlassPill(
+                        label = if (sel) "✓ ${source.label}" else source.label,
+                        selected = sel,
+                        enabled = !busy,
+                        onClick = { vm.setRhythmSource(source) },
+                    )
+                }
+            }
         }
 
         // Tarjeta Colores nueva, como la imagen de Jonathan: el
@@ -428,6 +441,16 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                             selected = st.lyricsStyle == styleOption,
                             enabled = !busy,
                             onClick = { vm.setLyricsStyle(styleOption) },
+                        )
+                    }
+                }
+                LabeledPillRow("Efecto") {
+                    LyricsEffect.entries.forEach { effect ->
+                        GlassPill(
+                            label = effect.label,
+                            selected = st.lyricsEffect == effect,
+                            enabled = !busy,
+                            onClick = { vm.setLyricsEffect(effect) },
                         )
                     }
                 }

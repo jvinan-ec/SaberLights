@@ -64,6 +64,7 @@ import dev.saberlights.android.CustomLevelsInstaller
 import dev.saberlights.android.CustomLevelsStatus
 import dev.saberlights.core.CustomLevelsPaths
 import dev.saberlights.core.LyricsPosition
+import dev.saberlights.core.LyricsEffect
 import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.lights.Intensity
 import dev.saberlights.core.mapping.MapDifficulty
@@ -587,6 +588,22 @@ private fun ModifyLyricsSection(st: UiState, vm: MainViewModel) {
                     selected = st.lyricsStyle == styleOption,
                     enabled = !busy,
                     onClick = { vm.setModifyLyricsStyle(styleOption) },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Efecto", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LyricsEffect.entries.forEach { effect ->
+                GlassPill(
+                    label = effect.label,
+                    selected = st.lyricsEffect == effect,
+                    enabled = !busy,
+                    onClick = { vm.setModifyLyricsEffect(effect) },
                 )
             }
         }

@@ -20,6 +20,7 @@ import dev.saberlights.core.LyricLine
 import dev.saberlights.core.LyricsLogic
 import dev.saberlights.core.LyricsOptions
 import dev.saberlights.core.LyricsPosition
+import dev.saberlights.core.LyricsEffect
 import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.Trim
 import dev.saberlights.core.TrimSpec
@@ -38,6 +39,7 @@ import dev.saberlights.core.mapping.DifficultyStats
 import dev.saberlights.core.mapping.MapBuilder
 import dev.saberlights.core.mapping.MapDifficulty
 import dev.saberlights.core.mapping.MapExtras
+import dev.saberlights.core.mapping.RhythmSource
 import dev.saberlights.core.mapping.SaberMode
 import dev.saberlights.core.mapping.SongMeta
 import dev.saberlights.core.preview.MapPreview
@@ -66,6 +68,8 @@ data class CreateState(
     val difficulties: Set<MapDifficulty> = MapDifficulty.entries.toSet(),
     /** Dos sables, un solo sable o ambos modos en la misma canción. */
     val saberMode: SaberMode = SaberMode.TWO,
+    /** A qué ritmo salen los cubitos: golpes fuertes, voz o batería. */
+    val rhythmSource: RhythmSource = RhythmSource.HITS,
     /** Estilo de baile elegido a mano; Sin estilo = el mapa de siempre. */
     val danceStyle: DanceStyle = DanceStyle.NONE,
     /** Cuánto de cada extra, por separado. Pocas = suave para ritmos tranquilos. */
@@ -102,6 +106,8 @@ data class CreateState(
     val lyricsEnabled: Boolean = false,
     val lyricsPosition: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val lyricsStyle: LyricsStyle = LyricsStyle.LEGIBLE,
+    /** Efecto de entrada de la letra; sin efecto = diseño validado. */
+    val lyricsEffect: LyricsEffect = LyricsEffect.NONE,
     /** Colores del karaoke: frase que se canta y frase siguiente. */
     val lyricsCurrentColor: dev.saberlights.core.map.Rgb =
         dev.saberlights.core.map.Rgb(1.0f, 0.857f, 0.043f),
@@ -153,6 +159,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             scenarioId = prefs.getString("createScenarioId", null),
             danceStyle = DanceStyle.fromName(prefs.getString("danceStyle", null)),
             saberMode = SaberMode.fromName(prefs.getString("saberMode", null)),
+            rhythmSource = RhythmSource.fromName(prefs.getString("rhythmSource", null)),
             dotNotes = amount("extrasDotNotes", "extrasDotNotes"),
             walls = amount("extrasWallsAmount", "extrasWalls"),
             bombs = amount("extrasBombsAmount", "extrasBombs"),
@@ -165,6 +172,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             autoCoverEnabled = prefs.getBoolean("autoCoverEnabled", true),
             lyricsPosition = LyricsPosition.fromName(prefs.getString("lyricsPosition", null)),
             lyricsStyle = LyricsStyle.fromName(prefs.getString("lyricsStyle", null)),
+            lyricsEffect = LyricsEffect.fromName(prefs.getString("lyricsEffect", null)),
             lyricsCurrentColor = dev.saberlights.core.map.Rgb.fromHex(
                 prefs.getString("lyricsCurrentColor", null) ?: ""
             ) ?: dev.saberlights.core.map.Rgb(1.0f, 0.857f, 0.043f),
@@ -210,11 +218,11 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = CreateState(
                 busy = "Leyendo la canción…", progress = 0f,
                 sourceUri = uri,
-                danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
+                danceStyle = keep.danceStyle, saberMode = keep.saberMode, rhythmSource = keep.rhythmSource, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                 environment = keep.environment, scenarioId = keep.scenarioId,
                 autoCoverEnabled = keep.autoCoverEnabled,
-                lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle,
+                lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle, lyricsEffect = keep.lyricsEffect,
             )
             pcm = null; analysis = null; grid = null; output = null
             try {
@@ -245,12 +253,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 analysis = features
                 grid = beatGrid
                 _state.value = CreateState(
-                    danceStyle = keep.danceStyle, saberMode = keep.saberMode,
+                    danceStyle = keep.danceStyle, saberMode = keep.saberMode, rhythmSource = keep.rhythmSource,
                     dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                     arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     autoCoverEnabled = keep.autoCoverEnabled,
-                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle,
+                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle, lyricsEffect = keep.lyricsEffect,
                     sourceName = name,
                     sourceUri = uri,
                     title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
@@ -265,11 +273,11 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 _state.value = CreateState(
                     error = t.message ?: "No se pudo abrir la canción.",
-                    danceStyle = keep.danceStyle, saberMode = keep.saberMode, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
+                    danceStyle = keep.danceStyle, saberMode = keep.saberMode, rhythmSource = keep.rhythmSource, dotNotes = keep.dotNotes, walls = keep.walls, bombs = keep.bombs,
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     autoCoverEnabled = keep.autoCoverEnabled,
-                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle,
+                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle, lyricsEffect = keep.lyricsEffect,
                 )
             }
         }
@@ -387,6 +395,11 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
     fun setLyricsStyle(style: LyricsStyle) {
         prefs.edit().putString("lyricsStyle", style.name).apply()
         _state.update { it.copy(lyricsStyle = style, stats = null, savedTo = null) }
+    }
+
+    fun setLyricsEffect(effect: LyricsEffect) {
+        prefs.edit().putString("lyricsEffect", effect.name).apply()
+        _state.update { it.copy(lyricsEffect = effect, stats = null, savedTo = null) }
     }
 
     /** Colores del karaoke a gusto del usuario; se recuerdan. */
@@ -598,6 +611,14 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Elige a qué ritmo salen los cubitos; se recuerda entre sesiones. */
+    fun setRhythmSource(source: RhythmSource) {
+        prefs.edit().putString("rhythmSource", source.name).apply()
+        _state.update {
+            it.copy(rhythmSource = source, stats = null, savedTo = null, installedTo = null, installError = null)
+        }
+    }
+
     fun toggleDifficulty(d: MapDifficulty) = _state.update {
         it.copy(difficulties = if (d in it.difficulties) it.difficulties - d else it.difficulties + d, stats = null, savedTo = null, installedTo = null, installError = null)
     }
@@ -701,8 +722,22 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     val padded = FloatArray(padMono + mono.samples.size)
                     mono.samples.copyInto(padded, padMono)
                     _state.update { it.copy(busy = "Analizando la música…", progress = 0f) }
-                    val features = AudioAnalyzer.analyze(padded, mono.sampleRate) { p ->
-                        _state.update { it.copy(progress = p * 0.2f) }
+                    // Ritmo de voz/batería: análisis estéreo para la
+                    // curva del instrumento. Con golpes fuertes, el
+                    // análisis mono de siempre, sin coste extra.
+                    val features = if (st.rhythmSource == RhythmSource.HITS) {
+                        AudioAnalyzer.analyze(padded, mono.sampleRate) { p ->
+                            _state.update { it.copy(progress = p * 0.2f) }
+                        }
+                    } else {
+                        val stereo = audio.toAnalysisStereo()
+                        val padLeft = FloatArray(padMono + stereo.left.size)
+                        val padRight = FloatArray(padMono + stereo.right.size)
+                        stereo.left.copyInto(padLeft, padMono)
+                        stereo.right.copyInto(padRight, padMono)
+                        AudioAnalyzer.analyze(padLeft, stereo.sampleRate, { p ->
+                            _state.update { it.copy(progress = p * 0.2f) }
+                        }, rightSamples = padRight)
                     }
 
                     // 3. Audio en OGG
@@ -733,10 +768,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         extras = if (st.advancedExtras) MapExtras(st.dotNotes, st.walls, st.bombs, st.arcMode, st.arcs, st.chains) else MapExtras(ExtraAmount.NORMAL, ExtraAmount.NORMAL, ExtraAmount.NORMAL, ArcMode.CURVED, ExtraAmount.NORMAL, ExtraAmount.NORMAL),
                         danceStyle = st.effectiveDanceStyle,
                         saberMode = st.saberMode,
+                        rhythmSource = st.rhythmSource,
                         lyrics = LyricsOptions(
                             enabled = st.lyricsEnabled,
                             position = st.lyricsPosition,
                             style = st.lyricsStyle,
+                            effect = st.lyricsEffect,
                             currentColor = st.lyricsCurrentColor,
                             nextColor = st.lyricsNextColor,
                             offsetSec = st.lyricsOffsetSec,

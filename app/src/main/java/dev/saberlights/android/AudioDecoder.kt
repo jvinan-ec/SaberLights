@@ -10,6 +10,9 @@ import java.nio.ByteOrder
 /** Audio mono para análisis. */
 class DecodedAudio(val samples: FloatArray, val sampleRate: Int)
 
+/** Audio estéreo para análisis (ritmo de voz por canal central). */
+class DecodedStereo(val left: FloatArray, val right: FloatArray, val sampleRate: Int)
+
 /** Audio completo, PCM 16 bits entrelazado (1 o 2 canales), para codificar. */
 class PcmAudio(val samples: ShortArray, val channels: Int, val sampleRate: Int) {
     val frames: Int get() = samples.size / channels
@@ -34,6 +37,32 @@ class PcmAudio(val samples: ShortArray, val channels: Int, val sampleRate: Int) 
     private fun frame(i: Int): Float {
         if (channels == 1) return samples[i] / 32768f
         return (samples[2 * i] + samples[2 * i + 1]) / 65536f
+    }
+
+    /**
+     * Versión estéreo para analizar la voz por dominancia central; si la
+     * frecuencia es alta, la reduce a la mitad igual que [toAnalysisMono].
+     * Audio mono de origen: ambos canales iguales (la voz sale como la
+     * banda media, sin separación posible).
+     */
+    fun toAnalysisStereo(): DecodedStereo {
+        val n = frames
+        val half = sampleRate >= 32000
+        val outLen = if (half) n / 2 else n
+        val left = FloatArray(outLen)
+        val right = FloatArray(outLen)
+        fun channel(i: Int, ch: Int): Float =
+            if (channels == 1) samples[i] / 32768f else samples[2 * i + ch] / 32768f
+        for (i in 0 until outLen) {
+            if (half) {
+                left[i] = (channel(2 * i, 0) + channel(2 * i + 1, 0)) * 0.5f
+                right[i] = (channel(2 * i, 1) + channel(2 * i + 1, 1)) * 0.5f
+            } else {
+                left[i] = channel(i, 0)
+                right[i] = channel(i, 1)
+            }
+        }
+        return DecodedStereo(left, right, if (half) sampleRate / 2 else sampleRate)
     }
 }
 

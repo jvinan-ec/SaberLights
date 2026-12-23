@@ -176,4 +176,72 @@ class LyricsPositionTest {
             assertTrue("$position sin geometría", geo != null && geo.customEvents.isNotEmpty())
         }
     }
+
+    @Test
+    fun shortFragmentsMergeIntoSungPhrases() {
+        // LRCLIB/.lrc troceado en fragmentos cortos: se fusionan en la
+        // frase cantada, sin cruzar la pausa larga entre frases.
+        val lines = listOf(
+            LyricLine(10.0, "Y quiero"),
+            LyricLine(12.7, "contarle al mundo entero"),
+            LyricLine(16.2, "que tu vida es lo que quiero"),
+            LyricLine(36.0, "Y que tú eres mi mitad"),
+        )
+        val phrases = LyricsLogic.mergePhrases(lines)
+        assertEquals(3, phrases.size)
+        assertEquals("Y quiero contarle al mundo entero", phrases[0].text)
+        assertEquals(10.0, phrases[0].timeSec, 0.001)
+        assertEquals("que tu vida es lo que quiero", phrases[1].text)
+        assertEquals("Y que tú eres mi mitad", phrases[2].text)
+        // Y en pantalla: frase entera actual + siguiente entera debajo.
+        val events = LyricsLogic.displayEvents(lines, 60.0)
+        assertEquals("Y quiero contarle al mundo entero", events[0].current)
+        assertEquals("que tu vida es lo que quiero", events[0].next)
+    }
+
+    @Test
+    fun wordByWordFragmentsMergeAndNormalPhrasesStay() {
+        val fragments = listOf(
+            LyricLine(5.0, "Quiero"),
+            LyricLine(5.6, "sentirte"),
+            LyricLine(6.2, "siempre"),
+            LyricLine(6.9, "muy cerca mío"),
+            LyricLine(12.0, "Que eres la suerte que me arropa del frío"),
+            LyricLine(17.0, "No sé si pensar"),
+        )
+        val phrases = LyricsLogic.mergePhrases(fragments)
+        assertEquals("Quiero sentirte siempre muy cerca mío", phrases[0].text)
+        assertEquals("Que eres la suerte que me arropa del frío", phrases[1].text)
+        assertEquals("No sé si pensar", phrases[2].text)
+    }
+
+    @Test
+    fun effectsGenerateAndNoneIsUnchanged() {
+        val lines = listOf(
+            LyricLine(2.0, "Primera frase entera"),
+            LyricLine(6.0, "Segunda frase entera"),
+            LyricLine(10.0, "Tercera frase entera"),
+        )
+        val base = LyricsLogic.geometry(
+            LyricsOptions(enabled = true, lines = lines), bpm = 120.0, durationSec = 30.0,
+        )!!
+        for (effect in LyricsEffect.entries) {
+            val geo = LyricsLogic.geometry(
+                LyricsOptions(enabled = true, lines = lines, effect = effect),
+                bpm = 120.0, durationSec = 30.0,
+            )!!
+            assertTrue("$effect sin eventos", geo.customEvents.isNotEmpty())
+            // Mismo pool de objetos que sin efecto: ni uno vivo más.
+            assertEquals(base.environment.size, geo.environment.size)
+            assertEquals(base.customEvents.size, geo.customEvents.size)
+        }
+        val none = LyricsLogic.geometry(
+            LyricsOptions(enabled = true, lines = lines, effect = LyricsEffect.NONE),
+            bpm = 120.0, durationSec = 30.0,
+        )!!
+        assertEquals(
+            base.customEvents.map { dev.saberlights.core.json.Json.write(it) },
+            none.customEvents.map { dev.saberlights.core.json.Json.write(it) },
+        )
+    }
 }

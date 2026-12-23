@@ -127,6 +127,14 @@ class NoteGenerator(
      * menos de densidad que con dos sables.
      */
     private val oneSaber: Boolean = false,
+    /** A qué ritmo salen los cubitos: golpes fuertes, voz o batería. */
+    private val rhythmSource: RhythmSource = RhythmSource.HITS,
+    /**
+     * Frases cantadas (inicio, fin en segundos ya alineados con el audio)
+     * para la puerta de voz: fuera de frase, la voz casi no pone cubitos.
+     * Vacío = sin puerta (no hay letra aplicada).
+     */
+    private val lyricPhrases: List<Pair<Double, Double>> = emptyList(),
 ) {
     private val dance = DanceParams.of(danceStyle)
 
@@ -153,6 +161,12 @@ class NoteGenerator(
     private fun isSilent(f: AudioFeatures, t: Double) = energy(f, t, 0.4) < 0.06
 
     internal fun pickTimes(f: AudioFeatures, bpm: Double, d: MapDifficulty): List<Candidate> {
+        if (rhythmSource != RhythmSource.HITS) {
+            val curve = if (rhythmSource == RhythmSource.VOICE) f.voice else f.drums
+            // Sin curva del instrumento (audio mono sin estéreo, mapas
+            // antiguos) se cae al ritmo de siempre en vez de fallar.
+            if (curve.isNotEmpty()) return pickInstrumentTimes(f, bpm, d, curve)
+        }
         val period = 60.0 / bpm
         val step = period / d.sub
 
@@ -299,6 +313,105 @@ class NoteGenerator(
         return chosen.sortedBy { it.time }
     }
 
+
+    /**
+     * Ritmo de voz o batería: los cubitos caen en los picos reales del
+     * instrumento, sin cuantizar a la rejilla del tempo ni rellenar
+     * huecos (cuantizar y rellenar fue lo que igualó la primera prueba
+     * por bandas, rechazada en Quest). La voz respira entre frases y la
+     * batería no para: ese contraste es lo que se nota al jugar.
+     */
+    private fun pickInstrumentTimes(
+        f: AudioFeatures, bpm: Double, d: MapDifficulty, curve: FloatArray,
+    ): List<Candidate> {
+        val period = 60.0 / bpm
+        var start = 1.5
+        while (start < f.durationSec && isSilent(f, start)) start += 0.1
+        var end = f.durationSec - 0.5
+        while (end > start && isSilent(f, end)) end -= 0.1
+        if (end - start < 2.0) return emptyList()
+
+        // Densidad calibrada con la prueba Demucs de 1 minuto que Jony
+        // validó (voz 38/55/75/95/118 y batería 52/72/96/122/150 notas
+        // por dificultad): menos notas que con golpes fuertes, porque
+        // un solo instrumento marca menos momentos que toda la mezcla.
+        val densityFactor = when (rhythmSource) {
+            RhythmSource.VOICE -> doubleArrayOf(0.70, 0.57, 0.52, 0.47, 0.43)
+            RhythmSource.DRUMS -> doubleArrayOf(0.96, 0.75, 0.67, 0.60, 0.54)
+            RhythmSource.HITS -> doubleArrayOf(1.0, 1.0, 1.0, 1.0, 1.0)
+        }[d.ordinal]
+        val oneSaberFactor = if (oneSaber) 0.78 else 1.0
+        val noteGap = if (oneSaber) d.handGapSec else d.minGapSec
+
+        // Picos locales de la curva del instrumento.
+        val cands = ArrayList<Candidate>()
+        var activeSec = 0.0
+        val firstFrame = f.frameAt(start)
+        val lastFrame = min(f.frameAt(end), curve.size - 1)
+        for (i in firstFrame..lastFrame) {
+            val t = f.timeOf(i)
+            if (!isSilent(f, t)) activeSec += f.frameSec
+            val v = curve[i].toDouble()
+            if (v < 0.08) continue
+            var isPeak = true
+            for (j in max(0, i - 2)..min(curve.size - 1, i + 2)) {
+                if (j != i && curve[j] > curve[i]) { isPeak = false; break }
+            }
+            if (!isPeak || isSilent(f, t)) continue
+            var weight = v
+            if (rhythmSource == RhythmSource.VOICE && lyricPhrases.isNotEmpty()) {
+                // Puerta por frases de la letra sincronizada: fuera de
+                // frase casi no hay voz que seguir.
+                val singing = lyricPhrases.any { (a, b) -> t >= a - 0.1 && t <= b }
+                if (!singing) weight *= 0.15
+            }
+            val rise = if (f.centroid.isEmpty()) 0.0 else
+                ((f.valueAt(f.centroid, t + 0.18) - f.valueAt(f.centroid, t - 0.18)).toDouble() * 4.0)
+                    .coerceIn(-1.0, 1.0)
+            cands += Candidate(t / period, t, weight, rise)
+        }
+        if (cands.isEmpty()) return emptyList()
+
+        val meanEnergy = cands.sumOf { energy(f, it.time, 1.5) } / cands.size
+        val target = (d.nps * dance.density * densityFactor * oneSaberFactor *
+            activeSec * (0.6 + 0.8 * meanEnergy)).toInt().coerceAtLeast(4)
+
+        // Reparto por ventanas de 16 beats según la masa de picos de cada
+        // ventana: el estribillo recibe más que la intro sin gastar todo
+        // el cupo en la parte fuerte.
+        val windowBeats = 16.0
+        val windows = cands.groupBy { (it.beat / windowBeats).toInt() }
+        val windowShare = windows.mapValues { (_, cs) -> cs.sumOf { it.weight } }
+        val totalShare = windowShare.values.sum()
+        val chosenTimes = TreeSet<Double>()
+        val chosen = ArrayList<Candidate>()
+        fun fits(t: Double): Boolean {
+            val a = chosenTimes.floor(t)
+            val b = chosenTimes.ceiling(t)
+            return (a == null || t - a >= noteGap - 1e-6) && (b == null || b - t >= noteGap - 1e-6)
+        }
+        fun take(c: Candidate): Boolean {
+            if (chosen.size >= target || c.time in chosenTimes || !fits(c.time)) return false
+            chosenTimes += c.time; chosen += c
+            return true
+        }
+        if (totalShare > 0) {
+            for ((w, cs) in windows) {
+                val quota = (target * windowShare.getValue(w) / totalShare).toInt()
+                var taken = 0
+                for (c in cs.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })) {
+                    if (taken >= quota) break
+                    if (take(c)) taken++
+                }
+            }
+        }
+        // El cupo que sobre, a los picos más fuertes que queden.
+        for (c in cands.sortedWith(compareByDescending<Candidate> { it.weight }.thenBy { it.time })) {
+            if (chosen.size >= target) break
+            take(c)
+        }
+        return chosen.sortedBy { it.time }
+    }
 
     // ------------------------------------------------------------------
     // 2. Estilo de cada frase (8 compases)
