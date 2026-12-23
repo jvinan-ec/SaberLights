@@ -137,7 +137,7 @@ class RhythmSourceTest {
             left[i] = (voice + guitar + hat).toFloat()
             right[i] = (voice + hat).toFloat()
         }
-        val f = AudioAnalyzer.analyze(left, sr, {}, rightSamples = right)
+        val f = AudioAnalyzer.analyze(left, sr, rightSamples = right)
         assertTrue(f.voice.isNotEmpty() && f.drums.isNotEmpty())
         fun meanIn(arr: FloatArray, a: Double, b: Double) = f.meanIn(arr, a, b)
         val voiceSinging = meanIn(f.voice, 2.5, 4.5)

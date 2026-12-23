@@ -96,8 +96,8 @@ object AudioAnalyzer {
     fun analyze(
         samples: FloatArray,
         sampleRate: Int,
-        progress: (Float) -> Unit = {},
         rightSamples: FloatArray? = null,
+        progress: (Float) -> Unit = {},
     ): AudioFeatures {
         val frames = if (samples.size < FFT_SIZE) 0 else 1 + (samples.size - FFT_SIZE) / HOP_SIZE
         val onset = FloatArray(frames)

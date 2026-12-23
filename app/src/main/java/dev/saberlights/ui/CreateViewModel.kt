@@ -735,9 +735,9 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         val padRight = FloatArray(padMono + stereo.right.size)
                         stereo.left.copyInto(padLeft, padMono)
                         stereo.right.copyInto(padRight, padMono)
-                        AudioAnalyzer.analyze(padLeft, stereo.sampleRate, { p ->
+                        AudioAnalyzer.analyze(padLeft, stereo.sampleRate, rightSamples = padRight) { p ->
                             _state.update { it.copy(progress = p * 0.2f) }
-                        }, rightSamples = padRight)
+                        }
                     }
 
                     // 3. Audio en OGG
