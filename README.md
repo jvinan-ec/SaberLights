@@ -766,3 +766,4 @@ app/src/test/      Tests del núcleo
 
 
 La pantalla Crear se ve como la imagen prototipo de Jonathan: columna continua negra sin tarjetas flotantes, encabezado plano «Crear mapas» con casa, ayuda y menú de tres rayitas sin barra inferior, escenario a todo el ancho pegado a los bordes con nombre sobre la foto, flechas translúcidas, puntitos y miniaturas, bloque de música a todo el ancho sin esquinas redondas, con degradado de los colores de la carátula y carátula grande con play en el centro, onda tocable, un solo botón ✎ para título/artista/carátula, bloques con líneas finas para dificultad, intensidad de luces en dos filas y sables, Colores en tarjeta interior tipo publicación, Extras avanzado desplegable con estilo de baile dentro y botón verde menta grande «Crear mapa».
+
