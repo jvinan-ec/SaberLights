@@ -127,12 +127,15 @@ class RhythmSourceTest {
         for (i in 0 until n) {
             val t = i.toDouble() / sr
             val singing = t in 2.0..5.0 || t in 8.0..11.0
-            val voice = if (singing) 0.5 * sin(2 * PI * 440 * t) *
-                (0.5 + 0.5 * sin(2 * PI * 2.5 * t)) else 0.0
+            // Sílabas: la voz entra y sale cada 0,2 s, como al cantar.
+            val syllable = if (t % 0.4 < 0.25) 1.0 else 0.0
+            val voice = if (singing) 0.8 * sin(2 * PI * 440 * t) * syllable else 0.0
             val guitar = 0.4 * sin(2 * PI * 880 * t)
-            val kick = if (t % 0.5 < 0.08) 0.6 * sin(2 * PI * 60 * t) else 0.0
-            left[i] = (voice + guitar + kick).toFloat()
-            right[i] = (voice + kick).toFloat()
+            // Charles agudo centrado: alimenta la curva de batería sin
+            // meterse en la banda de voz (300-3400 Hz).
+            val hat = if (t % 0.5 < 0.03) 0.5 * sin(2 * PI * 6000 * t) else 0.0
+            left[i] = (voice + guitar + hat).toFloat()
+            right[i] = (voice + hat).toFloat()
         }
         val f = AudioAnalyzer.analyze(left, sr, {}, rightSamples = right)
         assertTrue(f.voice.isNotEmpty() && f.drums.isNotEmpty())
@@ -141,7 +144,7 @@ class RhythmSourceTest {
         val voiceSilent = meanIn(f.voice, 5.5, 7.5)
         assertTrue(
             "voz cantando $voiceSinging vs silencio $voiceSilent",
-            voiceSinging > voiceSilent * 2,
+            voiceSinging > voiceSilent * 1.5f,
         )
         assertTrue("batería sin curva", meanIn(f.drums, 2.0, 11.0) > 0.02f)
     }

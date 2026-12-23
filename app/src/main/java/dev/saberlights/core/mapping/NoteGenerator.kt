@@ -165,7 +165,9 @@ class NoteGenerator(
             val curve = if (rhythmSource == RhythmSource.VOICE) f.voice else f.drums
             // Sin curva del instrumento (audio mono sin estéreo, mapas
             // antiguos) se cae al ritmo de siempre en vez de fallar.
-            if (curve.isNotEmpty()) return pickInstrumentTimes(f, bpm, d, curve)
+            if (curve.isNotEmpty() && curve.max() >= 0.08f) {
+                return pickInstrumentTimes(f, bpm, d, curve)
+            }
         }
         val period = 60.0 / bpm
         val step = period / d.sub
