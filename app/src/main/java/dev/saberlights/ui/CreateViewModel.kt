@@ -737,7 +737,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     }
 
                     // 4. Notas, luces, colores y portada
-                    _state.update { it.copy(busy = "Generando notas y luces…", progress = 0.95f) }
+                    _state.update { it.copy(busy = "Generando notas y luces…", progress = 0.90f) }
                     val palette = style.colors ?: MapColors.DEFAULT
                     val chosenCover = st.coverJpeg
                     val cover = chosenCover
@@ -773,7 +773,11 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         // se desplaza por el silencio inicial y el recorte.
                         lyricsTimeShiftSec = g.paddingSec -
                             if (trimming) st.trimStartSec else 0.0,
+                        onProgress = { p ->
+                            _state.update { it.copy(progress = 0.90f + p * 0.08f) }
+                        },
                     )
+                    _state.update { it.copy(busy = "Empaquetando el mapa…", progress = 0.99f) }
                     previews = MapPreviewReader.read(map.pkg)
                     Triple(map.pkg.toZip(), map.stats, g.bpm to map.scenarioWarnings)
                 }

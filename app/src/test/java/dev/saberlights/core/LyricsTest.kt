@@ -244,4 +244,23 @@ class LyricsPositionTest {
             none.customEvents.map { dev.saberlights.core.json.Json.write(it) },
         )
     }
+
+    @Test
+    fun formatNumberRapidoIdenticoAlClasico() {
+        // El camino rápido de JsonNumber debe dar el mismo texto que
+        // "%.6f" recortado, para que el mapa no cambie ni un byte.
+        val rnd = kotlin.random.Random(7)
+        val valores = mutableListOf(0.0, -0.0, 1.0, -1.5, 72.0, 0.999, 2.9995, 3.5, 0.01, 110.0)
+        repeat(20000) { valores += kotlin.math.round(rnd.nextDouble(-120.0, 120.0) * 1000) / 1000 }
+        repeat(2000) { valores += rnd.nextDouble(-10.0, 10.0) }
+        for (v in valores) {
+            val clasico = if (v == Math.rint(v) && kotlin.math.abs(v) < 1e15) {
+                v.toLong().toString()
+            } else {
+                val t = "%.6f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')
+                if (t == "-0") "0" else t
+            }
+            assertEquals("v=$v", clasico, dev.saberlights.core.json.JsonNumber.formatNumber(v))
+        }
+    }
 }

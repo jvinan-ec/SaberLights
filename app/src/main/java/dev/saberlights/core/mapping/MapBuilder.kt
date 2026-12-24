@@ -98,21 +98,34 @@ object MapBuilder {
         lyrics: LyricsOptions = LyricsOptions(),
         lyricsTimeShiftSec: Double = 0.0,
         rhythmSource: RhythmSource = RhythmSource.HITS,
+        onProgress: (Float) -> Unit = {},
     ): GeneratedMap {
         require(difficulties.isNotEmpty()) { "Elige al menos una dificultad." }
         val pkg = MapPackage.empty()
         val stats = ArrayList<DifficultyStats>()
         val ordered = difficulties.sortedBy { it.rank }
-
+        // La geometría de la letra es idéntica en todas las
+        // dificultades: se calcula UNA vez y se comparte (antes se
+        // regeneraba 5-10 veces y crear el mapa tardaba minutos).
+        // Compartir las referencias es seguro: cada dificultad solo
+        // las lee al serializar su JSON.
+        val lyricsGeometry = if (lyrics.active) {
+            LyricsLogic.geometry(lyrics, bpm, features.durationSec, lyricsTimeShiftSec)
+        } else null
+        val total = saberMode.characteristics.size * ordered.size
+        var done = 0
         for (characteristic in saberMode.characteristics) {
             val oneSaber = characteristic == "OneSaber"
             for (d in ordered) {
                 val (text, stat) = generateDifficulty(
                     features, bpm, d, lightOptions, extras, seed, danceStyle, oneSaber,
                     lyrics, lyricsTimeShiftSec, rhythmSource,
+                    precomputedLyricsGeometry = lyricsGeometry,
                 )
                 pkg.putText(if (oneSaber) d.oneSaberFileName else d.fileName, text)
                 stats += stat
+                done++
+                onProgress(done.toFloat() / total)
             }
         }
 
@@ -190,6 +203,7 @@ object MapBuilder {
         lyrics: LyricsOptions = LyricsOptions(),
         lyricsTimeShiftSec: Double = 0.0,
         rhythmSource: RhythmSource = RhythmSource.HITS,
+        precomputedLyricsGeometry: LyricsLogic.LyricsGeometry? = null,
     ): Pair<String, DifficultyStats> {
         // Puerta de voz: frases cantadas según la letra aplicada, ya en
         // segundos del audio alineado. Sin letra, la voz va sin puerta.
@@ -221,7 +235,8 @@ object MapBuilder {
         diff.setArcsAndChains(flow)
         diff.setHazards(hazards)
         if (lyrics.active) {
-            LyricsLogic.geometry(lyrics, bpm, features.durationSec, lyricsTimeShiftSec)
+            (precomputedLyricsGeometry
+                ?: LyricsLogic.geometry(lyrics, bpm, features.durationSec, lyricsTimeShiftSec))
                 ?.let { diff.addLyricsGeometry(it) }
         }
         val show = LightShowGenerator(lightOptions)

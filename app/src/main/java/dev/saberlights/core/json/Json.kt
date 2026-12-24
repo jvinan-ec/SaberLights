@@ -28,6 +28,24 @@ class JsonNumber(val text: String) : JsonValue() {
         fun formatNumber(v: Double): String {
             require(!v.isNaN() && !v.isInfinite()) { "Número no válido en JSON: $v" }
             if (v == Math.rint(v) && kotlin.math.abs(v) < 1e15) return v.toLong().toString()
+            // Camino rápido con salida idéntica a "%.6f" recortado: la
+            // letra flotante crea millones de números ya redondeados a
+            // 3 decimales y String.format tardaba minutos en el móvil.
+            // Si v cae (casi) exacto en la rejilla de 6 decimales, se
+            // formatea desde el entero escalado sin pasar por format.
+            if (kotlin.math.abs(v) < 1e9) {
+                val scaled = Math.round(v * 1e6)
+                if (kotlin.math.abs(v - scaled / 1e6) < 1e-9) {
+                    val neg = scaled < 0
+                    val a = kotlin.math.abs(scaled)
+                    val intPart = a / 1_000_000
+                    var frac = (a % 1_000_000).toString().padStart(6, '0')
+                        .trimEnd('0')
+                    val s = if (frac.isEmpty()) intPart.toString()
+                        else "$intPart.$frac"
+                    return if (neg && s != "0") "-$s" else s
+                }
+            }
             // 6 decimales sobran para tiempos en beats y evitan ruido tipo 0.30000000000000004
             val s = "%.6f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')
             return if (s == "-0") "0" else s
