@@ -54,8 +54,6 @@ import dev.saberlights.core.mapping.ArcMode
 import dev.saberlights.core.mapping.DanceStyle
 import dev.saberlights.core.mapping.ExtraAmount
 import dev.saberlights.core.mapping.MapDifficulty
-import dev.saberlights.core.LyricsPosition
-import dev.saberlights.core.LyricsEffect
 import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.mapping.RhythmSource
 import dev.saberlights.core.mapping.SaberMode
@@ -369,7 +367,7 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                     )
                 }
             }
-            LabeledPillRow("Ritmo de") {
+            LabeledPillRow("Ritmo") {
                 RhythmSource.entries.forEach { source ->
                     val sel = st.rhythmSource == source
                     GlassPill(
@@ -424,16 +422,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
             }
             if (st.lyricsEnabled) {
                 Spacer(Modifier.height(12.dp))
-                LabeledPillRow("Posición") {
-                    LyricsPosition.entries.forEach { pos ->
-                        GlassPill(
-                            label = pos.label,
-                            selected = st.lyricsPosition == pos,
-                            enabled = !busy,
-                            onClick = { vm.setLyricsPosition(pos) },
-                        )
-                    }
-                }
                 LabeledPillRow("Estilo") {
                     LyricsStyle.entries.forEach { styleOption ->
                         GlassPill(
@@ -441,16 +429,6 @@ fun CreateTab(vm: CreateViewModel, styleVm: MainViewModel, onGoSettings: () -> U
                             selected = st.lyricsStyle == styleOption,
                             enabled = !busy,
                             onClick = { vm.setLyricsStyle(styleOption) },
-                        )
-                    }
-                }
-                LabeledPillRow("Efecto") {
-                    LyricsEffect.entries.forEach { effect ->
-                        GlassPill(
-                            label = effect.label,
-                            selected = st.lyricsEffect == effect,
-                            enabled = !busy,
-                            onClick = { vm.setLyricsEffect(effect) },
                         )
                     }
                 }

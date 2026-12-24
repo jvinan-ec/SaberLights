@@ -22,8 +22,6 @@ import dev.saberlights.core.LyricLine
 import dev.saberlights.core.LyricsLogic
 import dev.saberlights.core.LyricsManager
 import dev.saberlights.core.LyricsOptions
-import dev.saberlights.core.LyricsPosition
-import dev.saberlights.core.LyricsEffect
 import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.LightResult
 import dev.saberlights.core.MapSummary
@@ -107,9 +105,7 @@ data class UiState(
     /** La canción instalada abierta ya lleva letra flotante de SaberLights. */
     val songHasLyrics: Boolean = false,
     /** Letra flotante en Modificar: posición/estilo/colores recordados. */
-    val lyricsPosition: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val lyricsStyle: LyricsStyle = LyricsStyle.LEGIBLE,
-    val lyricsEffect: LyricsEffect = LyricsEffect.NONE,
     val lyricsCurrentColor: Rgb = Rgb(1.0f, 0.857f, 0.043f),
     val lyricsNextColor: Rgb = Rgb(0.45f, 0.45f, 0.5f),
     val lyricsOffsetSec: Double = 0.0,
@@ -147,9 +143,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         library = libraryState,
         ficha = fichaState,
         scenarios = scenariosState,
-        lyricsPosition = LyricsPosition.fromName(prefs.getString("lyricsPosition", null)),
         lyricsStyle = LyricsStyle.fromName(prefs.getString("lyricsStyle", null)),
-        lyricsEffect = LyricsEffect.fromName(prefs.getString("lyricsEffect", null)),
         lyricsCurrentColor = Rgb.fromHex(prefs.getString("lyricsCurrentColor", null) ?: "")
             ?: Rgb(1.0f, 0.857f, 0.043f),
         lyricsNextColor = Rgb.fromHex(prefs.getString("lyricsNextColor", null) ?: "")
@@ -754,20 +748,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return duration
     }
 
-    fun setModifyLyricsPosition(position: LyricsPosition) {
-        prefs.edit().putString("lyricsPosition", position.name).apply()
-        _state.update { it.copy(lyricsPosition = position) }
-    }
 
     fun setModifyLyricsStyle(style: LyricsStyle) {
         prefs.edit().putString("lyricsStyle", style.name).apply()
         _state.update { it.copy(lyricsStyle = style) }
     }
 
-    fun setModifyLyricsEffect(effect: LyricsEffect) {
-        prefs.edit().putString("lyricsEffect", effect.name).apply()
-        _state.update { it.copy(lyricsEffect = effect) }
-    }
 
     fun setModifyLyricsCurrentColor(color: Rgb) {
         prefs.edit().putString("lyricsCurrentColor", color.hex).apply()
@@ -889,9 +875,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val duration = installedDurationSec()
                 val options = LyricsOptions(
                     enabled = true,
-                    position = st.lyricsPosition,
                     style = st.lyricsStyle,
-                    effect = st.lyricsEffect,
                     currentColor = st.lyricsCurrentColor,
                     nextColor = st.lyricsNextColor,
                     offsetSec = st.lyricsOffsetSec,

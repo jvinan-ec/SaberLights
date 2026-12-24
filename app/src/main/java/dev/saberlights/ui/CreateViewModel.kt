@@ -19,8 +19,6 @@ import dev.saberlights.core.CoverCandidate
 import dev.saberlights.core.LyricLine
 import dev.saberlights.core.LyricsLogic
 import dev.saberlights.core.LyricsOptions
-import dev.saberlights.core.LyricsPosition
-import dev.saberlights.core.LyricsEffect
 import dev.saberlights.core.LyricsStyle
 import dev.saberlights.core.Trim
 import dev.saberlights.core.TrimSpec
@@ -104,10 +102,8 @@ data class CreateState(
     val trimFadeSec: Double = 0.0,
     /** Letra flotante en el mapa (necesita Chroma y Noodle Extensions). */
     val lyricsEnabled: Boolean = false,
-    val lyricsPosition: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val lyricsStyle: LyricsStyle = LyricsStyle.LEGIBLE,
     /** Efecto de entrada de la letra; sin efecto = diseño validado. */
-    val lyricsEffect: LyricsEffect = LyricsEffect.NONE,
     /** Colores del karaoke: frase que se canta y frase siguiente. */
     val lyricsCurrentColor: dev.saberlights.core.map.Rgb =
         dev.saberlights.core.map.Rgb(1.0f, 0.857f, 0.043f),
@@ -170,9 +166,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
             chains = amount("extrasChainsAmount", "extrasArcsChains"),
             advancedExtras = prefs.getBoolean("advancedExtras", false),
             autoCoverEnabled = prefs.getBoolean("autoCoverEnabled", true),
-            lyricsPosition = LyricsPosition.fromName(prefs.getString("lyricsPosition", null)),
             lyricsStyle = LyricsStyle.fromName(prefs.getString("lyricsStyle", null)),
-            lyricsEffect = LyricsEffect.fromName(prefs.getString("lyricsEffect", null)),
             lyricsCurrentColor = dev.saberlights.core.map.Rgb.fromHex(
                 prefs.getString("lyricsCurrentColor", null) ?: ""
             ) ?: dev.saberlights.core.map.Rgb(1.0f, 0.857f, 0.043f),
@@ -222,7 +216,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                 environment = keep.environment, scenarioId = keep.scenarioId,
                 autoCoverEnabled = keep.autoCoverEnabled,
-                lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle, lyricsEffect = keep.lyricsEffect,
+                lyricsStyle = keep.lyricsStyle,
             )
             pcm = null; analysis = null; grid = null; output = null
             try {
@@ -257,7 +251,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                     arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     autoCoverEnabled = keep.autoCoverEnabled,
-                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle, lyricsEffect = keep.lyricsEffect,
+                    lyricsStyle = keep.lyricsStyle,
                     sourceName = name,
                     sourceUri = uri,
                     title = titleHint?.takeIf { it.isNotBlank() } ?: meta.title,
@@ -276,7 +270,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                 arcMode = keep.arcMode, arcs = keep.arcs, chains = keep.chains, advancedExtras = keep.advancedExtras,
                     environment = keep.environment, scenarioId = keep.scenarioId,
                     autoCoverEnabled = keep.autoCoverEnabled,
-                    lyricsPosition = keep.lyricsPosition, lyricsStyle = keep.lyricsStyle, lyricsEffect = keep.lyricsEffect,
+                    lyricsStyle = keep.lyricsStyle,
                 )
             }
         }
@@ -386,20 +380,12 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
         if (on && _state.value.lyricLines.isEmpty() && !manualLyrics) searchLyrics()
     }
 
-    fun setLyricsPosition(position: LyricsPosition) {
-        prefs.edit().putString("lyricsPosition", position.name).apply()
-        _state.update { it.copy(lyricsPosition = position, stats = null, savedTo = null) }
-    }
 
     fun setLyricsStyle(style: LyricsStyle) {
         prefs.edit().putString("lyricsStyle", style.name).apply()
         _state.update { it.copy(lyricsStyle = style, stats = null, savedTo = null) }
     }
 
-    fun setLyricsEffect(effect: LyricsEffect) {
-        prefs.edit().putString("lyricsEffect", effect.name).apply()
-        _state.update { it.copy(lyricsEffect = effect, stats = null, savedTo = null) }
-    }
 
     /** Colores del karaoke a gusto del usuario; se recuerdan. */
     fun setLyricsCurrentColor(color: dev.saberlights.core.map.Rgb) {
@@ -760,9 +746,7 @@ class CreateViewModel(app: Application) : AndroidViewModel(app) {
                         rhythmSource = st.rhythmSource,
                         lyrics = LyricsOptions(
                             enabled = st.lyricsEnabled,
-                            position = st.lyricsPosition,
                             style = st.lyricsStyle,
-                            effect = st.lyricsEffect,
                             currentColor = st.lyricsCurrentColor,
                             nextColor = st.lyricsNextColor,
                             offsetSec = st.lyricsOffsetSec,

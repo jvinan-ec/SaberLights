@@ -45,7 +45,7 @@ class RhythmSourceTest {
     }
 
     @Test
-    fun voiceBreathesBetweenPhrasesAndDrumsDoNotStop() {
+    fun voiceBreathesBetweenPhrases() {
         val bpm = 120.0
         // Voz solo en dos frases (5-15 s y 25-35 s); batería todo el rato.
         val f = features(
@@ -70,16 +70,6 @@ class RhythmSourceTest {
             NoteGenerator.validate(voiceNotes, bpm, MapDifficulty.EXPERT),
         )
 
-        val drumNotes = NoteGenerator(rhythmSource = RhythmSource.DRUMS)
-            .generate(f, bpm, MapDifficulty.EXPERT)
-        val drumTimes = drumNotes.map { it.beat * 60 / bpm }.sorted()
-        assertTrue("batería sin notas", drumTimes.isNotEmpty())
-        val maxGap = drumTimes.zipWithNext().maxOf { (a, b) -> b - a }
-        assertTrue("hueco de batería de $maxGap s", maxGap < 2.0)
-        assertEquals(
-            emptyList<String>(),
-            NoteGenerator.validate(drumNotes, bpm, MapDifficulty.EXPERT),
-        )
     }
 
     @Test

@@ -14,21 +14,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
 
-/**
- * Dónde va la letra flotante. Por defecto arriba al fondo del escenario,
- * quieta y sin tapar las notas, como pidió Jonathan tras el prototipo 7.
- */
-enum class LyricsPosition(val label: String) {
-    TOP_BACKGROUND("Arriba al fondo"),
-    APPROACHING_TOP("Viniendo hacia ti"),
-    SIDES("Laterales");
-
-    companion object {
-        fun fromName(name: String?): LyricsPosition =
-            entries.firstOrNull { it.name == name } ?: TOP_BACKGROUND
-    }
-}
-
 /** Aspecto de la letra: pixel legible o trazos tipo escrito a mano. */
 enum class LyricsStyle(val label: String) {
     LEGIBLE("Legible"),
@@ -37,25 +22,6 @@ enum class LyricsStyle(val label: String) {
     companion object {
         fun fromName(name: String?): LyricsStyle =
             entries.firstOrNull { it.name == name } ?: LEGIBLE
-    }
-}
-
-/**
- * Efecto de entrada de la letra flotante. Los cuatro salen del
- * Prototipo-Efectos que Jony probó en Quest (descartados el 2026-12-20
- * y recuperados por él el 2026-12-23 porque le gustan todos).
- * [NONE] es el diseño validado de siempre, sin tocar.
- */
-enum class LyricsEffect(val label: String) {
-    NONE("Sin efecto"),
-    EXPLOSION("Explosión"),
-    RISE("Subida"),
-    WORD_BY_WORD("Palabra por palabra"),
-    APPROACHING("Viniendo hacia ti");
-
-    companion object {
-        fun fromName(name: String?): LyricsEffect =
-            entries.firstOrNull { it.name == name } ?: NONE
     }
 }
 
@@ -69,10 +35,7 @@ data class LyricLine(val timeSec: Double, val text: String)
  */
 data class LyricsOptions(
     val enabled: Boolean = false,
-    val position: LyricsPosition = LyricsPosition.TOP_BACKGROUND,
     val style: LyricsStyle = LyricsStyle.LEGIBLE,
-    /** Efecto de entrada; sin efecto = diseño validado intacto. */
-    val effect: LyricsEffect = LyricsEffect.NONE,
     /** Color de la frase que se canta (por defecto amarillo fuerte validado). */
     val currentColor: Rgb = Rgb(1.0f, 0.857f, 0.043f),
     /** Color de la frase siguiente (por defecto gris oscuro validado). */
@@ -369,8 +332,6 @@ object LyricsLogic {
         val x1: Double, val y1: Double, val x2: Double, val y2: Double,
         val color: List<Double>, val thickness: Double, val z: Double,
         val zEnd: Double,
-        /** Fracción del evento en que esta palabra aparece (-1 = siempre visible). */
-        val revealStart: Double = -1.0,
     )
 
     fun geometry(
@@ -389,17 +350,18 @@ object LyricsLogic {
         // Trazos por evento; el pool se dimensiona al evento mayor y se
         // reutiliza en todos (carga rápida, pocos objetos vivos).
         val perEvent = ArrayList<Triple<Double, Double, List<Stroke>>>()
-        for ((index, event) in events.withIndex()) {
+        for (event in events) {
             // Aparece un poco antes de la voz y se va antes de la
             // siguiente: cambio limpio, sin frases pisadas.
             val startSec = max(0.0, event.timeSec - 0.15)
             val endSec = min(durationSec, event.endSec - 0.18)
             if (endSec <= startSec + 0.25) continue
             val strokes = ArrayList<Stroke>()
-            val side = if (index % 2 == 0) -1.0 else 1.0
-            val centerX = if (options.position == LyricsPosition.SIDES) side * 8.5 else 0.0
-            val maxWidth = if (options.position == LyricsPosition.SIDES) 9.0 else 12.6
-            val zStart = if (options.position == LyricsPosition.APPROACHING_TOP) 90.0 else 72.0
+            // Diseño validado fijo: arriba al fondo, sin efectos ni
+            // posiciones (decisión de Jony el 2026-12-24).
+            val centerX = 0.0
+            val maxWidth = 12.6
+            val zStart = 72.0
             // Distancia 8 / tamaño 7 / altura baja validados: z=72,
             // bloque actual centrado ~y=8,5 y próximo ~y=6,3.
             strokes += phraseStrokes(
@@ -409,7 +371,6 @@ object LyricsLogic {
                     options.currentColor.r * 3.5, options.currentColor.g * 3.5,
                     options.currentColor.b * 3.5, 0.0,
                 ), handwritten, zStart,
-                revealWords = options.effect == LyricsEffect.WORD_BY_WORD,
             )
             event.next?.let { next ->
                 strokes += phraseStrokes(
@@ -455,12 +416,10 @@ object LyricsLogic {
                     "geoOutPool$i", beat, durationBeats, st,
                     thickness = st.thickness * 1.7,
                     color = listOf(0.01, 0.01, 0.05, 0.0), zOffset = 0.35,
-                    effect = options.effect,
                 )
                 customEvents += animateStroke(
                     "geoPool$i", beat, durationBeats, st,
                     thickness = st.thickness, color = st.color, zOffset = 0.0,
-                    effect = options.effect,
                 )
             }
         }
@@ -479,94 +438,24 @@ object LyricsLogic {
     private fun animateStroke(
         track: String, beat: Double, durationBeats: Double, st: Stroke,
         thickness: Double, color: List<Double>, zOffset: Double,
-        effect: LyricsEffect = LyricsEffect.NONE,
     ): JsonObject {
         val mx = (st.x1 + st.x2) / 2.0
         val my = (st.y1 + st.y2) / 2.0
         val len = hypot(st.x2 - st.x1, st.y2 - st.y1)
         val angle = Math.toDegrees(kotlin.math.atan2(st.y2 - st.y1, st.x2 - st.x1)) - 90.0
         val scaleY = max(len / 2.0, thickness / 2.0)
-        // Keyframes [x, y, z, fracción] y escala [grosor, largo, grosor,
-        // fracción]. Sin efecto: exactamente los de la v1.2.0. Los
-        // efectos reproducen los parámetros del Prototipo-Efectos que
-        // Jony probó en Quest, sobre el mismo pool de cápsulas (ni un
-        // objeto vivo más).
-        val centerY = 6.7
-        val (position, scale) = when (effect) {
-            LyricsEffect.NONE -> listOf(
-                listOf(round3(mx), round3(my), round3(st.z + zOffset), 0.0),
-                listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 1.0),
-            ) to listOf(
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.0),
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.999),
-                listOf(0.0, 0.0, 0.0, 1.0),
-            )
-            // Explosión: la frase nace expandida x1,7 desde el centro,
-            // se recoge a x0,92 y se asienta en su sitio al 30 %.
-            LyricsEffect.EXPLOSION -> listOf(
-                listOf(round3(mx * 1.7), round3(centerY + (my - centerY) * 1.7), round3(st.zEnd + zOffset), 0.0),
-                listOf(round3(mx * 0.92), round3(centerY + (my - centerY) * 0.92), round3(st.zEnd + zOffset), 0.16),
-                listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 0.3),
-                listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 0.999),
-            ) to listOf(
-                listOf(round3(thickness * 1.7), round3(scaleY * 1.7), round3(thickness * 1.7), 0.0),
-                listOf(round3(thickness * 0.92), round3(scaleY * 0.92), round3(thickness * 0.92), 0.16),
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.3),
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.999),
-                listOf(0.0, 0.0, 0.0, 1.0),
-            )
-            // Subida: la frase entera sube de abajo arriba durante todo
-            // el evento, pasando por su sitio a mitad de frase.
-            LyricsEffect.RISE -> listOf(
-                listOf(round3(mx), round3(my - 1.7), round3(st.zEnd + zOffset), 0.0),
-                listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 0.5),
-                listOf(round3(mx), round3(my + 1.7), round3(st.zEnd + zOffset), 0.999),
-            ) to listOf(
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.0),
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.999),
-                listOf(0.0, 0.0, 0.0, 1.0),
-            )
-            // Viniendo hacia ti: nace lejos (z=110, altura escalada en
-            // perspectiva) y llega a z=64 al 60 %, donde se queda.
-            LyricsEffect.APPROACHING -> listOf(
-                listOf(round3(mx), round3(my * 110.0 / 64.0), round3(110.0 + zOffset), 0.0),
-                listOf(round3(mx), round3(my), round3(64.0 + zOffset), 0.6),
-                listOf(round3(mx), round3(my), round3(64.0 + zOffset), 0.999),
-            ) to listOf(
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.0),
-                listOf(round3(thickness), round3(scaleY), round3(thickness), 0.999),
-                listOf(0.0, 0.0, 0.0, 1.0),
-            )
-            // Palabra por palabra: cada palabra de la frase actual
-            // aparece subiendo en su turno y al final la frase sale
-            // hacia arriba; la siguiente frase se queda quieta.
-            LyricsEffect.WORD_BY_WORD -> if (st.revealStart < 0) {
-                listOf(
-                    listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 0.0),
-                    listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 0.999),
-                ) to listOf(
-                    listOf(round3(thickness), round3(scaleY), round3(thickness), 0.0),
-                    listOf(round3(thickness), round3(scaleY), round3(thickness), 0.999),
-                    listOf(0.0, 0.0, 0.0, 1.0),
-                )
-            } else {
-                val revealFull = min(0.9, st.revealStart + 0.14)
-                listOf(
-                    listOf(round3(mx), round3(my - 2.6), round3(st.zEnd + zOffset), 0.0),
-                    listOf(round3(mx), round3(my - 2.6), round3(st.zEnd + zOffset), round3(st.revealStart)),
-                    listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), round3(revealFull)),
-                    listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 0.9),
-                    listOf(round3(mx), round3(my + 2.2), round3(st.zEnd + zOffset), 0.999),
-                ) to listOf(
-                    listOf(0.0, 0.0, 0.0, 0.0),
-                    listOf(0.0, 0.0, 0.0, round3(st.revealStart)),
-                    listOf(round3(thickness), round3(scaleY), round3(thickness), round3(revealFull)),
-                    listOf(round3(thickness), round3(scaleY), round3(thickness), 0.9),
-                    listOf(0.0, 0.0, 0.0, 0.999),
-                    listOf(0.0, 0.0, 0.0, 1.0),
-                )
-            }
-        }
+        // Keyframes [x, y, z, fracción] y escala [grosor, largo,
+        // grosor, fracción]: los del diseño validado v1.2.0, frase
+        // quieta arriba al fondo durante todo el evento.
+        val position = listOf(
+            listOf(round3(mx), round3(my), round3(st.z + zOffset), 0.0),
+            listOf(round3(mx), round3(my), round3(st.zEnd + zOffset), 1.0),
+        )
+        val scale = listOf(
+            listOf(round3(thickness), round3(scaleY), round3(thickness), 0.0),
+            listOf(round3(thickness), round3(scaleY), round3(thickness), 0.999),
+            listOf(0.0, 0.0, 0.0, 1.0),
+        )
         return jsonObj(
             "b" to round3(beat),
             "t" to "AnimateTrack",
@@ -595,7 +484,7 @@ object LyricsLogic {
     private fun phraseStrokes(
         text: String, centerX: Double, centerY: Double, maxWidth: Double,
         maxHeight: Double, color: List<Double>, handwritten: Boolean,
-        zStart: Double, revealWords: Boolean = false,
+        zStart: Double,
     ): List<Stroke> {
         val rows = splitRows(text.uppercase())
         val longest = rows.maxOf { it.length }
@@ -604,19 +493,11 @@ object LyricsLogic {
             .coerceAtLeast(0.45)
         val out = ArrayList<Stroke>()
         val rowGap = height * 1.25
-        // Palabra por palabra: cada palabra entra en su turno, repartido
-        // entre el 5 % y el 75 % del evento (como el prototipo).
-        val wordCount = rows.sumOf { it.split(' ').count { w -> w.isNotEmpty() } }
-        var wordIndex = 0
         for ((rowIndex, row) in rows.withIndex()) {
             val rowCenterY = centerY + (rows.size - 1) * rowGap / 2.0 - rowIndex * rowGap
             val width = row.length * advance * height
             var x = centerX - width / 2.0
             for (ch in row) {
-                if (ch == ' ') wordIndex++
-                val revealStart = if (revealWords && wordCount > 0) {
-                    0.05 + wordIndex * 0.7 / wordCount
-                } else -1.0
                 for (polyline in glyphStrokes(ch)) {
                     for (i in 0 until polyline.size - 1) {
                         val (gx1, gy1) = polyline[i]
@@ -626,13 +507,12 @@ object LyricsLogic {
                         fun py(gy: Double) = rowCenterY + (gy - 0.5) * height
                         out += Stroke(
                             px(gx1, gy1), py(gy1), px(gx2, gy2), py(gy2),
-                            color, 0.105 * height, zStart, 72.0, revealStart,
+                            color, 0.105 * height, zStart, 72.0,
                         )
                     }
                 }
                 x += advance * height
             }
-            wordIndex++
             if (handwritten) {
                 out += Stroke(
                     centerX - width / 2.0, rowCenterY - height * 0.68,

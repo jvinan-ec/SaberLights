@@ -162,7 +162,7 @@ class NoteGenerator(
 
     internal fun pickTimes(f: AudioFeatures, bpm: Double, d: MapDifficulty): List<Candidate> {
         if (rhythmSource != RhythmSource.HITS) {
-            val curve = if (rhythmSource == RhythmSource.VOICE) f.voice else f.drums
+            val curve = f.voice
             // Sin curva del instrumento (audio mono sin estéreo, mapas
             // antiguos) se cae al ritmo de siempre en vez de fallar.
             if (curve.isNotEmpty() && curve.max() >= 0.08f) {
@@ -339,7 +339,6 @@ class NoteGenerator(
         // un solo instrumento marca menos momentos que toda la mezcla.
         val densityFactor = when (rhythmSource) {
             RhythmSource.VOICE -> doubleArrayOf(0.70, 0.57, 0.52, 0.47, 0.43)
-            RhythmSource.DRUMS -> doubleArrayOf(0.96, 0.75, 0.67, 0.60, 0.54)
             RhythmSource.HITS -> doubleArrayOf(1.0, 1.0, 1.0, 1.0, 1.0)
         }[d.ordinal]
         val oneSaberFactor = if (oneSaber) 0.78 else 1.0

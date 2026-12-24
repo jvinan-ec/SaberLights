@@ -135,7 +135,7 @@ class LyricsTest {
     }
 }
 
-class LyricsPositionTest {
+class LyricsPhrasesTest {
 
     @Test
     fun phrasesDoNotOverlapAndBackgroundIsStatic() {
@@ -163,18 +163,6 @@ class LyricsPositionTest {
         val events = LyricsLogic.displayEvents(options.lines, 30.0)
         assertEquals("Primera frase entera", events[0].current)
         assertEquals("Segunda frase entera", events[0].next)
-    }
-
-    @Test
-    fun sidesAndApproachingAlsoGenerate() {
-        val lines = listOf(LyricLine(2.0, "Hola Jonathan"), LyricLine(6.0, "Segunda frase"))
-        for (position in LyricsPosition.entries) {
-            val geo = LyricsLogic.geometry(
-                LyricsOptions(enabled = true, position = position, lines = lines),
-                bpm = 120.0, durationSec = 30.0,
-            )
-            assertTrue("$position sin geometría", geo != null && geo.customEvents.isNotEmpty())
-        }
     }
 
     @Test
@@ -213,36 +201,6 @@ class LyricsPositionTest {
         assertEquals("Quiero sentirte siempre muy cerca mío", phrases[0].text)
         assertEquals("Que eres la suerte que me arropa del frío", phrases[1].text)
         assertEquals("No sé si pensar", phrases[2].text)
-    }
-
-    @Test
-    fun effectsGenerateAndNoneIsUnchanged() {
-        val lines = listOf(
-            LyricLine(2.0, "Primera frase entera"),
-            LyricLine(6.0, "Segunda frase entera"),
-            LyricLine(10.0, "Tercera frase entera"),
-        )
-        val base = LyricsLogic.geometry(
-            LyricsOptions(enabled = true, lines = lines), bpm = 120.0, durationSec = 30.0,
-        )!!
-        for (effect in LyricsEffect.entries) {
-            val geo = LyricsLogic.geometry(
-                LyricsOptions(enabled = true, lines = lines, effect = effect),
-                bpm = 120.0, durationSec = 30.0,
-            )!!
-            assertTrue("$effect sin eventos", geo.customEvents.isNotEmpty())
-            // Mismo pool de objetos que sin efecto: ni uno vivo más.
-            assertEquals(base.environment.size, geo.environment.size)
-            assertEquals(base.customEvents.size, geo.customEvents.size)
-        }
-        val none = LyricsLogic.geometry(
-            LyricsOptions(enabled = true, lines = lines, effect = LyricsEffect.NONE),
-            bpm = 120.0, durationSec = 30.0,
-        )!!
-        assertEquals(
-            base.customEvents.map { dev.saberlights.core.json.Json.write(it) },
-            none.customEvents.map { dev.saberlights.core.json.Json.write(it) },
-        )
     }
 
     @Test
